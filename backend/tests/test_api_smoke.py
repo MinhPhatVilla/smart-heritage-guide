@@ -111,6 +111,7 @@ def test_openapi_schema_exposes_all_required_endpoints(api_client) -> None:
         "/api/v1/sites",
         "/api/v1/sites/{site_id}",
         "/api/v1/sites/{site_id}/restaurants",
+        "/api/v1/sites/{site_id}/reviews",
         "/api/v1/admin/sites",
         "/api/v1/admin/sites/{site_id}",
         "/api/v1/admin/restaurants",
@@ -220,6 +221,17 @@ def test_sites_spatial_filter_detail_and_restaurants(api_client) -> None:
     assert rests.status_code == 200
     assert len(rests.json()) >= 1
     assert all(r["rating"] >= 4.5 and "lunch" in r["meal_slots"] for r in rests.json())
+
+    # Public community reviews for a heritage site
+    reviews = client.get("/api/v1/sites/dinh-doc-lap/reviews")
+    assert reviews.status_code == 200
+    reviews_payload = reviews.json()
+    assert reviews_payload["site_id"] == "dinh-doc-lap"
+    assert reviews_payload["total_reviews"] >= 1
+    assert len(reviews_payload["items"]) >= 1
+    assert reviews_payload["items"][0]["author_name"]
+    assert 1 <= reviews_payload["items"][0]["rating"] <= 5
+    assert client.get("/api/v1/sites/nonexistent-site/reviews").status_code == 404
 
 
 def test_admin_crud_rbac_and_rag_reindex(api_client) -> None:
