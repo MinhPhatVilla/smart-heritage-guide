@@ -237,15 +237,24 @@ export const SiteCard: React.FC<SiteCardProps> = memo(
             />
           </TouchableOpacity>
 
-          <TouchableOpacity
-            activeOpacity={0.8}
-            onPress={() => onOpenPhotoCapture(site)}
-            style={styles.iconActionBtn}
-            accessibilityRole="button"
-            accessibilityLabel={`Chụp ảnh check-in tại ${local.name}`}
-          >
-            <Camera size={15} color={COLORS.inkSecondary} strokeWidth={1.9} />
-          </TouchableOpacity>
+          {visitedRecord ? (
+            <View
+              style={[styles.iconActionBtn, styles.iconActionBtnReviewed]}
+              accessibilityLabel={`Đã đánh giá ${local.name}`}
+            >
+              <Check size={15} color={COLORS.accentDeep} strokeWidth={2.4} />
+            </View>
+          ) : (
+            <TouchableOpacity
+              activeOpacity={0.8}
+              onPress={() => onOpenPhotoCapture(site)}
+              style={styles.iconActionBtn}
+              accessibilityRole="button"
+              accessibilityLabel={`Đánh giá và check-in tại ${local.name}`}
+            >
+              <Camera size={15} color={COLORS.inkSecondary} strokeWidth={1.9} />
+            </TouchableOpacity>
+          )}
         </View>
       </Animated.View>
     );
@@ -409,5 +418,9 @@ const styles = StyleSheet.create({
   iconActionBtnActive: {
     backgroundColor: COLORS.accent,
     borderColor: COLORS.accent,
+  },
+  iconActionBtnReviewed: {
+    backgroundColor: COLORS.accentSoft,
+    borderColor: COLORS.accentBorder,
   },
 });

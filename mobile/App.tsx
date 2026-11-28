@@ -120,7 +120,10 @@ import {
   fetchLiveWeather,
 } from './src/services/weatherService';
 import { MapExplorer } from './src/components/MapExplorer';
-import { HeritageDetailModal } from './src/components/HeritageDetailModal';
+import {
+  HeritageDetailModal,
+  HeritageDetailTab,
+} from './src/components/HeritageDetailModal';
 import { PhotoCaptureModal } from './src/components/PhotoCaptureModal';
 import { JourneyAndRankingView } from './src/components/JourneyAndRankingView';
 import { AudioGuidePlayer } from './src/components/AudioGuidePlayer';
@@ -208,6 +211,8 @@ function SmartHeritageAppContent() {
   const [weatherSheetVisible, setWeatherSheetVisible] = useState<boolean>(false);
 
   const [selectedSite, setSelectedSite] = useState<HeritageSite | null>(null);
+  const [selectedSiteInitialTab, setSelectedSiteInitialTab] =
+    useState<HeritageDetailTab>('overview');
   const [quickAudioSite, setQuickAudioSite] = useState<HeritageSite | null>(
     null
   );
@@ -927,6 +932,17 @@ function SmartHeritageAppContent() {
     setActiveWalkSeconds(0);
   }, [stopWalkSimulation]);
 
+  const handleRequestPhotoCheckIn = useCallback(
+    (site: HeritageSite) => {
+      if (visitedMap.has(site.id)) {
+        setToastMessage('Bạn đã đánh giá địa điểm này rồi.');
+        return;
+      }
+      setPhotoCaptureSite(site);
+    },
+    [visitedMap]
+  );
+
   const handleFinishWalkAndCheckIn = useCallback(() => {
     if (!activeRoute) return;
     stopWalkSimulation();
@@ -934,13 +950,13 @@ function SmartHeritageAppContent() {
     const targetSite = catalogSites.find(
       (s) => s.id === activeRoute.targetId
     );
-    if (targetSite) {
+    if (targetSite && !visitedMap.has(targetSite.id)) {
       setPhotoCaptureSite(targetSite);
     } else {
       setActiveRoute(null);
       setToastMessage(`Hoàn thành hành trình tới ${activeRoute.targetName}!`);
     }
-  }, [activeRoute, catalogSites, stopWalkSimulation]);
+  }, [activeRoute, catalogSites, stopWalkSimulation, visitedMap]);
 
   const handleSavePhotoCheckIn = useCallback(
     async (data: {
@@ -1359,7 +1375,7 @@ function SmartHeritageAppContent() {
           onOpenDetail={setSelectedSite}
           onStartNavigation={handleStartNavigationToSite}
           onNavigateToRestaurant={handleNavigateToRestaurant}
-          onOpenPhotoCapture={setPhotoCaptureSite}
+          onOpenPhotoCapture={handleRequestPhotoCheckIn}
         />
       </View>
     ),
@@ -1367,6 +1383,7 @@ function SmartHeritageAppContent() {
       activeRoute?.targetId,
       exploreColumns,
       handleNavigateToRestaurant,
+      handleRequestPhotoCheckIn,
       handleStartNavigationToSite,
       selectedLanguage,
       visitedMap,
@@ -2432,11 +2449,21 @@ function SmartHeritageAppContent() {
               isSyncing={isSyncingCloud}
               onSelectSiteById={(siteId) => {
                 const target = catalogSites.find((s) => s.id === siteId);
-                if (target) setSelectedSite(target);
+                if (target) {
+                  setSelectedSiteInitialTab('overview');
+                  setSelectedSite(target);
+                }
+              }}
+              onOpenReviewsForSite={(siteId) => {
+                const target = catalogSites.find((s) => s.id === siteId);
+                if (target) {
+                  setSelectedSiteInitialTab('reviews');
+                  setSelectedSite(target);
+                }
               }}
               onOpenCaptureForSite={(siteId) => {
                 const target = catalogSites.find((s) => s.id === siteId);
-                if (target) setPhotoCaptureSite(target);
+                if (target) handleRequestPhotoCheckIn(target);
               }}
               onOpenAuthModal={() => setAuthModalVisible(true)}
             />
@@ -2455,11 +2482,21 @@ function SmartHeritageAppContent() {
               isSyncing={isSyncingCloud}
               onSelectSiteById={(siteId) => {
                 const target = catalogSites.find((s) => s.id === siteId);
-                if (target) setSelectedSite(target);
+                if (target) {
+                  setSelectedSiteInitialTab('overview');
+                  setSelectedSite(target);
+                }
+              }}
+              onOpenReviewsForSite={(siteId) => {
+                const target = catalogSites.find((s) => s.id === siteId);
+                if (target) {
+                  setSelectedSiteInitialTab('reviews');
+                  setSelectedSite(target);
+                }
               }}
               onOpenCaptureForSite={(siteId) => {
                 const target = catalogSites.find((s) => s.id === siteId);
-                if (target) setPhotoCaptureSite(target);
+                if (target) handleRequestPhotoCheckIn(target);
               }}
               onOpenAuthModal={() => setAuthModalVisible(true)}
             />
@@ -3160,6 +3197,8 @@ function SmartHeritageAppContent() {
             catalogSites.find((s) => s.id === selectedSite.id) || selectedSite
           }
           visitedRecord={visitedMap.get(selectedSite.id)}
+          currentUserId={authState.profile?.id ?? null}
+          initialTab={selectedSiteInitialTab}
           userLocation={userLocation}
           distanceMeters={selectedSiteMetrics?.distanceMeters || 500}
           estimatedWalkingSeconds={
@@ -3167,10 +3206,17 @@ function SmartHeritageAppContent() {
           }
           selectedLanguage={selectedLanguage}
           onLanguageChange={setSelectedLanguage}
-          onClose={() => setSelectedSite(null)}
+          onClose={() => {
+            setSelectedSite(null);
+            setSelectedSiteInitialTab('overview');
+          }}
           onStartNavigation={handleStartNavigationToSite}
           onNavigateToRestaurant={handleNavigateToRestaurant}
           onOpenPhotoCheckIn={(site) => {
+            if (visitedMap.has(site.id)) {
+              setToastMessage('Bạn đã đánh giá địa điểm này rồi.');
+              return;
+            }
             returnDetailAfterPhotoRef.current = site;
             setSelectedSite(null);
             setPhotoCaptureSite(site);
