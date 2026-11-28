@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
+  ActivityIndicator,
   Image,
   Linking,
   Modal,
@@ -17,6 +18,7 @@ import {
   ArrowLeft,
   Bike,
   Camera,
+  Check,
   ChevronDown,
   ChevronUp,
   Clock,
@@ -31,6 +33,7 @@ import {
   Pause,
   Play,
   RotateCcw,
+  ShieldCheck,
   Star,
   Ticket,
   Utensils,
@@ -57,12 +60,20 @@ import {
 } from './AudioGuidePlayer';
 import { SiteMiniMap } from './SiteMiniMap';
 import { speechService } from '../services/speechService';
+import {
+  SiteReviewItem,
+  fetchSiteReviews,
+} from '../services/reviewsService';
 import { COLORS, RADII, SERIF_FONT, SHADOWS, SPACING } from '../theme';
+
+export type HeritageDetailTab = 'overview' | 'dining' | 'media' | 'reviews';
 
 export interface HeritageDetailModalProps {
   visible?: boolean;
   site: HeritageSite;
   visitedRecord?: VisitedSiteRecord;
+  currentUserId?: string | null;
+  initialTab?: HeritageDetailTab;
   userLocation: [number, number];
   distanceMeters: number;
   estimatedWalkingSeconds: number;
@@ -77,8 +88,6 @@ export interface HeritageDetailModalProps {
   onOpenPhotoCheckIn: (site: HeritageSite) => void;
   onAskAiAboutSite?: (site: HeritageSite) => void;
 }
-
-type DetailTab = 'overview' | 'media' | 'dining';
 
 const FALLBACK_FOOD_IMG =
   'https://images.unsplash.com/photo-1504674900247-0877df9cc836?auto=format&fit=crop&w=600&q=80';
@@ -112,10 +121,19 @@ function buildVideoPlayerHtml(url: string, poster?: string): string {
 </html>`;
 }
 
+function getAuthorInitials(name: string): string {
+  const parts = (name || 'K').trim().split(/\s+/).filter(Boolean);
+  if (parts.length === 0) return 'K';
+  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+  return `${parts[0][0] || ''}${parts[parts.length - 1][0] || ''}`.toUpperCase();
+}
+
 export const HeritageDetailModal: React.FC<HeritageDetailModalProps> = ({
   visible = true,
   site,
   visitedRecord,
+  currentUserId,
+  initialTab = 'overview',
   userLocation,
   distanceMeters,
   estimatedWalkingSeconds,
@@ -128,9 +146,13 @@ export const HeritageDetailModal: React.FC<HeritageDetailModalProps> = ({
   onAskAiAboutSite,
 }) => {
   const insets = useSafeAreaInsets();
-  const [activeTab, setActiveTab] = useState<DetailTab>('overview');
+  const [activeTab, setActiveTab] = useState<HeritageDetailTab>(initialTab);
   const [minRatingFilter, setMinRatingFilter] = useState<number>(0);
   const [showDiningMap, setShowDiningMap] = useState<boolean>(false);
+  const [showIntroDetails, setShowIntroDetails] = useState<boolean>(false);
+  const [communityReviews, setCommunityReviews] = useState<SiteReviewItem[]>([]);
+  const [isLoadingReviews, setIsLoadingReviews] = useState<boolean>(false);
+  const [showAllReviews, setShowAllReviews] = useState<boolean>(false);
   const [audioSnapshot, setAudioSnapshot] = useState<AudioPlaybackSnapshot>({
     playState: 'idle',
     progressPercent: 0,
@@ -160,12 +182,38 @@ export const HeritageDetailModal: React.FC<HeritageDetailModalProps> = ({
   }, [onClose]);
 
   useEffect(() => {
-    setActiveTab('overview');
+    setActiveTab(initialTab);
     setMinRatingFilter(0);
     setShowDiningMap(false);
+    setShowIntroDetails(false);
+    setShowAllReviews(false);
     setLightboxMedia(null);
     setPlayingVideoId(null);
-  }, [site.id]);
+  }, [site.id, initialTab]);
+
+  // Tải danh sách đánh giá của cộng đồng du khách cho di tích hiện tại (Offline-First)
+  useEffect(() => {
+    if (!visible) return;
+    let cancelled = false;
+    setIsLoadingReviews(true);
+    void fetchSiteReviews(site, {
+      excludeUserId: currentUserId,
+      excludeJourneyId: visitedRecord?.cloudJourneyId,
+    })
+      .then((res) => {
+        if (!cancelled) {
+          setCommunityReviews(res.items);
+        }
+      })
+      .finally(() => {
+        if (!cancelled) {
+          setIsLoadingReviews(false);
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [visible, site.id, currentUserId, visitedRecord?.cloudJourneyId]);
 
   // Hỗ trợ bấm phím Escape trên Web để thoát lightbox hoặc thoát chi tiết địa danh ngay lập tức
   useEffect(() => {
@@ -377,22 +425,15 @@ export const HeritageDetailModal: React.FC<HeritageDetailModalProps> = ({
         </Pressable>
       </View>
 
-      {/* Clean Soft Jade Segmented Tab Bar */}
+      {/* Clean Soft Jade Segmented Tab Bar (4 tabs: Thuyết minh | Ẩm thực | Tư liệu | Đánh giá) */}
       <View style={styles.tabsOuter}>
         <View style={styles.tabsBar}>
           {(
             [
               { id: 'overview', label: 'Thuyết minh', icon: Headphones },
-              {
-                id: 'dining',
-                label: `Ẩm thực (${safeRestaurants.length})`,
-                icon: Utensils,
-              },
-              {
-                id: 'media',
-                label: `Tư liệu (${safeGallery.length})`,
-                icon: ImageIcon,
-              },
+              { id: 'dining', label: 'Ẩm thực', icon: Utensils },
+              { id: 'media', label: 'Tư liệu', icon: ImageIcon },
+              { id: 'reviews', label: 'Đánh giá', icon: Star },
             ] as const
           ).map((tab) => {
             const active = activeTab === tab.id;
@@ -406,7 +447,7 @@ export const HeritageDetailModal: React.FC<HeritageDetailModalProps> = ({
                 accessibilityState={{ selected: active }}
               >
                 <IconComponent
-                  size={13.5}
+                  size={13}
                   color={active ? COLORS.white : COLORS.accentDeep}
                   strokeWidth={2}
                 />
@@ -440,20 +481,26 @@ export const HeritageDetailModal: React.FC<HeritageDetailModalProps> = ({
             />
             <View style={styles.heroScrim} pointerEvents="none" />
 
-            <View style={styles.heroTopRow} pointerEvents="none">
+            <View style={styles.heroTopRow}>
               {site.unescoRecognized ? (
-                <View style={styles.heroBadge}>
+                <View style={styles.heroBadge} pointerEvents="none">
                   <Text style={styles.heroBadgeText}>Di sản UNESCO</Text>
                 </View>
               ) : site.nationalSpecialMonument ? (
-                <View style={styles.heroBadgeAccent}>
+                <View style={styles.heroBadgeAccent} pointerEvents="none">
                   <Text style={styles.heroBadgeText}>Di tích QG Đặc biệt</Text>
                 </View>
               ) : (
                 <View />
               )}
 
-              <View style={styles.heroRatingPill}>
+              <TouchableOpacity
+                onPress={() => setActiveTab('reviews')}
+                style={styles.heroRatingPill}
+                activeOpacity={0.82}
+                accessibilityRole="button"
+                accessibilityLabel="Xem các đánh giá của địa điểm này"
+              >
                 <Star
                   size={12}
                   color={COLORS.amberStar}
@@ -462,7 +509,7 @@ export const HeritageDetailModal: React.FC<HeritageDetailModalProps> = ({
                 <Text style={styles.heroRatingText}>
                   {safeRating.toFixed(1)} ({safeReviewCount.toLocaleString()})
                 </Text>
-              </View>
+              </TouchableOpacity>
             </View>
 
             <View style={styles.heroBottom} pointerEvents="none">
@@ -504,7 +551,7 @@ export const HeritageDetailModal: React.FC<HeritageDetailModalProps> = ({
           </View>
         </View>
 
-        {/* TAB 1: THUYẾT MINH & TỔNG QUAN (Luôn giữ sống trong DOM để âm thanh KHÔNG NGẮT khi đổi sang tab Ẩm thực / Tư liệu!) */}
+        {/* TAB 1: THUYẾT MINH & TỔNG QUAN (Luôn giữ sống trong DOM để âm thanh KHÔNG NGẮT khi đổi sang tab Ẩm thực / Tư liệu / Đánh giá!) */}
         <View
           style={[
             styles.tabSection,
@@ -517,55 +564,6 @@ export const HeritageDetailModal: React.FC<HeritageDetailModalProps> = ({
             onLanguageChange={onLanguageChange}
             onPlaybackSnapshotChange={setAudioSnapshot}
           />
-
-          {/* User's Own Check-in Review Card (shown when user has rated/checked in) */}
-          {visitedRecord && (
-            <View style={styles.myReviewCard}>
-              <View style={styles.myReviewHeader}>
-                <View style={styles.myReviewLeft}>
-                  <Text style={styles.myReviewTitle}>Đánh giá của bạn</Text>
-                  <View style={styles.myReviewStars}>
-                    {[1, 2, 3, 4, 5].map((star) => {
-                      const filled = star <= (visitedRecord.userRating || 5);
-                      return (
-                        <Star
-                          key={star}
-                          size={13}
-                          color={filled ? COLORS.amberStar : COLORS.borderStrong}
-                          fill={filled ? COLORS.amberStar : 'transparent'}
-                        />
-                      );
-                    })}
-                    <Text style={styles.myReviewScoreText}>
-                      {(visitedRecord.userRating || 5).toFixed(1)}
-                    </Text>
-                  </View>
-                </View>
-
-                <TouchableOpacity
-                  onPress={() => onOpenPhotoCheckIn(site)}
-                  style={styles.myReviewEditBtn}
-                  activeOpacity={0.78}
-                >
-                  <Text style={styles.myReviewEditText}>Cập nhật</Text>
-                </TouchableOpacity>
-              </View>
-
-              {visitedRecord.userNote ? (
-                <Text style={styles.myReviewNote}>{visitedRecord.userNote}</Text>
-              ) : null}
-
-              {visitedRecord.photos?.length > 0 &&
-                visitedRecord.photos[0].dataUrl &&
-                visitedRecord.photos[0].dataUrl !== site.coverImage && (
-                  <Image
-                    source={{ uri: visitedRecord.photos[0].dataUrl }}
-                    style={styles.myReviewPhoto}
-                    resizeMode="cover"
-                  />
-                )}
-            </View>
-          )}
 
           {/* Consolidated Single Practical Info Card (Giờ mở cửa · Giá vé · Địa chỉ) */}
           <View style={styles.practicalCard}>
@@ -611,22 +609,57 @@ export const HeritageDetailModal: React.FC<HeritageDetailModalProps> = ({
             ) : null}
           </View>
 
-          {/* Historical Summary & Highlights */}
+          {/* Collapsible Historical Summary & Highlights (Thu gọn mặc định để màn hình chi tiết gọn thoáng) */}
           <View style={styles.card}>
-            <Text style={styles.cardEyebrow}>
-              GIỚI THIỆU &amp; ĐIỂM NHẤN KIẾN TRÚC
-            </Text>
-            <Text style={styles.summaryText}>{localized.shortSummary}</Text>
-
-            {safeHighlights.length > 0 && (
-              <View style={styles.highlightsList}>
-                {safeHighlights.map((item, idx) => (
-                  <View key={idx} style={styles.highlightRow}>
-                    <Text style={styles.highlightIndex}>0{idx + 1}</Text>
-                    <Text style={styles.highlightText}>{item}</Text>
-                  </View>
-                ))}
+            <TouchableOpacity
+              onPress={() => setShowIntroDetails((prev) => !prev)}
+              style={styles.introAccordionHeader}
+              activeOpacity={0.78}
+              accessibilityRole="button"
+              accessibilityLabel={
+                showIntroDetails
+                  ? 'Ẩn giới thiệu và điểm nhấn kiến trúc'
+                  : 'Xem giới thiệu và điểm nhấn kiến trúc'
+              }
+            >
+              <Text style={styles.cardEyebrow}>
+                GIỚI THIỆU &amp; ĐIỂM NHẤN KIẾN TRÚC
+              </Text>
+              <View style={styles.introAccordionPill}>
+                <Text style={styles.introAccordionPillText}>
+                  {showIntroDetails ? 'Ẩn' : 'Xem'}
+                </Text>
+                {showIntroDetails ? (
+                  <ChevronUp
+                    size={13.5}
+                    color={COLORS.accentDeep}
+                    strokeWidth={2.2}
+                  />
+                ) : (
+                  <ChevronDown
+                    size={13.5}
+                    color={COLORS.accentDeep}
+                    strokeWidth={2.2}
+                  />
+                )}
               </View>
+            </TouchableOpacity>
+
+            {showIntroDetails && (
+              <>
+                <Text style={styles.summaryText}>{localized.shortSummary}</Text>
+
+                {safeHighlights.length > 0 && (
+                  <View style={styles.highlightsList}>
+                    {safeHighlights.map((item, idx) => (
+                      <View key={idx} style={styles.highlightRow}>
+                        <Text style={styles.highlightIndex}>0{idx + 1}</Text>
+                        <Text style={styles.highlightText}>{item}</Text>
+                      </View>
+                    ))}
+                  </View>
+                )}
+              </>
             )}
           </View>
 
@@ -900,6 +933,277 @@ export const HeritageDetailModal: React.FC<HeritageDetailModalProps> = ({
             )}
           </View>
         )}
+
+        {/* TAB 4: ĐÁNH GIÁ (Đẩy đánh giá của mình lên đầu, ngay dưới là đánh giá du khách khác) */}
+        {activeTab === 'reviews' && (
+          <View style={styles.tabSection}>
+            <View style={styles.card}>
+              <View style={styles.communityHeaderRow}>
+                <View style={styles.communityHeaderLeft}>
+                  <Text style={styles.cardEyebrow}>TỔNG QUAN ĐÁNH GIÁ</Text>
+                  <View style={styles.communitySummaryRow}>
+                    <Star
+                      size={15}
+                      color={COLORS.amberStar}
+                      fill={COLORS.amberStar}
+                    />
+                    <Text style={styles.communityAvgScore}>
+                      {safeRating.toFixed(1)}
+                    </Text>
+                    <Text style={styles.communityTotalCount}>
+                      ({Math.max(
+                        safeReviewCount,
+                        communityReviews.length + (visitedRecord ? 1 : 0)
+                      ).toLocaleString()}{' '}
+                      đánh giá)
+                    </Text>
+                  </View>
+                </View>
+
+                {!visitedRecord ? (
+                  <TouchableOpacity
+                    onPress={() => onOpenPhotoCheckIn(site)}
+                    style={styles.writeReviewChip}
+                    activeOpacity={0.8}
+                  >
+                    <Star size={12} color={COLORS.accentDeep} />
+                    <Text style={styles.writeReviewChipText}>Viết đánh giá</Text>
+                  </TouchableOpacity>
+                ) : (
+                  <View style={styles.myReviewLockedPill}>
+                    <Check
+                      size={11.5}
+                      color={COLORS.accentDeep}
+                      strokeWidth={2.5}
+                    />
+                    <Text style={styles.myReviewLockedText}>Đã đánh giá</Text>
+                  </View>
+                )}
+              </View>
+            </View>
+
+            {/* User's Own Review PINNED AT TOP */}
+            {visitedRecord && (
+              <View style={styles.myReviewCard}>
+                <View style={styles.myReviewHeader}>
+                  <View style={styles.myReviewLeft}>
+                    <View style={styles.myReviewTitleRow}>
+                      <Text style={styles.myReviewTitle}>Đánh giá của bạn</Text>
+                      <Text style={styles.reviewDateText}>
+                        {new Date(visitedRecord.visitedAt).toLocaleDateString(
+                          'vi-VN'
+                        )}
+                      </Text>
+                    </View>
+                    <View style={styles.myReviewStars}>
+                      {[1, 2, 3, 4, 5].map((star) => {
+                        const filled = star <= (visitedRecord.userRating || 5);
+                        return (
+                          <Star
+                            key={star}
+                            size={13.5}
+                            color={
+                              filled ? COLORS.amberStar : COLORS.borderStrong
+                            }
+                            fill={filled ? COLORS.amberStar : 'transparent'}
+                          />
+                        );
+                      })}
+                      <Text style={styles.myReviewScoreText}>
+                        {(visitedRecord.userRating || 5).toFixed(1)}
+                      </Text>
+                    </View>
+                  </View>
+                </View>
+
+                {visitedRecord.userNote ? (
+                  <Text style={styles.myReviewNote}>
+                    {visitedRecord.userNote}
+                  </Text>
+                ) : null}
+
+                {visitedRecord.photos?.some(
+                  (p) => p.dataUrl && p.dataUrl !== site.coverImage
+                ) && (
+                  <ScrollView
+                    horizontal
+                    showsHorizontalScrollIndicator={false}
+                    contentContainerStyle={styles.reviewPhotosRow}
+                  >
+                    {visitedRecord.photos
+                      .filter((p) => p.dataUrl && p.dataUrl !== site.coverImage)
+                      .map((p) => (
+                        <TouchableOpacity
+                          key={p.id}
+                          activeOpacity={0.85}
+                          onPress={() =>
+                            setLightboxMedia({
+                              url: p.dataUrl,
+                              caption: visitedRecord.userNote || localized.name,
+                              source: 'Ảnh đánh giá của bạn',
+                            })
+                          }
+                        >
+                          <Image
+                            source={{ uri: p.dataUrl }}
+                            style={styles.myReviewPhoto}
+                            resizeMode="cover"
+                          />
+                        </TouchableOpacity>
+                      ))}
+                  </ScrollView>
+                )}
+              </View>
+            )}
+
+            {/* Other Visitors' Reviews */}
+            <View style={styles.card}>
+              <Text style={styles.cardEyebrow}>
+                ĐÁNH GIÁ TỪ DU KHÁCH KHÁC ({communityReviews.length})
+              </Text>
+
+              {isLoadingReviews && communityReviews.length === 0 ? (
+                <View style={styles.reviewsLoadingBox}>
+                  <ActivityIndicator size="small" color={COLORS.accent} />
+                  <Text style={styles.reviewsLoadingText}>
+                    Đang tải đánh giá du khách…
+                  </Text>
+                </View>
+              ) : communityReviews.length === 0 ? (
+                <Text style={styles.reviewsEmptyText}>
+                  Chưa có đánh giá nào khác cho địa điểm này.
+                </Text>
+              ) : (
+                <View style={styles.reviewsList}>
+                  {(showAllReviews
+                    ? communityReviews
+                    : communityReviews.slice(0, 6)
+                  ).map((review, index) => (
+                    <View
+                      key={review.id}
+                      style={[
+                        styles.reviewItem,
+                        index > 0 && styles.reviewItemBorder,
+                      ]}
+                    >
+                      <View style={styles.reviewTopRow}>
+                        {review.authorAvatarUrl ? (
+                          <Image
+                            source={{ uri: review.authorAvatarUrl }}
+                            style={styles.reviewAvatarImg}
+                          />
+                        ) : (
+                          <View style={styles.reviewAvatarCircle}>
+                            <Text style={styles.reviewAvatarText}>
+                              {getAuthorInitials(review.authorName)}
+                            </Text>
+                          </View>
+                        )}
+                        <View style={styles.reviewAuthorCol}>
+                          <View style={styles.reviewAuthorNameRow}>
+                            <Text
+                              style={styles.reviewAuthorName}
+                              numberOfLines={1}
+                            >
+                              {review.authorName}
+                            </Text>
+                            {review.source === 'cloud' && (
+                              <ShieldCheck
+                                size={12}
+                                color={COLORS.accent}
+                                strokeWidth={2.2}
+                              />
+                            )}
+                          </View>
+                          <View style={styles.reviewStarsRow}>
+                            {[1, 2, 3, 4, 5].map((star) => {
+                              const filled = star <= review.rating;
+                              return (
+                                <Star
+                                  key={star}
+                                  size={11.5}
+                                  color={
+                                    filled
+                                      ? COLORS.amberStar
+                                      : COLORS.borderStrong
+                                  }
+                                  fill={
+                                    filled ? COLORS.amberStar : 'transparent'
+                                  }
+                                />
+                              );
+                            })}
+                            <Text style={styles.reviewDateText}>
+                              {new Date(review.visitedAt).toLocaleDateString(
+                                'vi-VN'
+                              )}
+                            </Text>
+                          </View>
+                        </View>
+                      </View>
+
+                      {review.comment ? (
+                        <Text style={styles.reviewCommentText}>
+                          {review.comment}
+                        </Text>
+                      ) : null}
+
+                      {review.photos.length > 0 && (
+                        <ScrollView
+                          horizontal
+                          showsHorizontalScrollIndicator={false}
+                          contentContainerStyle={styles.reviewPhotosRow}
+                        >
+                          {review.photos.map((photo) => (
+                            <TouchableOpacity
+                              key={photo.id}
+                              activeOpacity={0.85}
+                              onPress={() =>
+                                setLightboxMedia({
+                                  url: photo.publicUrl,
+                                  caption:
+                                    photo.caption ||
+                                    review.comment ||
+                                    localized.name,
+                                  source: `Ảnh từ ${review.authorName}`,
+                                })
+                              }
+                            >
+                              <Image
+                                source={{ uri: photo.publicUrl }}
+                                style={styles.reviewPhotoThumb}
+                                resizeMode="cover"
+                              />
+                            </TouchableOpacity>
+                          ))}
+                        </ScrollView>
+                      )}
+                    </View>
+                  ))}
+
+                  {communityReviews.length > 6 && (
+                    <TouchableOpacity
+                      onPress={() => setShowAllReviews((prev) => !prev)}
+                      style={styles.toggleReviewsBtn}
+                      activeOpacity={0.78}
+                    >
+                      <Text style={styles.toggleReviewsText}>
+                        {showAllReviews
+                          ? 'Thu gọn đánh giá'
+                          : `Xem thêm ${communityReviews.length - 6} đánh giá`}
+                      </Text>
+                      {showAllReviews ? (
+                        <ChevronUp size={14} color={COLORS.accentDeep} />
+                      ) : (
+                        <ChevronDown size={14} color={COLORS.accentDeep} />
+                      )}
+                    </TouchableOpacity>
+                  )}
+                </View>
+              )}
+            </View>
+          </View>
+        )}
         </View>
       </ScrollView>
 
@@ -1004,14 +1308,28 @@ export const HeritageDetailModal: React.FC<HeritageDetailModalProps> = ({
             <Text style={styles.footerPrimaryText}>Dẫn đường</Text>
           </TouchableOpacity>
 
-          <TouchableOpacity
-            onPress={() => onOpenPhotoCheckIn(site)}
-            style={styles.footerSecondaryBtn}
-            activeOpacity={0.8}
-          >
-            <Camera size={15} color={COLORS.accentDeep} strokeWidth={2} />
-            <Text style={styles.footerSecondaryText}>Check-in ảnh</Text>
-          </TouchableOpacity>
+          {visitedRecord ? (
+            <View
+              style={styles.footerReviewedPill}
+              accessibilityLabel={`Bạn đã đánh giá địa điểm này ${(
+                visitedRecord.userRating || 5
+              ).toFixed(1)} sao`}
+            >
+              <Check size={15} color={COLORS.accentDeep} strokeWidth={2.4} />
+              <Text style={styles.footerReviewedText} numberOfLines={1}>
+                Đã đánh giá · {(visitedRecord.userRating || 5).toFixed(1)}★
+              </Text>
+            </View>
+          ) : (
+            <TouchableOpacity
+              onPress={() => onOpenPhotoCheckIn(site)}
+              style={styles.footerSecondaryBtn}
+              activeOpacity={0.8}
+            >
+              <Camera size={15} color={COLORS.accentDeep} strokeWidth={2} />
+              <Text style={styles.footerSecondaryText}>Đánh giá</Text>
+            </TouchableOpacity>
+          )}
         </View>
       </View>
 
@@ -1168,15 +1486,16 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 5,
+    gap: 4,
     paddingVertical: 8,
+    paddingHorizontal: 4,
     borderRadius: RADII.md,
   },
   tabBtnActive: {
     backgroundColor: COLORS.accent,
   },
   tabLabel: {
-    fontSize: 12,
+    fontSize: 11.5,
     fontWeight: '700',
     color: COLORS.accentDeep,
   },
@@ -1393,15 +1712,23 @@ const styles = StyleSheet.create({
     color: COLORS.ink,
     fontVariant: ['tabular-nums'],
   },
-  myReviewEditBtn: {
-    paddingHorizontal: 11,
-    paddingVertical: 6,
+  myReviewTitleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  myReviewLockedPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
     borderRadius: RADII.pill,
     backgroundColor: COLORS.surface,
     borderWidth: 1,
     borderColor: COLORS.accentBorder,
   },
-  myReviewEditText: {
+  myReviewLockedText: {
     fontSize: 11.5,
     fontWeight: '700',
     color: COLORS.accentDeep,
@@ -1417,6 +1744,160 @@ const styles = StyleSheet.create({
     borderRadius: RADII.md,
     borderWidth: 1,
     borderColor: COLORS.border,
+  },
+  communityHeaderRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 10,
+  },
+  communityHeaderLeft: {
+    flex: 1,
+    gap: 4,
+  },
+  communitySummaryRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+  },
+  communityAvgScore: {
+    fontSize: 15,
+    fontWeight: '800',
+    color: COLORS.ink,
+    fontVariant: ['tabular-nums'],
+  },
+  communityTotalCount: {
+    fontSize: 12,
+    color: COLORS.inkMuted,
+  },
+  writeReviewChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    paddingHorizontal: 11,
+    paddingVertical: 7,
+    borderRadius: RADII.pill,
+    backgroundColor: COLORS.accentSoft,
+    borderWidth: 1,
+    borderColor: COLORS.accentBorder,
+  },
+  writeReviewChipText: {
+    fontSize: 11.5,
+    fontWeight: '700',
+    color: COLORS.accentDeep,
+  },
+  reviewsLoadingBox: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    paddingVertical: 14,
+  },
+  reviewsLoadingText: {
+    fontSize: 12.5,
+    color: COLORS.inkMuted,
+  },
+  reviewsEmptyText: {
+    fontSize: 12.5,
+    color: COLORS.inkMuted,
+    paddingVertical: 6,
+  },
+  reviewsList: {
+    gap: 2,
+  },
+  reviewItem: {
+    paddingVertical: 10,
+    gap: 8,
+  },
+  reviewItemBorder: {
+    borderTopWidth: 1,
+    borderTopColor: COLORS.border,
+  },
+  reviewTopRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+  },
+  reviewAvatarCircle: {
+    width: 34,
+    height: 34,
+    borderRadius: RADII.pill,
+    backgroundColor: COLORS.accentSoft,
+    borderWidth: 1,
+    borderColor: COLORS.accentBorder,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  reviewAvatarImg: {
+    width: 34,
+    height: 34,
+    borderRadius: RADII.pill,
+    backgroundColor: COLORS.surfaceMuted,
+  },
+  reviewAvatarText: {
+    fontSize: 12,
+    fontWeight: '800',
+    color: COLORS.accentDeep,
+  },
+  reviewAuthorCol: {
+    flex: 1,
+    minWidth: 0,
+    gap: 2,
+  },
+  reviewAuthorNameRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+  },
+  reviewAuthorName: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: COLORS.ink,
+    flexShrink: 1,
+  },
+  reviewStarsRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 3,
+  },
+  reviewDateText: {
+    marginLeft: 6,
+    fontSize: 11,
+    color: COLORS.inkMuted,
+  },
+  reviewCommentText: {
+    fontSize: 13,
+    lineHeight: 19,
+    color: COLORS.inkSecondary,
+  },
+  reviewPhotosRow: {
+    gap: 8,
+    paddingTop: 2,
+  },
+  reviewPhotoThumb: {
+    width: 74,
+    height: 74,
+    borderRadius: RADII.md,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    backgroundColor: COLORS.surfaceMuted,
+  },
+  toggleReviewsBtn: {
+    marginTop: 4,
+    paddingVertical: 9,
+    borderRadius: RADII.md,
+    backgroundColor: COLORS.bg,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 5,
+  },
+  toggleReviewsText: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: COLORS.accentDeep,
   },
   practicalCard: {
     backgroundColor: COLORS.surface,
@@ -1629,6 +2110,28 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     letterSpacing: 0.7,
     color: COLORS.inkMuted,
+  },
+  introAccordionHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+  },
+  introAccordionPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: RADII.pill,
+    backgroundColor: COLORS.accentSoft,
+    borderWidth: 1,
+    borderColor: COLORS.accentBorder,
+  },
+  introAccordionPillText: {
+    fontSize: 11.5,
+    fontWeight: '700',
+    color: COLORS.accentDeep,
   },
   cardEyebrowDark: {
     fontSize: 11,
@@ -2083,6 +2586,23 @@ const styles = StyleSheet.create({
   },
   footerSecondaryText: {
     fontSize: 13,
+    fontWeight: '700',
+    color: COLORS.accentDeep,
+  },
+  footerReviewedPill: {
+    flex: 1,
+    height: 44,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    borderRadius: RADII.pill,
+    borderWidth: 1,
+    borderColor: COLORS.accentBorder,
+    backgroundColor: COLORS.bg,
+  },
+  footerReviewedText: {
+    fontSize: 12.5,
     fontWeight: '700',
     color: COLORS.accentDeep,
   },
