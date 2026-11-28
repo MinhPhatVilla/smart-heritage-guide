@@ -155,6 +155,12 @@ function mergeJourneyRecord(
 ): VisitedSiteRecord[] {
   const existingIdx = records.findIndex((r) => r.siteId === input.siteId);
   const nowIso = new Date().toISOString();
+  const realPhoto =
+    input.photo &&
+    input.photo.dataUrl &&
+    input.photo.dataUrl !== input.coverImage
+      ? input.photo
+      : undefined;
 
   if (existingIdx >= 0) {
     const existing = records[existingIdx];
@@ -173,8 +179,9 @@ function mergeJourneyRecord(
         input.routeCoordinates && input.routeCoordinates.length > 0
           ? input.routeCoordinates
           : existing.routeCoordinates,
-      photos: input.photo ? [input.photo, ...existing.photos] : existing.photos,
-      userNote: input.userNote !== undefined ? input.userNote : existing.userNote,
+      photos: realPhoto ? [realPhoto, ...existing.photos] : existing.photos,
+      userNote:
+        input.userNote !== undefined ? input.userNote.trim() : existing.userNote,
       userRating:
         input.userRating !== undefined ? input.userRating : existing.userRating,
       travelMode: input.travelMode ?? existing.travelMode ?? 'walking',
@@ -194,9 +201,8 @@ function mergeJourneyRecord(
     walkingDurationSeconds: Math.max(60, input.walkingDurationSeconds),
     walkingDistanceMeters: Math.max(50, input.walkingDistanceMeters),
     routeCoordinates: input.routeCoordinates || [],
-    photos: input.photo ? [input.photo] : [],
-    userNote:
-      input.userNote || `Đã khám phá và check-in tại ${input.siteName}.`,
+    photos: realPhoto ? [realPhoto] : [],
+    userNote: (input.userNote ?? '').trim(),
     userRating: input.userRating || 5,
     travelMode: input.travelMode || 'walking',
   };
