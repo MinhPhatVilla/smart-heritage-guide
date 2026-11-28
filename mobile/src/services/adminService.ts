@@ -154,10 +154,156 @@ export interface AdminSiteFormInput {
   category: HeritageCategory;
   ticketPrice: string;
   coverImage: string;
+  imageUrls?: string[];
   rating: number;
   nationalSpecialMonument: boolean;
   unescoRecognized: boolean;
   translations: AdminTranslationsDraftMap;
+}
+
+export interface GeocodedAddressResult {
+  lat: number;
+  lng: number;
+  displayName: string;
+  shortAddress: string;
+  districtCity?: string;
+}
+
+interface NominatimAddress {
+  house_number?: string;
+  road?: string;
+  suburb?: string;
+  quarter?: string;
+  neighbourhood?: string;
+  city_district?: string;
+  district?: string;
+  county?: string;
+  town?: string;
+  city?: string;
+  state?: string;
+}
+
+interface NominatimItem {
+  lat: string;
+  lon: string;
+  display_name?: string;
+  name?: string;
+  address?: NominatimAddress;
+}
+
+function formatVietnameseAddress(item: NominatimItem): {
+  shortAddress: string;
+  districtCity?: string;
+} {
+  const addr = item.address || {};
+  const street = [addr.house_number, addr.road].filter(Boolean).join(' ').trim();
+  const ward = addr.quarter || addr.suburb || addr.neighbourhood || '';
+  const district =
+    addr.city_district || addr.district || addr.county || addr.town || '';
+  const city = addr.city || addr.state || '';
+
+  const parts = [street || item.name || '', ward, district, city]
+    .map((s) => (s || '').trim())
+    .filter(Boolean);
+  const uniqueParts: string[] = [];
+  for (const p of parts) {
+    if (!uniqueParts.some((u) => u.toLowerCase() === p.toLowerCase())) {
+      uniqueParts.push(p);
+    }
+  }
+
+  const shortAddress =
+    uniqueParts.join(', ') || (item.display_name || '').trim();
+  const cleanCity = city
+    .replace(/^Thành phố Hồ Chí Minh$/i, 'TP.HCM')
+    .replace(/^Ho Chi Minh City$/i, 'TP.HCM');
+  const districtCity =
+    district && cleanCity
+      ? `${district} · ${cleanCity}`
+      : cleanCity || district || undefined;
+
+  return { shortAddress, districtCity };
+}
+
+async function queryNominatim(
+  queryText: string,
+  externalSignal?: AbortSignal
+): Promise<GeocodedAddressResult[]> {
+  if (externalSignal?.aborted) return [];
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 7000);
+  const onExternalAbort = () => controller.abort();
+  externalSignal?.addEventListener('abort', onExternalAbort);
+  try {
+    const url =
+      'https://nominatim.openstreetmap.org/search?' +
+      new URLSearchParams({
+        format: 'jsonv2',
+        addressdetails: '1',
+        countrycodes: 'vn',
+        limit: '5',
+        'accept-language': 'vi',
+        q: queryText,
+      }).toString();
+
+    const resp = await fetch(url, {
+      method: 'GET',
+      headers: { Accept: 'application/json' },
+      signal: controller.signal,
+    });
+    if (!resp.ok || externalSignal?.aborted) return [];
+    const data = (await resp.json()) as NominatimItem[];
+    if (!Array.isArray(data)) return [];
+    return data
+      .map((item) => {
+        const lat = Number(item.lat);
+        const lng = Number(item.lon);
+        if (!Number.isFinite(lat) || !Number.isFinite(lng)) return null;
+        const { shortAddress, districtCity } = formatVietnameseAddress(item);
+        return {
+          lat: Number(lat.toFixed(6)),
+          lng: Number(lng.toFixed(6)),
+          displayName: item.display_name || shortAddress,
+          shortAddress,
+          districtCity,
+        } as GeocodedAddressResult;
+      })
+      .filter((x): x is GeocodedAddressResult => Boolean(x));
+  } catch {
+    return [];
+  } finally {
+    clearTimeout(timer);
+    externalSignal?.removeEventListener('abort', onExternalAbort);
+  }
+}
+
+/**
+ * Tìm gợi ý địa chỉ cụ thể (số nhà, tên đường, phường/quận) tại Việt Nam.
+ * Hỗ trợ AbortSignal để tự hủy request cũ khi người dùng gõ tiếp (tránh race-condition).
+ */
+export async function geocodeAddressVietnam(
+  rawQuery: string,
+  signal?: AbortSignal
+): Promise<GeocodedAddressResult[]> {
+  const cleaned = rawQuery.trim();
+  if (!cleaned || signal?.aborted) return [];
+
+  const first = await queryNominatim(cleaned, signal);
+  if (first.length > 0 || signal?.aborted) return first;
+
+  const lower = cleaned.toLowerCase();
+  if (
+    !lower.includes('hồ chí minh') &&
+    !lower.includes('ho chi minh') &&
+    !lower.includes('tp.hcm') &&
+    !lower.includes('tphcm') &&
+    !lower.includes('vũng tàu') &&
+    !lower.includes('bình dương') &&
+    !lower.includes('côn đảo')
+  ) {
+    return queryNominatim(`${cleaned}, TP. Hồ Chí Minh`, signal);
+  }
+  return [];
 }
 
 export interface AdminTranslateSiteApiResponse {
@@ -519,10 +665,52 @@ export function buildHeritageSiteFromForm(
   const zhContent = buildLocalized('zh', enContent);
   const jaContent = buildLocalized('ja', enContent);
 
+  const rawUrls = (form.imageUrls || [])
+    .map((u) => (u || '').trim())
+    .filter(Boolean);
+
   const cover =
     form.coverImage.trim() ||
+    rawUrls[0] ||
     existing?.coverImage ||
     'https://images.unsplash.com/photo-1583417319070-4a69db38a482?auto=format&fit=crop&w=1200&q=80';
+
+  // Đảm bảo ảnh chính (cover) đứng đầu danh sách ảnh và không trùng lặp
+  const orderedImageUrls: string[] = [cover];
+  for (const url of rawUrls) {
+    if (!orderedImageUrls.includes(url)) {
+      orderedImageUrls.push(url);
+    }
+  }
+
+  const existingVideos = (existing?.mediaGallery || []).filter(
+    (m) => m.type === 'video'
+  );
+  const existingImagesByUrl = new Map(
+    (existing?.mediaGallery || [])
+      .filter((m) => m.type === 'image')
+      .map((m) => [m.url, m])
+  );
+
+  const builtImageMedia = orderedImageUrls.map((url, idx) => {
+    const prev = existingImagesByUrl.get(url);
+    if (prev) return prev;
+    return {
+      id: `${safeId}-img-${idx + 1}`,
+      type: 'image' as const,
+      url,
+      caption: {
+        vi: viContent.name,
+        en: enContent.name,
+        fr: frContent.name,
+        zh: zhContent.name,
+        ja: jaContent.name,
+      },
+      yearOrSource: 'Quản trị Smart Heritage Guide',
+    };
+  });
+
+  const nextGallery = [...builtImageMedia, ...existingVideos];
 
   return {
     id: safeId,
@@ -545,24 +733,7 @@ export function buildHeritageSiteFromForm(
       zh: zhContent,
       ja: jaContent,
     },
-    mediaGallery:
-      existing?.mediaGallery && existing.mediaGallery.length > 0
-        ? existing.mediaGallery
-        : [
-            {
-              id: `${safeId}-img-1`,
-              type: 'image',
-              url: cover,
-              caption: {
-                vi: viContent.name,
-                en: enContent.name,
-                fr: frContent.name,
-                zh: zhContent.name,
-                ja: jaContent.name,
-              },
-              yearOrSource: 'Quản trị Smart Heritage Guide',
-            },
-          ],
+    mediaGallery: nextGallery,
     nearbyRestaurants: existing?.nearbyRestaurants ?? [],
   };
 }

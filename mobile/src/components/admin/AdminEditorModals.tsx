@@ -1,8 +1,9 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
   Image,
+  Keyboard,
   KeyboardAvoidingView,
   Modal,
   Platform,
@@ -15,16 +16,21 @@ import {
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import * as ImagePicker from 'expo-image-picker';
 import {
   Check,
+  ChevronDown,
+  ChevronUp,
   Copy,
   Globe2,
+  ImagePlus,
   LocateFixed,
   Map as MapIcon,
   MapPin,
+  Plus,
   Search,
-  Sparkles,
   Square,
+  Star,
   Trash2,
   Volume2,
   X,
@@ -39,6 +45,7 @@ import {
   AdminLocalizedTextDraft,
   AdminRestaurantFormInput,
   AdminSiteFormInput,
+  GeocodedAddressResult,
   adminCreateRestaurant,
   adminCreateSite,
   adminDeleteRestaurant,
@@ -52,6 +59,7 @@ import {
   countCompleteLanguages,
   createEmptyLocalizedDrafts,
   extractLocalizedDraftsFromSite,
+  geocodeAddressVietnam,
   getLanguageCompleteness,
   slugifyVietnamese,
 } from '../../services/adminService';
@@ -61,7 +69,13 @@ import {
   ExistingMapPoint,
   MapPickedLocation,
 } from '../AdminMapPickerModal';
-import { COLORS, RADII, SERIF_FONT, SHADOWS, SPACING } from '../../theme';
+import {
+  ADMIN_SANS_FONT,
+  COLORS,
+  RADII,
+  SHADOWS,
+  SPACING,
+} from '../../theme';
 import {
   AdminActivityItem,
   CATEGORY_OPTIONS,
@@ -112,43 +126,43 @@ const LANG_PLACEHOLDERS: Record<
 > = {
   vi: {
     name: 'VD: Bảo tàng Áo Dài TP.HCM',
-    era: 'VD: 1880 – 1891 hoặc Thế kỷ XX',
+    era: 'VD: Thế kỷ XIX – XX',
     hours: '07:30 – 17:30 Hàng ngày',
-    summary: 'Mô tả ngắn gọn giá trị lịch sử & kiến trúc (Tiếng Việt)...',
+    summary: 'Mô tả ngắn gọn giá trị lịch sử và kiến trúc...',
     highlights: 'VD: Mái vòm gạch đỏ kiểu Roman\nHai tháp chuông cao 57,6 mét',
-    script: 'Nhập các đoạn thuyết minh để giọng AI tự động đọc (mỗi dòng 1 đoạn)...',
+    script: 'Nhập nội dung thuyết minh âm thanh...',
   },
   en: {
     name: 'e.g. Ao Dai Museum Ho Chi Minh City',
-    era: 'e.g. 1880 – 1891 or 20th Century',
+    era: 'e.g. 19th – 20th Century',
     hours: '07:30 – 17:30 Daily',
-    summary: 'Concise historical & architectural overview in English...',
+    summary: 'Concise historical and architectural overview...',
     highlights: 'e.g. Neo-Romanesque red brick facade\nTwin 57.6m bell towers',
-    script: 'Enter English audio guide narration paragraphs (one paragraph per line)...',
+    script: 'Enter audio guide narration...',
   },
   fr: {
     name: "ex. Musée de l'Áo Dài de Hô Chi Minh-Ville",
-    era: 'ex. 1880 – 1891 ou XXe siècle',
+    era: 'ex. XIXe – XXe siècle',
     hours: '07h30 – 17h30 Tous les jours',
-    summary: 'Présentation historique et architecturale en français...',
+    summary: 'Présentation historique et architecturale...',
     highlights: 'ex. Façade néo-romane en briques rouges\nClochers jumeaux de 57,6 m',
-    script: 'Saisissez le script audio en français (un paragraphe par ligne)...',
+    script: 'Saisissez le texte de narration audio...',
   },
   zh: {
     name: '例如：胡志明市奥黛博物馆',
-    era: '例如：1880 – 1891 或 20世纪',
+    era: '例如：19世纪 – 20世纪',
     hours: '07:30 – 17:30 每日开放',
-    summary: '简明历史与建筑价值介绍（简体中文）...',
+    summary: '简明历史与建筑价值介绍...',
     highlights: '例如：红砖罗马风格穹顶\n57.6米双钟楼',
-    script: '输入中文语音导览解说词（每行一段）...',
+    script: '输入语音导览解说内容...',
   },
   ja: {
     name: '例：ホーチミン市アオザイ博物館',
-    era: '例：1880年〜1891年 または 20世紀',
+    era: '例：19世紀〜20世紀',
     hours: '07:30 – 17:30 毎日',
-    summary: '歴史・建築的価値の簡潔な紹介（日本語）...',
+    summary: '歴史と建築の特徴を簡潔に入力...',
     highlights: '例：赤レンガ造りのネオ・ロマネスク様式\n高さ57.6mの双塔',
-    script: '日本語の音声ガイド原稿を入力してください（1行につき1段落）...',
+    script: '音声ガイドの原稿を入力...',
   },
 };
 
@@ -173,6 +187,7 @@ export const AdminEditorModals: React.FC<AdminEditorModalsProps> = ({
 }) => {
   const [isSaving, setIsSaving] = useState<boolean>(false);
   const [activeLang, setActiveLang] = useState<SupportedLanguage>('vi');
+  const [langDropdownOpen, setLangDropdownOpen] = useState<boolean>(false);
   const [isTranslating, setIsTranslating] = useState<boolean>(false);
   const [translateNotice, setTranslateNotice] = useState<string | null>(null);
   const [isPreviewSpeaking, setIsPreviewSpeaking] = useState<boolean>(false);
@@ -180,6 +195,26 @@ export const AdminEditorModals: React.FC<AdminEditorModalsProps> = ({
     'site' | 'restaurant' | null
   >(null);
   const [parentSiteQuery, setParentSiteQuery] = useState<string>('');
+  const [addressLookupQuery, setAddressLookupQuery] = useState<string>('');
+  const [sitePinnedAddress, setSitePinnedAddress] = useState<string>('');
+  const [isGeocodingSite, setIsGeocodingSite] = useState<boolean>(false);
+  const [geocodeCandidates, setGeocodeCandidates] = useState<
+    GeocodedAddressResult[]
+  >([]);
+  const [geocodeNotice, setGeocodeNotice] = useState<string | null>(null);
+  const [restAddressQuery, setRestAddressQuery] = useState<string>('');
+  const [restPinnedAddress, setRestPinnedAddress] = useState<string>('');
+  const [isGeocodingRest, setIsGeocodingRest] = useState<boolean>(false);
+  const [restGeocodeCandidates, setRestGeocodeCandidates] = useState<
+    GeocodedAddressResult[]
+  >([]);
+  const [restGeocodeNotice, setRestGeocodeNotice] = useState<string | null>(
+    null
+  );
+  const [newPhotoUrlInput, setNewPhotoUrlInput] = useState<string>('');
+
+  const siteGeoAbortRef = useRef<AbortController | null>(null);
+  const restGeoAbortRef = useRef<AbortController | null>(null);
 
   const [siteForm, setSiteForm] = useState<AdminSiteFormInput>({
     id: '',
@@ -190,7 +225,8 @@ export const AdminEditorModals: React.FC<AdminEditorModalsProps> = ({
     lng: Number(userLocation[1].toFixed(5)),
     category: 'monument',
     ticketPrice: 'Miễn phí tham quan',
-    coverImage: DEFAULT_SITE_COVER,
+    coverImage: '',
+    imageUrls: [],
     rating: 4.7,
     nationalSpecialMonument: false,
     unescoRecognized: false,
@@ -227,8 +263,27 @@ export const AdminEditorModals: React.FC<AdminEditorModalsProps> = ({
   useEffect(() => {
     if (!siteModalOpen) return;
     setActiveLang('vi');
+    setLangDropdownOpen(false);
     setTranslateNotice(null);
+    setGeocodeCandidates([]);
+    setGeocodeNotice(null);
+    setNewPhotoUrlInput('');
     if (editingSite) {
+      const collectedImages: string[] = [];
+      if (editingSite.coverImage?.trim()) {
+        collectedImages.push(editingSite.coverImage.trim());
+      }
+      (editingSite.mediaGallery || []).forEach((m) => {
+        if (
+          m.type === 'image' &&
+          m.url?.trim() &&
+          !collectedImages.includes(m.url.trim())
+        ) {
+          collectedImages.push(m.url.trim());
+        }
+      });
+      setAddressLookupQuery(editingSite.address || '');
+      setSitePinnedAddress(editingSite.address || '');
       setSiteForm({
         id: editingSite.id,
         city: editingSite.city,
@@ -241,13 +296,16 @@ export const AdminEditorModals: React.FC<AdminEditorModalsProps> = ({
         lng: editingSite.lng,
         category: editingSite.category,
         ticketPrice: editingSite.ticketPrice,
-        coverImage: editingSite.coverImage,
+        coverImage: editingSite.coverImage || collectedImages[0] || '',
+        imageUrls: collectedImages,
         rating: editingSite.rating,
         nationalSpecialMonument: Boolean(editingSite.nationalSpecialMonument),
         unescoRecognized: Boolean(editingSite.unescoRecognized),
         translations: extractLocalizedDraftsFromSite(editingSite),
       });
     } else {
+      setAddressLookupQuery('');
+      setSitePinnedAddress('');
       setSiteForm({
         id: '',
         city: 'Quận 1 · TP.HCM',
@@ -257,7 +315,8 @@ export const AdminEditorModals: React.FC<AdminEditorModalsProps> = ({
         lng: Number(userLocation[1].toFixed(5)),
         category: 'monument',
         ticketPrice: 'Miễn phí tham quan',
-        coverImage: DEFAULT_SITE_COVER,
+        coverImage: '',
+        imageUrls: [],
         rating: 4.7,
         nationalSpecialMonument: false,
         unescoRecognized: false,
@@ -302,12 +361,258 @@ export const AdminEditorModals: React.FC<AdminEditorModalsProps> = ({
   };
 
   const handleSelectLang = (lang: SupportedLanguage) => {
+    setLangDropdownOpen(false);
     if (lang === activeLang) return;
     if (isPreviewSpeaking) {
       speechService.stop();
       setIsPreviewSpeaking(false);
     }
     setActiveLang(lang);
+  };
+
+  // Live Debounced Autocomplete cho địa chỉ Di tích (CHỈ ghim khi chọn!)
+  useEffect(() => {
+    if (!siteModalOpen) return;
+    const q = addressLookupQuery.trim();
+    if (q.length < 3 || (sitePinnedAddress && q === sitePinnedAddress)) {
+      siteGeoAbortRef.current?.abort();
+      setIsGeocodingSite(false);
+      if (q.length < 3) {
+        setGeocodeCandidates([]);
+      }
+      return;
+    }
+
+    const controller = new AbortController();
+    siteGeoAbortRef.current?.abort();
+    siteGeoAbortRef.current = controller;
+
+    const timer = setTimeout(async () => {
+      setIsGeocodingSite(true);
+      setGeocodeNotice(null);
+      const results = await geocodeAddressVietnam(q, controller.signal);
+      if (controller.signal.aborted) return;
+      setIsGeocodingSite(false);
+      if (results.length === 0) {
+        setGeocodeCandidates([]);
+        setGeocodeNotice(
+          'Chưa có gợi ý phù hợp. Thử nhập rõ số nhà, tên đường và quận.'
+        );
+      } else {
+        setGeocodeCandidates(results.slice(0, 5));
+      }
+    }, 350);
+
+    return () => {
+      clearTimeout(timer);
+      controller.abort();
+    };
+  }, [addressLookupQuery, sitePinnedAddress, siteModalOpen]);
+
+  // Live Debounced Autocomplete cho địa chỉ Quán ăn (CHỈ ghim khi chọn!)
+  useEffect(() => {
+    if (!restModalOpen) return;
+    const q = restAddressQuery.trim();
+    if (q.length < 3 || (restPinnedAddress && q === restPinnedAddress)) {
+      restGeoAbortRef.current?.abort();
+      setIsGeocodingRest(false);
+      if (q.length < 3) {
+        setRestGeocodeCandidates([]);
+      }
+      return;
+    }
+
+    const controller = new AbortController();
+    restGeoAbortRef.current?.abort();
+    restGeoAbortRef.current = controller;
+
+    const timer = setTimeout(async () => {
+      setIsGeocodingRest(true);
+      setRestGeocodeNotice(null);
+      const results = await geocodeAddressVietnam(q, controller.signal);
+      if (controller.signal.aborted) return;
+      setIsGeocodingRest(false);
+      if (results.length === 0) {
+        setRestGeocodeCandidates([]);
+        setRestGeocodeNotice(
+          'Chưa có gợi ý phù hợp. Thử nhập rõ số nhà, tên đường và quận.'
+        );
+      } else {
+        setRestGeocodeCandidates(results.slice(0, 5));
+      }
+    }, 350);
+
+    return () => {
+      clearTimeout(timer);
+      controller.abort();
+    };
+  }, [restAddressQuery, restPinnedAddress, restModalOpen]);
+
+  const applyGeocodedLocationToSite = (item: GeocodedAddressResult) => {
+    Keyboard.dismiss();
+    setSiteForm((prev) => ({
+      ...prev,
+      lat: item.lat,
+      lng: item.lng,
+      address: item.shortAddress || prev.address,
+      city: item.districtCity || prev.city,
+      district: item.districtCity
+        ? item.districtCity.split('·')[0].trim()
+        : prev.district,
+    }));
+    setSitePinnedAddress(item.shortAddress);
+    setAddressLookupQuery(item.shortAddress);
+    setGeocodeCandidates([]);
+    setGeocodeNotice(null);
+  };
+
+  // Nhấn Enter hoặc nút Tìm chỉ làm mới danh sách gợi ý để Admin chọn (không tự ghim trước)
+  const handleGeocodeSiteAddress = async () => {
+    const q = addressLookupQuery.trim();
+    if (q.length < 2) return;
+    Keyboard.dismiss();
+    siteGeoAbortRef.current?.abort();
+    const controller = new AbortController();
+    siteGeoAbortRef.current = controller;
+    setIsGeocodingSite(true);
+    setGeocodeNotice(null);
+    const results = await geocodeAddressVietnam(q, controller.signal);
+    if (controller.signal.aborted) return;
+    setIsGeocodingSite(false);
+
+    if (results.length === 0) {
+      setGeocodeCandidates([]);
+      setGeocodeNotice(
+        'Chưa tìm thấy địa chỉ này. Hãy nhập rõ số nhà, tên đường và quận.'
+      );
+      return;
+    }
+    setGeocodeCandidates(results.slice(0, 5));
+  };
+
+  const applyGeocodedLocationToRest = (item: GeocodedAddressResult) => {
+    Keyboard.dismiss();
+    setRestForm((prev) => ({
+      ...prev,
+      lat: item.lat,
+      lng: item.lng,
+      address: item.shortAddress || prev.address,
+    }));
+    setRestPinnedAddress(item.shortAddress);
+    setRestAddressQuery(item.shortAddress);
+    setRestGeocodeCandidates([]);
+    setRestGeocodeNotice(null);
+  };
+
+  const handleGeocodeRestAddress = async () => {
+    const q = restAddressQuery.trim();
+    if (q.length < 2) return;
+    Keyboard.dismiss();
+    restGeoAbortRef.current?.abort();
+    const controller = new AbortController();
+    restGeoAbortRef.current = controller;
+    setIsGeocodingRest(true);
+    setRestGeocodeNotice(null);
+    const results = await geocodeAddressVietnam(q, controller.signal);
+    if (controller.signal.aborted) return;
+    setIsGeocodingRest(false);
+
+    if (results.length === 0) {
+      setRestGeocodeCandidates([]);
+      setRestGeocodeNotice(
+        'Chưa tìm thấy địa chỉ này. Hãy nhập rõ số nhà, tên đường và quận.'
+      );
+      return;
+    }
+    setRestGeocodeCandidates(results.slice(0, 5));
+  };
+
+  const handleAddSiteImageUrl = () => {
+    const trimmed = newPhotoUrlInput.trim();
+    if (!trimmed) return;
+    setSiteForm((prev) => {
+      const current = prev.imageUrls || [];
+      if (current.includes(trimmed)) return prev;
+      const nextUrls = [...current, trimmed];
+      return {
+        ...prev,
+        imageUrls: nextUrls,
+        coverImage: prev.coverImage.trim() ? prev.coverImage : trimmed,
+      };
+    });
+    setNewPhotoUrlInput('');
+  };
+
+  const handlePickSiteImagesFromDevice = async () => {
+    try {
+      if (Platform.OS !== 'web') {
+        const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
+        if (!perm.granted) {
+          Alert.alert(
+            'Chưa có quyền thư viện ảnh',
+            'Vui lòng cấp quyền truy cập Thư viện ảnh trong Cài đặt.'
+          );
+          return;
+        }
+      }
+
+      const result = await ImagePicker.launchImageLibraryAsync({
+        mediaTypes: ['images'],
+        allowsMultipleSelection: true,
+        quality: 0.78,
+        base64: Platform.OS === 'web',
+      });
+
+      if (result.canceled || !result.assets || result.assets.length === 0) {
+        return;
+      }
+
+      const addedUrls: string[] = [];
+      for (const asset of result.assets) {
+        const mime = asset.mimeType || 'image/jpeg';
+        if (Platform.OS === 'web' && asset.base64) {
+          addedUrls.push(`data:${mime};base64,${asset.base64}`);
+        } else if (asset.uri) {
+          addedUrls.push(asset.uri);
+        }
+      }
+
+      if (addedUrls.length === 0) return;
+
+      setSiteForm((prev) => {
+        const merged = [...(prev.imageUrls || [])];
+        for (const u of addedUrls) {
+          if (!merged.includes(u)) merged.push(u);
+        }
+        return {
+          ...prev,
+          imageUrls: merged,
+          coverImage: prev.coverImage.trim() ? prev.coverImage : merged[0] || '',
+        };
+      });
+    } catch {
+      Alert.alert('Lỗi chọn ảnh', 'Không thể mở thư viện ảnh. Vui lòng thử lại.');
+    }
+  };
+
+  const handleSetPrimarySitePhoto = (url: string) => {
+    setSiteForm((prev) => ({
+      ...prev,
+      coverImage: url,
+    }));
+  };
+
+  const handleRemoveSitePhoto = (url: string) => {
+    setSiteForm((prev) => {
+      const nextUrls = (prev.imageUrls || []).filter((item) => item !== url);
+      const nextCover =
+        prev.coverImage === url ? nextUrls[0] || '' : prev.coverImage;
+      return {
+        ...prev,
+        imageUrls: nextUrls,
+        coverImage: nextCover,
+      };
+    });
   };
 
   const handleTogglePreviewTts = () => {
@@ -475,11 +780,16 @@ export const AdminEditorModals: React.FC<AdminEditorModalsProps> = ({
         openHours: editingRestaurant.restaurant.openHours,
         imageUrl: editingRestaurant.restaurant.imageUrl,
       });
+      setRestAddressQuery(editingRestaurant.restaurant.address || '');
+      setRestPinnedAddress(editingRestaurant.restaurant.address || '');
+      setRestGeocodeCandidates([]);
+      setRestGeocodeNotice(null);
     } else {
       const targetSite =
         (presetRestaurantSiteId
           ? sites.find((s) => s.id === presetRestaurantSiteId)
           : null) || sites[0];
+      const defaultRestAddress = targetSite?.city || 'Quận 1, TP.HCM';
       setRestForm({
         siteId: targetSite?.id || '',
         name: '',
@@ -489,10 +799,14 @@ export const AdminEditorModals: React.FC<AdminEditorModalsProps> = ({
         priceRange: '45.000đ – 120.000đ',
         lat: Number((targetSite?.lat ?? userLocation[0]).toFixed(5)),
         lng: Number((targetSite?.lng ?? userLocation[1]).toFixed(5)),
-        address: targetSite?.city || 'Quận 1, TP.HCM',
+        address: defaultRestAddress,
         openHours: '07:00 – 21:30',
         imageUrl: DEFAULT_DINING_COVER,
       });
+      setRestAddressQuery('');
+      setRestPinnedAddress('');
+      setRestGeocodeCandidates([]);
+      setRestGeocodeNotice(null);
     }
   }, [
     editingRestaurant,
@@ -540,21 +854,31 @@ export const AdminEditorModals: React.FC<AdminEditorModalsProps> = ({
         ...prev,
         lat,
         lng,
-        address:
-          !prev.address.trim() && picked.suggestedPlaceName
-            ? `${picked.suggestedPlaceName}, TP. Hồ Chí Minh`
-            : prev.address,
+        address: picked.suggestedPlaceName || prev.address,
+        city: picked.suggestedCity || prev.city,
+        district: picked.suggestedCity
+          ? picked.suggestedCity.split('·')[0].trim()
+          : prev.district,
       }));
+      if (picked.suggestedPlaceName) {
+        setSitePinnedAddress(picked.suggestedPlaceName);
+        setAddressLookupQuery(picked.suggestedPlaceName);
+        setGeocodeCandidates([]);
+        setGeocodeNotice(null);
+      }
     } else if (mapPickerTarget === 'restaurant') {
       setRestForm((prev) => ({
         ...prev,
         lat,
         lng,
-        address:
-          !prev.address.trim() && picked.suggestedPlaceName
-            ? `${picked.suggestedPlaceName}, TP. Hồ Chí Minh`
-            : prev.address,
+        address: picked.suggestedPlaceName || prev.address,
       }));
+      if (picked.suggestedPlaceName) {
+        setRestPinnedAddress(picked.suggestedPlaceName);
+        setRestAddressQuery(picked.suggestedPlaceName);
+        setRestGeocodeCandidates([]);
+        setRestGeocodeNotice(null);
+      }
     }
     setMapPickerTarget(null);
   };
@@ -753,51 +1077,109 @@ export const AdminEditorModals: React.FC<AdminEditorModalsProps> = ({
                   </View>
                 </View>
 
-                <ScrollView
-                  horizontal
-                  showsHorizontalScrollIndicator={false}
-                  contentContainerStyle={styles.langTabRow}
-                >
-                  {SUPPORTED_LANGUAGES.map((meta) => {
-                    const isActive = activeLang === meta.code;
-                    const status = getLanguageCompleteness(
-                      siteForm.translations[meta.code]
-                    );
-                    const dotColor =
-                      status === 'complete'
-                        ? COLORS.visitedDot
-                        : status === 'partial'
-                          ? COLORS.amber
-                          : '#CBD5E1';
-                    return (
-                      <TouchableOpacity
-                        key={meta.code}
-                        activeOpacity={0.85}
-                        onPress={() => handleSelectLang(meta.code)}
+                {/* Compact Language Dropdown Selector */}
+                <View style={styles.langDropdownWrap}>
+                  <TouchableOpacity
+                    activeOpacity={0.82}
+                    onPress={() => setLangDropdownOpen((prev) => !prev)}
+                    style={styles.langDropdownTrigger}
+                    accessibilityRole="button"
+                    accessibilityLabel="Chọn ngôn ngữ nhập nội dung"
+                  >
+                    <View style={styles.langDropdownLeft}>
+                      <Globe2 size={15} color={COLORS.accentDeep} />
+                      <Text style={styles.langDropdownLabel}>
+                        {activeLangMeta.nativeLabel}
+                      </Text>
+                      <View
                         style={[
-                          styles.langTabBtn,
-                          isActive && styles.langTabBtnActive,
+                          styles.langStatusDot,
+                          {
+                            backgroundColor:
+                              getLanguageCompleteness(
+                                siteForm.translations[activeLang]
+                              ) === 'complete'
+                                ? COLORS.visitedDot
+                                : getLanguageCompleteness(
+                                      siteForm.translations[activeLang]
+                                    ) === 'partial'
+                                  ? COLORS.amber
+                                  : '#CBD5E1',
+                          },
                         ]}
-                      >
-                        <Text style={styles.langTabFlag}>{meta.flag}</Text>
-                        <Text
-                          style={[
-                            styles.langTabCode,
-                            isActive && styles.langTabCodeActive,
-                          ]}
-                        >
-                          {meta.code.toUpperCase()}
-                        </Text>
-                        <View
-                          style={[
-                            styles.langStatusDot,
-                            { backgroundColor: dotColor },
-                          ]}
-                        />
-                      </TouchableOpacity>
-                    );
-                  })}
-                </ScrollView>
+                      />
+                    </View>
+                    {langDropdownOpen ? (
+                      <ChevronUp size={16} color={COLORS.accentDeep} />
+                    ) : (
+                      <ChevronDown size={16} color={COLORS.accentDeep} />
+                    )}
+                  </TouchableOpacity>
+
+                  {langDropdownOpen && (
+                    <View style={styles.langDropdownMenu}>
+                      {SUPPORTED_LANGUAGES.map((meta, idx) => {
+                        const isActive = activeLang === meta.code;
+                        const status = getLanguageCompleteness(
+                          siteForm.translations[meta.code]
+                        );
+                        const statusLabel =
+                          status === 'complete'
+                            ? 'Đầy đủ'
+                            : status === 'partial'
+                              ? 'Đang nhập'
+                              : 'Chưa nhập';
+                        const dotColor =
+                          status === 'complete'
+                            ? COLORS.visitedDot
+                            : status === 'partial'
+                              ? COLORS.amber
+                              : '#CBD5E1';
+                        return (
+                          <TouchableOpacity
+                            key={meta.code}
+                            activeOpacity={0.82}
+                            onPress={() => handleSelectLang(meta.code)}
+                            style={[
+                              styles.langDropdownItem,
+                              idx > 0 && styles.langDropdownItemBorder,
+                              isActive && styles.langDropdownItemActive,
+                            ]}
+                          >
+                            <View style={styles.langDropdownItemLeft}>
+                              <View
+                                style={[
+                                  styles.langStatusDot,
+                                  { backgroundColor: dotColor },
+                                ]}
+                              />
+                              <Text
+                                style={[
+                                  styles.langDropdownItemText,
+                                  isActive && styles.langDropdownItemTextActive,
+                                ]}
+                              >
+                                {meta.nativeLabel}
+                              </Text>
+                            </View>
+                            <View style={styles.langDropdownItemRight}>
+                              <Text style={styles.langDropdownStatusText}>
+                                {statusLabel}
+                              </Text>
+                              {isActive && (
+                                <Check
+                                  size={14}
+                                  color={COLORS.accentDeep}
+                                  strokeWidth={2.4}
+                                />
+                              )}
+                            </View>
+                          </TouchableOpacity>
+                        );
+                      })}
+                    </View>
+                  )}
+                </View>
 
                 <View style={styles.langActionBar}>
                   <TouchableOpacity
@@ -809,12 +1191,12 @@ export const AdminEditorModals: React.FC<AdminEditorModalsProps> = ({
                     {isTranslating ? (
                       <ActivityIndicator size="small" color={COLORS.white} />
                     ) : (
-                      <Sparkles size={13} color={COLORS.white} />
+                      <Globe2 size={13} color={COLORS.white} />
                     )}
                     <Text style={styles.aiTranslateBtnText}>
                       {isTranslating
-                        ? 'Đang dịch 4 ngôn ngữ...'
-                        : `AI Dịch từ ${activeLang.toUpperCase()} → 4 ngôn ngữ`}
+                        ? 'Đang dịch sang 4 ngôn ngữ...'
+                        : `Dịch tự động từ ${activeLangMeta.nativeLabel}`}
                     </Text>
                   </TouchableOpacity>
 
@@ -825,7 +1207,7 @@ export const AdminEditorModals: React.FC<AdminEditorModalsProps> = ({
                       style={styles.copyViBtn}
                     >
                       <Copy size={12} color={COLORS.ink} />
-                      <Text style={styles.copyViBtnText}>Chép từ VI</Text>
+                      <Text style={styles.copyViBtnText}>Chép từ Tiếng Việt</Text>
                     </TouchableOpacity>
                   )}
                 </View>
@@ -836,11 +1218,10 @@ export const AdminEditorModals: React.FC<AdminEditorModalsProps> = ({
                   </Text>
                 )}
 
-                {/* ACTIVE LANGUAGE TEXT FIELDS */}
+                {/* ACTIVE LANGUAGE TEXT FIELDS (clean labels, zero dev notes) */}
                 <View style={styles.fieldGroup}>
                   <Text style={styles.fieldLabel}>
-                    Tên di tích ({activeLangMeta.flag} {activeLangMeta.nativeLabel})
-                    {activeLang === 'vi' ? ' *' : ''}
+                    Tên di tích{activeLang === 'vi' ? ' *' : ''}
                   </Text>
                   <TextInput
                     value={activeDraft.name}
@@ -853,9 +1234,7 @@ export const AdminEditorModals: React.FC<AdminEditorModalsProps> = ({
 
                 <View style={styles.twoColRow}>
                   <View style={[styles.fieldGroup, styles.flex]}>
-                    <Text style={styles.fieldLabel}>
-                      Niên đại ({activeLang.toUpperCase()})
-                    </Text>
+                    <Text style={styles.fieldLabel}>Niên đại</Text>
                     <TextInput
                       value={activeDraft.historicalEra}
                       onChangeText={(txt) =>
@@ -867,9 +1246,7 @@ export const AdminEditorModals: React.FC<AdminEditorModalsProps> = ({
                     />
                   </View>
                   <View style={[styles.fieldGroup, styles.flex]}>
-                    <Text style={styles.fieldLabel}>
-                      Giờ mở cửa ({activeLang.toUpperCase()})
-                    </Text>
+                    <Text style={styles.fieldLabel}>Giờ mở cửa</Text>
                     <TextInput
                       value={activeDraft.openingHours}
                       onChangeText={(txt) =>
@@ -883,9 +1260,7 @@ export const AdminEditorModals: React.FC<AdminEditorModalsProps> = ({
                 </View>
 
                 <View style={styles.fieldGroup}>
-                  <Text style={styles.fieldLabel}>
-                    Tóm tắt lịch sử & RAG AI ({activeLang.toUpperCase()})
-                  </Text>
+                  <Text style={styles.fieldLabel}>Giới thiệu ngắn</Text>
                   <TextInput
                     value={activeDraft.shortSummary}
                     onChangeText={(txt) =>
@@ -900,9 +1275,7 @@ export const AdminEditorModals: React.FC<AdminEditorModalsProps> = ({
                 </View>
 
                 <View style={styles.fieldGroup}>
-                  <Text style={styles.fieldLabel}>
-                    Điểm nhấn kiến trúc ({activeLang.toUpperCase()} · mỗi dòng 1 ý)
-                  </Text>
+                  <Text style={styles.fieldLabel}>Điểm nhấn kiến trúc</Text>
                   <TextInput
                     value={activeDraft.architecturalHighlightsText}
                     onChangeText={(txt) =>
@@ -918,9 +1291,7 @@ export const AdminEditorModals: React.FC<AdminEditorModalsProps> = ({
 
                 <View style={styles.fieldGroup}>
                   <View style={styles.fieldLabelRow}>
-                    <Text style={styles.fieldLabel}>
-                      Kịch bản thuyết minh ({activeLang.toUpperCase()} · mỗi dòng 1 đoạn)
-                    </Text>
+                    <Text style={styles.fieldLabel}>Nội dung thuyết minh</Text>
                     <TouchableOpacity
                       activeOpacity={0.85}
                       onPress={handleTogglePreviewTts}
@@ -932,7 +1303,7 @@ export const AdminEditorModals: React.FC<AdminEditorModalsProps> = ({
                       {isPreviewSpeaking ? (
                         <Square size={11} color={COLORS.white} />
                       ) : (
-                        <Volume2 size={12} color={COLORS.accent} />
+                        <Volume2 size={12} color={COLORS.accentDeep} />
                       )}
                       <Text
                         style={[
@@ -940,9 +1311,7 @@ export const AdminEditorModals: React.FC<AdminEditorModalsProps> = ({
                           isPreviewSpeaking && styles.ttsPreviewBtnTextActive,
                         ]}
                       >
-                        {isPreviewSpeaking
-                          ? 'Dừng đọc'
-                          : `Nghe thử ${activeLang.toUpperCase()}`}
+                        {isPreviewSpeaking ? 'Dừng đọc' : 'Nghe thử'}
                       </Text>
                     </TouchableOpacity>
                   </View>
@@ -961,7 +1330,7 @@ export const AdminEditorModals: React.FC<AdminEditorModalsProps> = ({
               </View>
 
               <View style={styles.fieldGroup}>
-                <Text style={styles.fieldLabel}>Mã định danh (Slug ID)</Text>
+                <Text style={styles.fieldLabel}>Mã địa điểm</Text>
                 <TextInput
                   value={siteForm.id}
                   editable={!editingSite}
@@ -1030,25 +1399,114 @@ export const AdminEditorModals: React.FC<AdminEditorModalsProps> = ({
                 </View>
               </View>
 
+              {/* Address Search + Auto-Pin on Enter + Map Picker */}
               <View style={styles.fieldGroup}>
                 <View style={styles.fieldLabelRow}>
-                  <Text style={styles.fieldLabel}>
-                    Vị trí trên Bản đồ & Tọa độ GPS
-                  </Text>
+                  <Text style={styles.fieldLabel}>Địa chỉ &amp; Vị trí</Text>
                   <TouchableOpacity
-                    onPress={() =>
+                    onPress={() => {
                       setSiteForm((prev) => ({
                         ...prev,
                         lat: Number(userLocation[0].toFixed(5)),
                         lng: Number(userLocation[1].toFixed(5)),
-                      }))
-                    }
+                      }));
+                      setGeocodeNotice('Đã lấy theo vị trí hiện tại của bạn.');
+                    }}
                     style={styles.gpsFillBtn}
                   >
-                    <LocateFixed size={12} color={COLORS.gpsBlue} />
-                    <Text style={styles.gpsFillBtnText}>GPS hiện tại</Text>
+                    <LocateFixed size={12} color={COLORS.accentDeep} />
+                    <Text style={styles.gpsFillBtnText}>Vị trí hiện tại</Text>
                   </TouchableOpacity>
                 </View>
+
+                <View style={styles.addressSearchRow}>
+                  <Search size={15} color={COLORS.inkMuted} />
+                  <TextInput
+                    value={addressLookupQuery}
+                    onChangeText={(txt) => {
+                      setAddressLookupQuery(txt);
+                      setSiteForm((prev) => ({ ...prev, address: txt }));
+                      if (geocodeNotice) setGeocodeNotice(null);
+                    }}
+                    onSubmitEditing={handleGeocodeSiteAddress}
+                    returnKeyType="search"
+                    placeholder="Gõ số nhà, tên đường, quận để xem gợi ý…"
+                    placeholderTextColor={COLORS.inkMuted}
+                    style={styles.addressSearchInput}
+                  />
+                  {isGeocodingSite && (
+                    <ActivityIndicator size="small" color={COLORS.accent} />
+                  )}
+                  {addressLookupQuery.length > 0 && !isGeocodingSite && (
+                    <TouchableOpacity
+                      onPress={() => {
+                        setAddressLookupQuery('');
+                        setSitePinnedAddress('');
+                        setGeocodeCandidates([]);
+                        setGeocodeNotice(null);
+                      }}
+                      hitSlop={{ top: 8, right: 8, bottom: 8, left: 8 }}
+                    >
+                      <X size={14} color={COLORS.inkMuted} />
+                    </TouchableOpacity>
+                  )}
+                  <TouchableOpacity
+                    onPress={handleGeocodeSiteAddress}
+                    disabled={isGeocodingSite}
+                    style={styles.addressSearchBtn}
+                    activeOpacity={0.85}
+                  >
+                    <Text style={styles.addressSearchBtnText}>Tìm</Text>
+                  </TouchableOpacity>
+                </View>
+
+                {sitePinnedAddress &&
+                addressLookupQuery.trim() === sitePinnedAddress ? (
+                  <View style={styles.pinnedConfirmPill}>
+                    <Check
+                      size={13}
+                      color={COLORS.accentDeep}
+                      strokeWidth={2.4}
+                    />
+                    <Text style={styles.pinnedConfirmText} numberOfLines={2}>
+                      Đã ghim vị trí: {sitePinnedAddress}
+                    </Text>
+                  </View>
+                ) : addressLookupQuery.trim().length >= 3 &&
+                  sitePinnedAddress &&
+                  addressLookupQuery.trim() !== sitePinnedAddress ? (
+                  <Text style={styles.pendingPinHint}>
+                    Chọn một địa chỉ gợi ý bên dưới để cập nhật ghim mới
+                  </Text>
+                ) : null}
+
+                {geocodeNotice ? (
+                  <Text style={styles.geocodeNoticeText}>{geocodeNotice}</Text>
+                ) : null}
+
+                {geocodeCandidates.length > 0 && (
+                  <View style={styles.geocodeList}>
+                    <Text style={styles.geocodeListHeader}>
+                      Chọn địa chỉ để ghim vị trí
+                    </Text>
+                    {geocodeCandidates.map((cand, idx) => (
+                      <TouchableOpacity
+                        key={`${cand.lat}-${cand.lng}-${idx}`}
+                        onPress={() => applyGeocodedLocationToSite(cand)}
+                        style={[
+                          styles.geocodeRow,
+                          styles.geocodeRowBorder,
+                        ]}
+                        activeOpacity={0.8}
+                      >
+                        <MapPin size={13} color={COLORS.accentDeep} />
+                        <Text style={styles.geocodeRowText} numberOfLines={2}>
+                          {cand.shortAddress}
+                        </Text>
+                      </TouchableOpacity>
+                    ))}
+                  </View>
+                )}
 
                 <TouchableOpacity
                   activeOpacity={0.85}
@@ -1060,75 +1518,129 @@ export const AdminEditorModals: React.FC<AdminEditorModalsProps> = ({
                   </View>
                   <View style={styles.flex}>
                     <Text style={styles.mapPickerTitle}>
-                      Chọn vị trí trực tiếp trên Bản đồ
+                      Điều chỉnh vị trí trên bản đồ
                     </Text>
-                    <Text style={styles.mapPickerSub}>
-                      Đang ghim: {Number(siteForm.lat).toFixed(5)},{' '}
-                      {Number(siteForm.lng).toFixed(5)} · Chạm để thả ghim
+                    <Text style={styles.mapPickerSub} numberOfLines={1}>
+                      {siteForm.address
+                        ? siteForm.address
+                        : `${Number(siteForm.lat).toFixed(5)}, ${Number(siteForm.lng).toFixed(5)}`}
                     </Text>
                   </View>
                   <MapPin size={16} color={COLORS.accent} />
                 </TouchableOpacity>
+              </View>
 
-                <View style={styles.twoColRow}>
-                  <TextInput
-                    value={String(siteForm.lat)}
-                    onChangeText={(txt) =>
-                      setSiteForm((prev) => ({
-                        ...prev,
-                        lat: Number(txt) || 0,
-                      }))
-                    }
-                    keyboardType="numeric"
-                    placeholder="10.7770"
-                    style={[styles.input, styles.flex]}
-                  />
-                  <TextInput
-                    value={String(siteForm.lng)}
-                    onChangeText={(txt) =>
-                      setSiteForm((prev) => ({
-                        ...prev,
-                        lng: Number(txt) || 0,
-                      }))
-                    }
-                    keyboardType="numeric"
-                    placeholder="106.6953"
-                    style={[styles.input, styles.flex]}
-                  />
+              {/* Multi-Photo Gallery & Primary Cover Picker */}
+              <View style={styles.fieldGroup}>
+                <View style={styles.fieldLabelRow}>
+                  <Text style={styles.fieldLabel}>
+                    Hình ảnh địa điểm ({(siteForm.imageUrls || []).length})
+                  </Text>
+                  <TouchableOpacity
+                    onPress={handlePickSiteImagesFromDevice}
+                    style={styles.pickPhotoBtn}
+                    activeOpacity={0.82}
+                  >
+                    <ImagePlus size={13} color={COLORS.accentDeep} />
+                    <Text style={styles.pickPhotoBtnText}>Chọn từ máy</Text>
+                  </TouchableOpacity>
                 </View>
-              </View>
 
-              <View style={styles.fieldGroup}>
-                <Text style={styles.fieldLabel}>Địa chỉ chi tiết</Text>
-                <TextInput
-                  value={siteForm.address}
-                  onChangeText={(txt) =>
-                    setSiteForm((prev) => ({ ...prev, address: txt }))
-                  }
-                  placeholder="Số nhà, đường, phường, quận..."
-                  placeholderTextColor={COLORS.inkMuted}
-                  style={styles.input}
-                />
-              </View>
-
-              <View style={styles.fieldGroup}>
-                <Text style={styles.fieldLabel}>URL Ảnh bìa</Text>
-                <TextInput
-                  value={siteForm.coverImage}
-                  onChangeText={(txt) =>
-                    setSiteForm((prev) => ({ ...prev, coverImage: txt }))
-                  }
-                  placeholder="https://upload.wikimedia.org/... hoặc URL ảnh"
-                  placeholderTextColor={COLORS.inkMuted}
-                  autoCapitalize="none"
-                  style={styles.input}
-                />
-                {Boolean(siteForm.coverImage.trim()) && (
-                  <Image
-                    source={{ uri: siteForm.coverImage.trim() }}
-                    style={styles.coverPreview}
-                    resizeMode="cover"
+                <View style={styles.photoUrlRow}>
+                  <TextInput
+                    value={newPhotoUrlInput}
+                    onChangeText={setNewPhotoUrlInput}
+                    onSubmitEditing={handleAddSiteImageUrl}
+                    returnKeyType="done"
+                    placeholder="Dán đường dẫn ảnh (https://...) rồi nhấn Enter"
+                    placeholderTextColor={COLORS.inkMuted}
+                    autoCapitalize="none"
+                    style={styles.photoUrlInput}
                   />
+                  <TouchableOpacity
+                    onPress={handleAddSiteImageUrl}
+                    style={styles.photoAddBtn}
+                    activeOpacity={0.85}
+                  >
+                    <Plus size={14} color={COLORS.white} />
+                    <Text style={styles.photoAddBtnText}>Thêm</Text>
+                  </TouchableOpacity>
+                </View>
+
+                {(siteForm.imageUrls || []).length > 0 ? (
+                  <ScrollView
+                    horizontal
+                    showsHorizontalScrollIndicator={false}
+                    contentContainerStyle={styles.galleryRow}
+                  >
+                    {(siteForm.imageUrls || []).map((url, idx) => {
+                      const isPrimary =
+                        url === siteForm.coverImage ||
+                        (!siteForm.coverImage && idx === 0);
+                      return (
+                        <View
+                          key={`${url.slice(0, 48)}-${idx}`}
+                          style={[
+                            styles.galleryCard,
+                            isPrimary && styles.galleryCardPrimary,
+                          ]}
+                        >
+                          <TouchableOpacity
+                            activeOpacity={0.85}
+                            onPress={() => handleSetPrimarySitePhoto(url)}
+                          >
+                            <Image
+                              source={{ uri: url }}
+                              style={styles.galleryThumb}
+                              resizeMode="cover"
+                            />
+                          </TouchableOpacity>
+
+                          <TouchableOpacity
+                            onPress={() => handleRemoveSitePhoto(url)}
+                            style={styles.galleryRemoveBtn}
+                            hitSlop={{ top: 6, right: 6, bottom: 6, left: 6 }}
+                            accessibilityLabel="Xóa ảnh này"
+                          >
+                            <X size={12} color={COLORS.white} />
+                          </TouchableOpacity>
+
+                          <TouchableOpacity
+                            activeOpacity={0.82}
+                            onPress={() => handleSetPrimarySitePhoto(url)}
+                            style={[
+                              styles.galleryPrimaryBtn,
+                              isPrimary && styles.galleryPrimaryBtnActive,
+                            ]}
+                          >
+                            <Star
+                              size={11}
+                              color={
+                                isPrimary ? COLORS.white : COLORS.accentDeep
+                              }
+                              fill={isPrimary ? COLORS.white : 'transparent'}
+                            />
+                            <Text
+                              style={[
+                                styles.galleryPrimaryText,
+                                isPrimary && styles.galleryPrimaryTextActive,
+                              ]}
+                              numberOfLines={1}
+                            >
+                              {isPrimary ? 'Ảnh chính' : 'Đặt ảnh chính'}
+                            </Text>
+                          </TouchableOpacity>
+                        </View>
+                      );
+                    })}
+                  </ScrollView>
+                ) : (
+                  <View style={styles.emptyGalleryBox}>
+                    <Text style={styles.emptyGalleryText}>
+                      Chưa có ảnh nào. Bạn có thể chọn nhiều ảnh từ máy hoặc dán
+                      đường dẫn ảnh ở trên, rồi chọn 1 ảnh làm ảnh chính.
+                    </Text>
+                  </View>
                 )}
               </View>
 
@@ -1144,7 +1656,7 @@ export const AdminEditorModals: React.FC<AdminEditorModalsProps> = ({
                       nationalSpecialMonument: v,
                     }))
                   }
-                  trackColor={{ false: COLORS.border, true: COLORS.ink }}
+                  trackColor={{ false: COLORS.border, true: COLORS.accent }}
                   thumbColor={COLORS.white}
                 />
               </View>
@@ -1321,18 +1833,95 @@ export const AdminEditorModals: React.FC<AdminEditorModalsProps> = ({
               </View>
 
               <View style={styles.fieldGroup}>
-                <Text style={styles.fieldLabel}>Địa chỉ</Text>
-                <TextInput
-                  value={restForm.address}
-                  onChangeText={(txt) =>
-                    setRestForm((prev) => ({ ...prev, address: txt }))
-                  }
-                  placeholder="260C Pasteur, Quận 3, TP.HCM"
-                  style={styles.input}
-                />
-              </View>
+                <Text style={styles.fieldLabel}>Địa chỉ &amp; Vị trí</Text>
+                <View style={styles.addressSearchRow}>
+                  <Search size={15} color={COLORS.inkMuted} />
+                  <TextInput
+                    value={restAddressQuery}
+                    onChangeText={(txt) => {
+                      setRestAddressQuery(txt);
+                      setRestForm((prev) => ({ ...prev, address: txt }));
+                      if (restGeocodeNotice) setRestGeocodeNotice(null);
+                    }}
+                    onSubmitEditing={handleGeocodeRestAddress}
+                    returnKeyType="search"
+                    placeholder="Gõ số nhà, tên đường, quận để xem gợi ý…"
+                    placeholderTextColor={COLORS.inkMuted}
+                    style={styles.addressSearchInput}
+                  />
+                  {isGeocodingRest && (
+                    <ActivityIndicator size="small" color={COLORS.accent} />
+                  )}
+                  {restAddressQuery.length > 0 && !isGeocodingRest && (
+                    <TouchableOpacity
+                      onPress={() => {
+                        setRestAddressQuery('');
+                        setRestPinnedAddress('');
+                        setRestGeocodeCandidates([]);
+                        setRestGeocodeNotice(null);
+                      }}
+                      hitSlop={{ top: 8, right: 8, bottom: 8, left: 8 }}
+                    >
+                      <X size={14} color={COLORS.inkMuted} />
+                    </TouchableOpacity>
+                  )}
+                  <TouchableOpacity
+                    onPress={handleGeocodeRestAddress}
+                    disabled={isGeocodingRest}
+                    style={styles.addressSearchBtn}
+                    activeOpacity={0.85}
+                  >
+                    <Text style={styles.addressSearchBtnText}>Tìm</Text>
+                  </TouchableOpacity>
+                </View>
 
-              <View style={styles.fieldGroup}>
+                {restPinnedAddress &&
+                restAddressQuery.trim() === restPinnedAddress ? (
+                  <View style={styles.pinnedConfirmPill}>
+                    <Check
+                      size={13}
+                      color={COLORS.accentDeep}
+                      strokeWidth={2.4}
+                    />
+                    <Text style={styles.pinnedConfirmText} numberOfLines={2}>
+                      Đã ghim vị trí: {restPinnedAddress}
+                    </Text>
+                  </View>
+                ) : restAddressQuery.trim().length >= 3 &&
+                  restPinnedAddress &&
+                  restAddressQuery.trim() !== restPinnedAddress ? (
+                  <Text style={styles.pendingPinHint}>
+                    Chọn một địa chỉ gợi ý bên dưới để cập nhật ghim mới
+                  </Text>
+                ) : null}
+
+                {restGeocodeNotice ? (
+                  <Text style={styles.geocodeNoticeText}>
+                    {restGeocodeNotice}
+                  </Text>
+                ) : null}
+
+                {restGeocodeCandidates.length > 0 && (
+                  <View style={styles.geocodeList}>
+                    <Text style={styles.geocodeListHeader}>
+                      Chọn địa chỉ để ghim vị trí
+                    </Text>
+                    {restGeocodeCandidates.map((cand, idx) => (
+                      <TouchableOpacity
+                        key={`${cand.lat}-${cand.lng}-${idx}`}
+                        onPress={() => applyGeocodedLocationToRest(cand)}
+                        style={[styles.geocodeRow, styles.geocodeRowBorder]}
+                        activeOpacity={0.8}
+                      >
+                        <MapPin size={13} color={COLORS.accentDeep} />
+                        <Text style={styles.geocodeRowText} numberOfLines={2}>
+                          {cand.shortAddress}
+                        </Text>
+                      </TouchableOpacity>
+                    ))}
+                  </View>
+                )}
+
                 <TouchableOpacity
                   activeOpacity={0.85}
                   onPress={() => setMapPickerTarget('restaurant')}
@@ -1343,40 +1932,16 @@ export const AdminEditorModals: React.FC<AdminEditorModalsProps> = ({
                   </View>
                   <View style={styles.flex}>
                     <Text style={styles.mapPickerTitle}>
-                      Chọn vị trí quán ăn trên Bản đồ
+                      Điều chỉnh vị trí quán ăn trên bản đồ
                     </Text>
-                    <Text style={styles.mapPickerSub}>
-                      Đang ghim: {Number(restForm.lat).toFixed(5)},{' '}
-                      {Number(restForm.lng).toFixed(5)}
+                    <Text style={styles.mapPickerSub} numberOfLines={1}>
+                      {restForm.address
+                        ? restForm.address
+                        : `${Number(restForm.lat).toFixed(5)}, ${Number(restForm.lng).toFixed(5)}`}
                     </Text>
                   </View>
                   <MapPin size={16} color={COLORS.accent} />
                 </TouchableOpacity>
-              </View>
-
-              <View style={styles.twoColRow}>
-                <View style={[styles.fieldGroup, styles.flex]}>
-                  <Text style={styles.fieldLabel}>Vĩ độ (Lat)</Text>
-                  <TextInput
-                    value={String(restForm.lat)}
-                    onChangeText={(txt) =>
-                      setRestForm((prev) => ({ ...prev, lat: Number(txt) || 0 }))
-                    }
-                    keyboardType="numeric"
-                    style={styles.input}
-                  />
-                </View>
-                <View style={[styles.fieldGroup, styles.flex]}>
-                  <Text style={styles.fieldLabel}>Kinh độ (Lng)</Text>
-                  <TextInput
-                    value={String(restForm.lng)}
-                    onChangeText={(txt) =>
-                      setRestForm((prev) => ({ ...prev, lng: Number(txt) || 0 }))
-                    }
-                    keyboardType="numeric"
-                    style={styles.input}
-                  />
-                </View>
               </View>
             </ScrollView>
 
@@ -1498,23 +2063,26 @@ const styles = StyleSheet.create({
     backgroundColor: COLORS.surface,
   },
   modalTitle: {
-    fontFamily: SERIF_FONT,
-    fontSize: 18,
+    fontFamily: ADMIN_SANS_FONT,
+    fontSize: 17,
     fontWeight: '700',
     color: COLORS.ink,
   },
   modalCloseBtn: {
-    width: 34,
-    height: 34,
+    width: 36,
+    height: 36,
     borderRadius: RADII.pill,
     backgroundColor: COLORS.surfaceMuted,
     alignItems: 'center',
     justifyContent: 'center',
   },
   modalBody: {
+    width: '100%',
+    maxWidth: 760,
+    alignSelf: 'center',
     padding: SPACING.lg,
     gap: 14,
-    paddingBottom: 30,
+    paddingBottom: 36,
   },
   langStudioCard: {
     backgroundColor: COLORS.surface,
@@ -1538,7 +2106,7 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   langStudioTitle: {
-    fontFamily: SERIF_FONT,
+    fontFamily: ADMIN_SANS_FONT,
     fontSize: 14.5,
     fontWeight: '700',
     color: COLORS.ink,
@@ -1560,40 +2128,303 @@ const styles = StyleSheet.create({
   langProgressTextFull: {
     color: COLORS.visited,
   },
-  langTabRow: {
-    gap: 7,
-    paddingVertical: 2,
+  langDropdownWrap: {
+    gap: 6,
   },
-  langTabBtn: {
+  langDropdownTrigger: {
+    height: 42,
+    paddingHorizontal: 13,
+    borderRadius: RADII.md,
+    backgroundColor: COLORS.accentSoft,
+    borderWidth: 1,
+    borderColor: COLORS.accentBorder,
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 5,
-    paddingHorizontal: 11,
-    paddingVertical: 7,
-    borderRadius: RADII.pill,
-    backgroundColor: COLORS.surfaceMuted,
+    justifyContent: 'space-between',
+    gap: 8,
+  },
+  langDropdownLeft: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  langDropdownLabel: {
+    fontFamily: ADMIN_SANS_FONT,
+    fontSize: 13.5,
+    fontWeight: '700',
+    color: COLORS.accentDeep,
+  },
+  langDropdownMenu: {
+    backgroundColor: COLORS.surface,
+    borderRadius: RADII.md,
     borderWidth: 1,
     borderColor: COLORS.border,
+    overflow: 'hidden',
+    ...SHADOWS.card,
   },
-  langTabBtnActive: {
-    backgroundColor: '#141413',
-    borderColor: '#141413',
+  langDropdownItem: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 13,
+    paddingVertical: 10,
   },
-  langTabFlag: {
+  langDropdownItemBorder: {
+    borderTopWidth: 1,
+    borderTopColor: COLORS.surfaceMuted,
+  },
+  langDropdownItemActive: {
+    backgroundColor: COLORS.accentSoft,
+  },
+  langDropdownItemLeft: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  langDropdownItemText: {
+    fontFamily: ADMIN_SANS_FONT,
     fontSize: 13,
-  },
-  langTabCode: {
-    fontSize: 12,
-    fontWeight: '700',
+    fontWeight: '600',
     color: COLORS.ink,
   },
-  langTabCodeActive: {
-    color: COLORS.white,
+  langDropdownItemTextActive: {
+    color: COLORS.accentDeep,
+    fontWeight: '700',
+  },
+  langDropdownItemRight: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  langDropdownStatusText: {
+    fontFamily: ADMIN_SANS_FONT,
+    fontSize: 11,
+    color: COLORS.inkMuted,
   },
   langStatusDot: {
     width: 7,
     height: 7,
     borderRadius: 4,
+  },
+  addressSearchRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    height: 44,
+    paddingLeft: 12,
+    paddingRight: 5,
+    borderRadius: RADII.md,
+    backgroundColor: COLORS.surface,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+  },
+  addressSearchInput: {
+    flex: 1,
+    fontFamily: ADMIN_SANS_FONT,
+    fontSize: 13,
+    color: COLORS.ink,
+    paddingVertical: 0,
+  },
+  addressSearchBtn: {
+    height: 34,
+    paddingHorizontal: 14,
+    borderRadius: RADII.sm + 2,
+    backgroundColor: COLORS.accent,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  addressSearchBtnText: {
+    fontFamily: ADMIN_SANS_FONT,
+    fontSize: 12.5,
+    fontWeight: '700',
+    color: COLORS.white,
+  },
+  geocodeNoticeText: {
+    fontFamily: ADMIN_SANS_FONT,
+    fontSize: 12,
+    color: COLORS.amber,
+    backgroundColor: COLORS.amberBg,
+    borderRadius: RADII.md,
+    paddingHorizontal: 10,
+    paddingVertical: 7,
+  },
+  pinnedConfirmPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    backgroundColor: COLORS.accentSoft,
+    borderWidth: 1,
+    borderColor: COLORS.accentBorder,
+    borderRadius: RADII.md,
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+  },
+  pinnedConfirmText: {
+    flex: 1,
+    fontFamily: ADMIN_SANS_FONT,
+    fontSize: 12,
+    fontWeight: '600',
+    color: COLORS.accentDeep,
+    lineHeight: 17,
+  },
+  pendingPinHint: {
+    fontFamily: ADMIN_SANS_FONT,
+    fontSize: 11.5,
+    fontWeight: '600',
+    color: COLORS.amber,
+  },
+  geocodeList: {
+    backgroundColor: COLORS.surface,
+    borderRadius: RADII.md,
+    borderWidth: 1,
+    borderColor: COLORS.accentBorder,
+    overflow: 'hidden',
+    ...SHADOWS.card,
+  },
+  geocodeListHeader: {
+    fontFamily: ADMIN_SANS_FONT,
+    fontSize: 11,
+    fontWeight: '700',
+    color: COLORS.accentDeep,
+    backgroundColor: COLORS.bg,
+    paddingHorizontal: 11,
+    paddingVertical: 6,
+  },
+  geocodeRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    paddingHorizontal: 11,
+    paddingVertical: 9,
+  },
+  geocodeRowBorder: {
+    borderTopWidth: 1,
+    borderTopColor: COLORS.surfaceMuted,
+  },
+  geocodeRowText: {
+    flex: 1,
+    fontFamily: ADMIN_SANS_FONT,
+    fontSize: 12.5,
+    color: COLORS.ink,
+    lineHeight: 17,
+  },
+  pickPhotoBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    paddingHorizontal: 11,
+    paddingVertical: 6,
+    borderRadius: RADII.pill,
+    backgroundColor: COLORS.accentSoft,
+    borderWidth: 1,
+    borderColor: COLORS.accentBorder,
+  },
+  pickPhotoBtnText: {
+    fontFamily: ADMIN_SANS_FONT,
+    fontSize: 12,
+    fontWeight: '700',
+    color: COLORS.accentDeep,
+  },
+  photoUrlRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  photoUrlInput: {
+    flex: 1,
+    height: 40,
+    borderRadius: RADII.md,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    backgroundColor: COLORS.surface,
+    paddingHorizontal: 12,
+    fontFamily: ADMIN_SANS_FONT,
+    fontSize: 13,
+    color: COLORS.ink,
+  },
+  photoAddBtn: {
+    height: 40,
+    paddingHorizontal: 13,
+    borderRadius: RADII.md,
+    backgroundColor: COLORS.accent,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 4,
+  },
+  photoAddBtnText: {
+    fontFamily: ADMIN_SANS_FONT,
+    fontSize: 12.5,
+    fontWeight: '700',
+    color: COLORS.white,
+  },
+  galleryRow: {
+    gap: 10,
+    paddingVertical: 4,
+  },
+  galleryCard: {
+    width: 126,
+    borderRadius: RADII.lg,
+    backgroundColor: COLORS.surface,
+    borderWidth: 1.5,
+    borderColor: COLORS.border,
+    overflow: 'hidden',
+    position: 'relative',
+  },
+  galleryCardPrimary: {
+    borderColor: COLORS.accent,
+  },
+  galleryThumb: {
+    width: '100%',
+    height: 88,
+    backgroundColor: COLORS.surfaceMuted,
+  },
+  galleryRemoveBtn: {
+    position: 'absolute',
+    top: 6,
+    right: 6,
+    width: 22,
+    height: 22,
+    borderRadius: 11,
+    backgroundColor: 'rgba(19, 36, 34, 0.72)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  galleryPrimaryBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 4,
+    paddingVertical: 7,
+    paddingHorizontal: 6,
+    backgroundColor: COLORS.bg,
+  },
+  galleryPrimaryBtnActive: {
+    backgroundColor: COLORS.accent,
+  },
+  galleryPrimaryText: {
+    fontFamily: ADMIN_SANS_FONT,
+    fontSize: 11,
+    fontWeight: '700',
+    color: COLORS.accentDeep,
+  },
+  galleryPrimaryTextActive: {
+    color: COLORS.white,
+  },
+  emptyGalleryBox: {
+    padding: 14,
+    borderRadius: RADII.md,
+    borderWidth: 1,
+    borderStyle: 'dashed',
+    borderColor: COLORS.borderStrong,
+    backgroundColor: COLORS.surface,
+  },
+  emptyGalleryText: {
+    fontFamily: ADMIN_SANS_FONT,
+    fontSize: 12,
+    lineHeight: 18,
+    color: COLORS.inkMuted,
+    textAlign: 'center',
   },
   langActionBar: {
     flexDirection: 'row',
@@ -1675,6 +2506,7 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   fieldLabel: {
+    fontFamily: ADMIN_SANS_FONT,
     fontSize: 12.5,
     fontWeight: '700',
     color: COLORS.ink,
@@ -1686,6 +2518,7 @@ const styles = StyleSheet.create({
     borderColor: COLORS.border,
     backgroundColor: COLORS.surface,
     paddingHorizontal: 12,
+    fontFamily: ADMIN_SANS_FONT,
     fontSize: 13.5,
     color: COLORS.ink,
   },
@@ -1725,8 +2558,8 @@ const styles = StyleSheet.create({
     borderColor: COLORS.border,
   },
   filterChipActive: {
-    backgroundColor: '#141413',
-    borderColor: '#141413',
+    backgroundColor: COLORS.accent,
+    borderColor: COLORS.accent,
   },
   filterChipText: {
     fontSize: 12,
@@ -1759,15 +2592,16 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 4,
-    paddingHorizontal: 8,
-    paddingVertical: 4,
+    paddingHorizontal: 9,
+    paddingVertical: 5,
     borderRadius: RADII.pill,
-    backgroundColor: COLORS.gpsBlueSoft,
+    backgroundColor: COLORS.accentSoft,
   },
   gpsFillBtnText: {
-    fontSize: 11,
+    fontFamily: ADMIN_SANS_FONT,
+    fontSize: 11.5,
     fontWeight: '700',
-    color: COLORS.gpsBlue,
+    color: COLORS.accentDeep,
   },
   mapPickerCardBtn: {
     flexDirection: 'row',
@@ -1784,7 +2618,7 @@ const styles = StyleSheet.create({
     width: 34,
     height: 34,
     borderRadius: RADII.pill,
-    backgroundColor: '#141413',
+    backgroundColor: COLORS.accent,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -1851,21 +2685,22 @@ const styles = StyleSheet.create({
   saveBtn: {
     flex: 1,
     height: 44,
-    borderRadius: RADII.md,
-    backgroundColor: '#141413',
+    borderRadius: RADII.pill,
+    backgroundColor: COLORS.accent,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
     gap: 7,
   },
   saveBtnText: {
+    fontFamily: ADMIN_SANS_FONT,
     fontSize: 13.5,
     fontWeight: '700',
     color: COLORS.white,
   },
   confirmBackdrop: {
     flex: 1,
-    backgroundColor: 'rgba(17,17,16,0.55)',
+    backgroundColor: COLORS.overlayScrim,
     alignItems: 'center',
     justifyContent: 'center',
     padding: 24,
@@ -1889,7 +2724,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   confirmTitle: {
-    fontFamily: SERIF_FONT,
+    fontFamily: ADMIN_SANS_FONT,
     fontSize: 17,
     fontWeight: '700',
     color: COLORS.ink,

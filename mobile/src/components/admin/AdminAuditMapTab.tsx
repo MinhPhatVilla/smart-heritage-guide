@@ -12,12 +12,13 @@ import {
   Image as ImageIcon,
   MapPin,
   Plus,
+  Star,
   Utensils,
   X,
 } from 'lucide-react-native';
 import { HeritageSite } from '../../types/heritage';
 import { MapExplorer } from '../MapExplorer';
-import { COLORS, RADII, SERIF_FONT, SHADOWS, SPACING } from '../../theme';
+import { ADMIN_SANS_FONT, COLORS, RADII, SHADOWS, SPACING } from '../../theme';
 import {
   AdminRegionFilter,
   classifySiteRegion,
@@ -66,7 +67,6 @@ export const AdminAuditMapTab: React.FC<AdminAuditMapTabProps> = ({
     focusedSite
   );
 
-  // Khi Admin bấm nút "Soi trên Bản đồ QC" từ tab Di tích
   useEffect(() => {
     if (!focusedSite) return;
     setRegionFilter('all');
@@ -74,7 +74,6 @@ export const AdminAuditMapTab: React.FC<AdminAuditMapTabProps> = ({
     setInspectedSite(focusedSite);
   }, [focusedSite]);
 
-  // Đồng bộ inspectedSite nếu admin vừa chỉnh sửa thông tin điểm đó
   useEffect(() => {
     if (!inspectedSite) return;
     const fresh = sites.find((s) => s.id === inspectedSite.id);
@@ -101,13 +100,13 @@ export const AdminAuditMapTab: React.FC<AdminAuditMapTabProps> = ({
 
   return (
     <View style={styles.root}>
-      {/* Compact QC Map Control Bar */}
+      {/* Clean Light Soft Jade Map Control Bar */}
       <View style={styles.topStrip}>
         <View style={styles.topMetaRow}>
-          <View style={styles.qcBadge}>
-            <MapPin size={11} color="#FDBA74" />
-            <Text style={styles.qcBadgeText}>
-              QC TỌA ĐỘ · {filteredSites.length} ĐIỂM
+          <View style={styles.mapCountPill}>
+            <MapPin size={13} color={COLORS.accentDeep} strokeWidth={2} />
+            <Text style={styles.mapCountText}>
+              Bản đồ · {filteredSites.length} điểm
             </Text>
           </View>
           <TouchableOpacity
@@ -115,7 +114,7 @@ export const AdminAuditMapTab: React.FC<AdminAuditMapTabProps> = ({
             onPress={onCreateSite}
             style={styles.quickAddBtn}
           >
-            <Plus size={13} color={COLORS.white} />
+            <Plus size={14} color={COLORS.white} strokeWidth={2.3} />
             <Text style={styles.quickAddText}>Thêm điểm</Text>
           </TouchableOpacity>
         </View>
@@ -170,80 +169,84 @@ export const AdminAuditMapTab: React.FC<AdminAuditMapTabProps> = ({
           onMoveUserLocation={(lat, lng) => setMapFocusCoord([lat, lng])}
         />
 
-        {/* Dark Obsidian Admin Site Inspector Overlay */}
+        {/* Clean Light Site Inspector Card */}
         {inspectedSite && (
-          <View style={styles.inspectorCard}>
-            <View style={styles.inspectorTop}>
-              <Image
-                source={{ uri: inspectedSite.coverImage }}
-                style={styles.inspectorThumb}
-                resizeMode="cover"
-              />
-              <View style={styles.inspectorInfo}>
-                <Text style={styles.inspectorCat} numberOfLines={1}>
-                  {getCategoryLabel(inspectedSite.category)} ·{' '}
-                  {inspectedSite.city}
-                </Text>
-                <Text style={styles.inspectorTitle} numberOfLines={1}>
-                  {inspectedSite.translations.vi.name}
-                </Text>
-                <Text style={styles.inspectorCoords} numberOfLines={1}>
-                  WGS84: {inspectedSite.lat.toFixed(5)},{' '}
-                  {inspectedSite.lng.toFixed(5)}
-                </Text>
+          <View style={styles.inspectorWrap} pointerEvents="box-none">
+            <View style={styles.inspectorCard}>
+              <View style={styles.inspectorTop}>
+                <Image
+                  source={{ uri: inspectedSite.coverImage }}
+                  style={styles.inspectorThumb}
+                  resizeMode="cover"
+                />
+                <View style={styles.inspectorInfo}>
+                  <Text style={styles.inspectorCat} numberOfLines={1}>
+                    {getCategoryLabel(inspectedSite.category)} ·{' '}
+                    {inspectedSite.city}
+                  </Text>
+                  <Text style={styles.inspectorTitle} numberOfLines={1}>
+                    {inspectedSite.translations.vi.name}
+                  </Text>
+                  <Text style={styles.inspectorAddress} numberOfLines={1}>
+                    {inspectedSite.address || inspectedSite.city}
+                  </Text>
+                </View>
+                <TouchableOpacity
+                  activeOpacity={0.8}
+                  onPress={() => {
+                    setInspectedSite(null);
+                    onClearFocusedSite();
+                  }}
+                  style={styles.closeBtn}
+                  accessibilityLabel="Đóng thẻ xem nhanh"
+                >
+                  <X size={16} color={COLORS.inkSecondary} />
+                </TouchableOpacity>
               </View>
-              <TouchableOpacity
-                activeOpacity={0.8}
-                onPress={() => {
-                  setInspectedSite(null);
-                  onClearFocusedSite();
-                }}
-                style={styles.closeBtn}
-                accessibilityLabel="Đóng thẻ kiểm tra"
-              >
-                <X size={16} color="#E7E5E4" />
-              </TouchableOpacity>
-            </View>
 
-            <View style={styles.inspectorStatsRow}>
-              <View style={styles.statPill}>
-                <ImageIcon size={12} color="#FDBA74" />
-                <Text style={styles.statPillText}>
-                  {inspectedSite.mediaGallery?.length || 1} ảnh
-                </Text>
+              <View style={styles.inspectorStatsRow}>
+                <View style={styles.statPill}>
+                  <ImageIcon size={12} color={COLORS.accentDeep} />
+                  <Text style={styles.statPillText}>
+                    {inspectedSite.mediaGallery?.length || 1} ảnh
+                  </Text>
+                </View>
+                <View style={styles.statPill}>
+                  <Utensils size={12} color={COLORS.accentDeep} />
+                  <Text style={styles.statPillText}>
+                    {inspectedSite.nearbyRestaurants.length} quán ăn
+                  </Text>
+                </View>
+                <View style={styles.statPill}>
+                  <Star
+                    size={12}
+                    color={COLORS.amberStar}
+                    fill={COLORS.amberStar}
+                  />
+                  <Text style={styles.statPillText}>
+                    {inspectedSite.rating.toFixed(1)}
+                  </Text>
+                </View>
               </View>
-              <View style={styles.statPill}>
-                <Utensils size={12} color="#34D399" />
-                <Text style={styles.statPillText}>
-                  {inspectedSite.nearbyRestaurants.length} quán ăn
-                </Text>
-              </View>
-              <View style={styles.statPill}>
-                <Text style={styles.statPillText}>
-                  ★ {inspectedSite.rating.toFixed(1)}
-                </Text>
-              </View>
-            </View>
 
-            <View style={styles.inspectorActions}>
-              <TouchableOpacity
-                activeOpacity={0.85}
-                onPress={() => onEditSite(inspectedSite)}
-                style={styles.editSiteBtn}
-              >
-                <Edit3 size={14} color={COLORS.white} />
-                <Text style={styles.editSiteBtnText}>
-                  Sửa tọa độ & thông tin
-                </Text>
-              </TouchableOpacity>
-              <TouchableOpacity
-                activeOpacity={0.85}
-                onPress={() => onCreateRestaurantForSite(inspectedSite.id)}
-                style={styles.addDiningBtn}
-              >
-                <Plus size={14} color="#F5F5F4" />
-                <Text style={styles.addDiningBtnText}>+ Quán</Text>
-              </TouchableOpacity>
+              <View style={styles.inspectorActions}>
+                <TouchableOpacity
+                  activeOpacity={0.85}
+                  onPress={() => onEditSite(inspectedSite)}
+                  style={styles.editSiteBtn}
+                >
+                  <Edit3 size={14} color={COLORS.white} />
+                  <Text style={styles.editSiteBtnText}>Chỉnh sửa điểm</Text>
+                </TouchableOpacity>
+                <TouchableOpacity
+                  activeOpacity={0.85}
+                  onPress={() => onCreateRestaurantForSite(inspectedSite.id)}
+                  style={styles.addDiningBtn}
+                >
+                  <Plus size={14} color={COLORS.accentDeep} />
+                  <Text style={styles.addDiningBtnText}>Thêm quán</Text>
+                </TouchableOpacity>
+              </View>
             </View>
           </View>
         )}
@@ -258,13 +261,13 @@ const styles = StyleSheet.create({
     backgroundColor: COLORS.bg,
   },
   topStrip: {
-    backgroundColor: '#1B1B19',
-    paddingHorizontal: SPACING.md,
+    backgroundColor: COLORS.surface,
+    paddingHorizontal: SPACING.lg,
     paddingTop: 10,
     paddingBottom: 10,
     gap: 8,
     borderBottomWidth: 1,
-    borderBottomColor: 'rgba(255,255,255,0.08)',
+    borderBottomColor: COLORS.border,
   },
   topMetaRow: {
     flexDirection: 'row',
@@ -272,75 +275,85 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     gap: 8,
   },
-  qcBadge: {
+  mapCountPill: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 5,
-    paddingHorizontal: 9,
-    paddingVertical: 4,
+    gap: 6,
+    paddingHorizontal: 11,
+    paddingVertical: 5,
     borderRadius: RADII.pill,
-    backgroundColor: 'rgba(253,186,116,0.14)',
+    backgroundColor: COLORS.accentSoft,
+    borderWidth: 1,
+    borderColor: COLORS.accentBorder,
   },
-  qcBadgeText: {
-    fontSize: 10.5,
+  mapCountText: {
+    fontFamily: ADMIN_SANS_FONT,
+    fontSize: 12,
     fontWeight: '700',
-    color: '#FDBA74',
-    letterSpacing: 0.5,
+    color: COLORS.accentDeep,
     fontVariant: ['tabular-nums'],
   },
   quickAddBtn: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 4,
-    paddingHorizontal: 11,
-    paddingVertical: 5,
+    gap: 5,
+    paddingHorizontal: 13,
+    height: 34,
     borderRadius: RADII.pill,
     backgroundColor: COLORS.accent,
   },
   quickAddText: {
-    fontSize: 11.5,
+    fontFamily: ADMIN_SANS_FONT,
+    fontSize: 12,
     fontWeight: '700',
     color: COLORS.white,
   },
   regionRow: {
-    gap: 7,
+    gap: 6,
   },
   regionChip: {
-    paddingHorizontal: 11,
-    paddingVertical: 5,
+    paddingHorizontal: 12,
+    paddingVertical: 6,
     borderRadius: RADII.pill,
-    backgroundColor: 'rgba(255,255,255,0.08)',
+    backgroundColor: COLORS.bg,
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.1)',
+    borderColor: COLORS.border,
   },
   regionChipActive: {
-    backgroundColor: COLORS.white,
-    borderColor: COLORS.white,
+    backgroundColor: COLORS.accent,
+    borderColor: COLORS.accent,
   },
   regionChipText: {
-    fontSize: 11.5,
+    fontFamily: ADMIN_SANS_FONT,
+    fontSize: 12,
     fontWeight: '600',
-    color: '#D6D3D1',
+    color: COLORS.inkSecondary,
   },
   regionChipTextActive: {
-    color: '#141413',
+    color: COLORS.white,
     fontWeight: '700',
   },
   mapStage: {
     flex: 1,
     position: 'relative',
   },
-  inspectorCard: {
+  inspectorWrap: {
     position: 'absolute',
-    left: 12,
-    right: 12,
-    bottom: 12,
-    backgroundColor: '#141413',
+    left: SPACING.md,
+    right: SPACING.md,
+    bottom: SPACING.md,
+    alignItems: 'center',
+    zIndex: 20,
+  },
+  inspectorCard: {
+    width: '100%',
+    maxWidth: 520,
+    backgroundColor: COLORS.surface,
     borderRadius: RADII.xl,
-    padding: 13,
-    gap: 10,
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.14)',
+    borderColor: COLORS.border,
+    padding: 14,
+    gap: 11,
     ...SHADOWS.floating,
   },
   inspectorTop: {
@@ -349,10 +362,10 @@ const styles = StyleSheet.create({
     gap: 10,
   },
   inspectorThumb: {
-    width: 52,
-    height: 52,
+    width: 54,
+    height: 54,
     borderRadius: RADII.md,
-    backgroundColor: '#292524',
+    backgroundColor: COLORS.surfaceMuted,
   },
   inspectorInfo: {
     flex: 1,
@@ -360,47 +373,53 @@ const styles = StyleSheet.create({
     gap: 2,
   },
   inspectorCat: {
-    fontSize: 10.5,
+    fontFamily: ADMIN_SANS_FONT,
+    fontSize: 11,
     fontWeight: '600',
-    color: '#FDBA74',
+    color: COLORS.accentDeep,
   },
   inspectorTitle: {
-    fontFamily: SERIF_FONT,
-    fontSize: 15,
+    fontFamily: ADMIN_SANS_FONT,
+    fontSize: 14.5,
     fontWeight: '700',
-    color: COLORS.white,
+    color: COLORS.ink,
   },
-  inspectorCoords: {
-    fontSize: 11,
-    color: '#A8A29E',
-    fontVariant: ['tabular-nums'],
+  inspectorAddress: {
+    fontFamily: ADMIN_SANS_FONT,
+    fontSize: 12,
+    color: COLORS.inkMuted,
   },
   closeBtn: {
-    width: 30,
-    height: 30,
+    width: 34,
+    height: 34,
     borderRadius: RADII.pill,
-    backgroundColor: 'rgba(255,255,255,0.1)',
+    backgroundColor: COLORS.bg,
+    borderWidth: 1,
+    borderColor: COLORS.border,
     alignItems: 'center',
     justifyContent: 'center',
   },
   inspectorStatsRow: {
     flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
+    flexWrap: 'wrap',
+    gap: 6,
   },
   statPill: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 4,
-    paddingHorizontal: 8,
-    paddingVertical: 4,
+    gap: 5,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
     borderRadius: RADII.pill,
-    backgroundColor: 'rgba(255,255,255,0.08)',
+    backgroundColor: COLORS.bg,
+    borderWidth: 1,
+    borderColor: COLORS.border,
   },
   statPillText: {
-    fontSize: 11,
+    fontFamily: ADMIN_SANS_FONT,
+    fontSize: 11.5,
     fontWeight: '600',
-    color: '#E7E5E4',
+    color: COLORS.ink,
     fontVariant: ['tabular-nums'],
   },
   inspectorActions: {
@@ -410,35 +429,37 @@ const styles = StyleSheet.create({
   },
   editSiteBtn: {
     flex: 1,
+    height: 40,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
     gap: 6,
-    height: 38,
-    borderRadius: RADII.md,
+    borderRadius: RADII.pill,
     backgroundColor: COLORS.accent,
   },
   editSiteBtnText: {
-    fontSize: 12.5,
+    fontFamily: ADMIN_SANS_FONT,
+    fontSize: 13,
     fontWeight: '700',
     color: COLORS.white,
   },
   addDiningBtn: {
+    height: 40,
+    paddingHorizontal: 14,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 4,
-    height: 38,
-    paddingHorizontal: 14,
-    borderRadius: RADII.md,
-    backgroundColor: 'rgba(255,255,255,0.12)',
+    gap: 5,
+    borderRadius: RADII.pill,
+    backgroundColor: COLORS.accentSoft,
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.16)',
+    borderColor: COLORS.accentBorder,
   },
   addDiningBtnText: {
-    fontSize: 12.5,
+    fontFamily: ADMIN_SANS_FONT,
+    fontSize: 13,
     fontWeight: '700',
-    color: '#F5F5F4',
+    color: COLORS.accentDeep,
   },
 });
 

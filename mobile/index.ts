@@ -5,18 +5,43 @@ import { registerRootComponent } from 'expo';
 import { APP_FONT } from './src/theme';
 import App from './App';
 
-// Enforce a single unified font (Times New Roman) across the entire app
-// to guarantee flawless Vietnamese diacritics on Web, iOS, and Android.
+// Enforce Times New Roman for Guest Heritage UI while allowing Admin Studio
+// to use a clean modern sans-serif dashboard font (Be Vietnam Pro / Inter / System).
 if (Platform.OS === 'web' && typeof document !== 'undefined') {
+  const fontLinkId = 'shg-be-vietnam-pro-font';
+  if (!document.getElementById(fontLinkId)) {
+    const linkEl = document.createElement('link');
+    linkEl.id = fontLinkId;
+    linkEl.rel = 'stylesheet';
+    linkEl.href =
+      'https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&display=swap';
+    document.head.appendChild(linkEl);
+  }
+
   const styleId = 'shg-times-new-roman-font';
-  if (!document.getElementById(styleId)) {
-    const styleEl = document.createElement('style');
-    styleEl.id = styleId;
-    styleEl.textContent = `
-      html, body, #root, *, *::before, *::after {
+  const styleEl =
+    (document.getElementById(styleId) as HTMLStyleElement | null) ||
+    document.createElement('style');
+  styleEl.id = styleId;
+  styleEl.textContent = `
+      html, body, #root {
+        font-family: "Times New Roman", Times, serif;
+      }
+      body:not([data-admin-workspace="true"]) * {
         font-family: "Times New Roman", Times, serif !important;
       }
+      body[data-admin-workspace="true"],
+      body[data-admin-workspace="true"] * {
+        font-family: "Be Vietnam Pro", "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif !important;
+      }
+      input, textarea, select,
+      input:focus, textarea:focus, select:focus,
+      input:focus-visible, textarea:focus-visible, select:focus-visible {
+        outline: none !important;
+        box-shadow: none !important;
+      }
     `;
+  if (!styleEl.parentNode) {
     document.head.appendChild(styleEl);
   }
 } else if (APP_FONT) {

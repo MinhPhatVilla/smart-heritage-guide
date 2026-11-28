@@ -7,10 +7,12 @@ import React, {
 } from 'react';
 import {
   ActivityIndicator,
+  Platform,
   StyleSheet,
   Text,
   TouchableOpacity,
   View,
+  useWindowDimensions,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
@@ -28,7 +30,7 @@ import {
   BackendHealthStatus,
   fetchBackendHealth,
 } from '../../services/adminService';
-import { COLORS, RADII, SERIF_FONT, SPACING } from '../../theme';
+import { ADMIN_SANS_FONT, COLORS, RADII, SHADOWS, SPACING } from '../../theme';
 import {
   AdminActivityItem,
   AdminRegionFilter,
@@ -60,18 +62,48 @@ export interface AdminWorkspaceShellProps {
   onNotify: (message: string) => void;
 }
 
-const TAB_TITLES: Record<AdminTabId, string> = {
-  overview: 'Trung tâm Điều hành',
-  sites: 'Danh mục Di tích & Điểm đến',
-  dining: 'Quản lý Ẩm thực lân cận',
-  audit_map: 'Bản đồ Kiểm định Tọa độ (QC)',
-  system: 'Hệ thống & Phân quyền',
-};
+const TAB_ITEMS: Array<{
+  id: AdminTabId;
+  label: string;
+  pageTitle: string;
+  icon: typeof LayoutDashboard;
+}> = [
+  {
+    id: 'overview',
+    label: 'Tổng quan',
+    pageTitle: 'Tổng quan',
+    icon: LayoutDashboard,
+  },
+  {
+    id: 'sites',
+    label: 'Di tích',
+    pageTitle: 'Quản lý Di tích',
+    icon: Landmark,
+  },
+  {
+    id: 'dining',
+    label: 'Ẩm thực',
+    pageTitle: 'Quản lý Ẩm thực',
+    icon: Utensils,
+  },
+  {
+    id: 'audit_map',
+    label: 'Bản đồ',
+    pageTitle: 'Bản đồ vị trí',
+    icon: MapPin,
+  },
+  {
+    id: 'system',
+    label: 'Hệ thống',
+    pageTitle: 'Hệ thống & Tài khoản',
+    icon: Server,
+  },
+];
 
 const TabLoadingFallback: React.FC<{ label?: string }> = ({ label }) => (
   <View style={styles.fallbackBox}>
     <ActivityIndicator size="small" color={COLORS.accent} />
-    <Text style={styles.fallbackText}>{label || 'Đang tải phân hệ...'}</Text>
+    <Text style={styles.fallbackText}>{label || 'Đang tải...'}</Text>
   </View>
 );
 
@@ -89,6 +121,9 @@ export const AdminWorkspaceShell: React.FC<AdminWorkspaceShellProps> = ({
   onNotify,
 }) => {
   const insets = useSafeAreaInsets();
+  const { width: windowWidth } = useWindowDimensions();
+  const isDesktop = windowWidth >= 960;
+
   const [activeTab, setActiveTab] = useState<AdminTabId>('overview');
   const [sitesRegionFilter, setSitesRegionFilter] =
     useState<AdminRegionFilter>('all');
@@ -118,7 +153,16 @@ export const AdminWorkspaceShell: React.FC<AdminWorkspaceShellProps> = ({
     null
   );
 
-  // 1 vòng lặp O(N) duy nhất cho KPI, Chất lượng & Badge Taskbar
+  // Kích hoạt font Sans-Serif hiện đại cho toàn bộ trang Admin trên Web (kể cả Modal portal)
+  useEffect(() => {
+    if (Platform.OS !== 'web' || typeof document === 'undefined') return;
+    document.body.dataset.adminWorkspace = 'true';
+    return () => {
+      delete document.body.dataset.adminWorkspace;
+    };
+  }, []);
+
+  // 1 vòng lặp O(N) duy nhất cho KPI & Chất lượng
   const summary = useMemo(() => computeAdminQualitySummary(sites), [sites]);
 
   const recordActivity = useCallback(
@@ -160,7 +204,6 @@ export const AdminWorkspaceShell: React.FC<AdminWorkspaceShellProps> = ({
     void loadHealth();
   }, [loadHealth]);
 
-  // Chỉ khởi tạo Bản đồ QC khi Admin thực sự chuyển vào tab Bản đồ QC
   useEffect(() => {
     if (activeTab === 'audit_map' && !isAuditMapMounted) {
       setIsAuditMapMounted(true);
@@ -226,334 +269,350 @@ export const AdminWorkspaceShell: React.FC<AdminWorkspaceShellProps> = ({
   );
 
   const isBackendOnline = Boolean(health?.status === 'ok');
-  const hasActiveModal = siteModalOpen || restModalOpen || Boolean(pendingDelete);
-  const adminInitials = (authState.profile?.display_name || 'AD')
+  const hasActiveModal =
+    siteModalOpen || restModalOpen || Boolean(pendingDelete);
+  const activeTabMeta =
+    TAB_ITEMS.find((t) => t.id === activeTab) || TAB_ITEMS[0];
+
+  const adminName = authState.profile?.display_name || 'Quản trị viên';
+  const adminInitials = adminName
     .trim()
+    .split(/\s+/)
     .slice(0, 2)
-    .toUpperCase();
+    .map((p) => p[0] || '')
+    .join('')
+    .toUpperCase() || 'AD';
+
+  const renderStage = () => (
+    <View style={styles.stage}>
+      {activeTab === 'overview' && (
+        <Suspense
+          fallback={<TabLoadingFallback label="Đang tải Tổng quan..." />}
+        >
+          <LazyAdminOverviewTab
+            summary={summary}
+            health={health}
+            healthLatencyMs={healthLatencyMs}
+            isCheckingHealth={isCheckingHealth}
+            recentActivities={recentActivities}
+            onRefreshHealth={loadHealth}
+            onCreateSite={handleOpenCreateSite}
+            onCreateRestaurant={() => handleOpenCreateRestaurant()}
+            onNavigateTab={handleNavigateTab}
+          />
+        </Suspense>
+      )}
+
+      {activeTab === 'sites' && (
+        <Suspense
+          fallback={
+            <TabLoadingFallback label="Đang tải danh sách Di tích..." />
+          }
+        >
+          <LazyAdminSitesTab
+            sites={sites}
+            userLocation={userLocation}
+            initialRegionFilter={sitesRegionFilter}
+            onCreateSite={handleOpenCreateSite}
+            onEditSite={handleOpenEditSite}
+            onDeleteSite={handleRequestDeleteSite}
+            onInspectOnMap={handleInspectSiteOnMap}
+          />
+        </Suspense>
+      )}
+
+      {activeTab === 'dining' && (
+        <Suspense
+          fallback={
+            <TabLoadingFallback label="Đang tải danh sách Ẩm thực..." />
+          }
+        >
+          <LazyAdminDiningTab
+            sites={sites}
+            userLocation={userLocation}
+            onCreateRestaurant={() => handleOpenCreateRestaurant()}
+            onEditRestaurant={handleOpenEditRestaurant}
+            onDeleteRestaurant={handleRequestDeleteRestaurant}
+          />
+        </Suspense>
+      )}
+
+      {/* Keep-Alive Lazy Map: chỉ tải chunk & bản đồ khi Admin mở tab Bản đồ */}
+      {isAuditMapMounted && (
+        <View
+          pointerEvents={activeTab === 'audit_map' ? 'auto' : 'none'}
+          style={[
+            styles.auditMapLayer,
+            activeTab !== 'audit_map' && styles.auditMapHidden,
+          ]}
+        >
+          <Suspense
+            fallback={<TabLoadingFallback label="Đang tải Bản đồ vị trí..." />}
+          >
+            <LazyAdminAuditMapTab
+              sites={sites}
+              userLocation={userLocation}
+              isVisible={activeTab === 'audit_map'}
+              focusedSite={focusedMapSite}
+              onClearFocusedSite={() => setFocusedMapSite(null)}
+              onEditSite={handleOpenEditSite}
+              onCreateSite={handleOpenCreateSite}
+              onCreateRestaurantForSite={(siteId) =>
+                handleOpenCreateRestaurant(siteId)
+              }
+            />
+          </Suspense>
+        </View>
+      )}
+
+      {activeTab === 'system' && (
+        <Suspense
+          fallback={<TabLoadingFallback label="Đang tải Hệ thống..." />}
+        >
+          <LazyAdminSystemTab
+            authState={authState}
+            summary={summary}
+            health={health}
+            healthLatencyMs={healthLatencyMs}
+            isCheckingHealth={isCheckingHealth}
+            onRefreshHealth={loadHealth}
+            onOpenAuthModal={onOpenAuthModal}
+            onLogout={onLogout}
+            onEnterUserPreview={onEnterUserPreview}
+          />
+        </Suspense>
+      )}
+    </View>
+  );
 
   return (
-    <View style={styles.root}>
-      {/* Dark Obsidian Admin Studio Header (khác biệt hoàn toàn giao diện Du khách) */}
-      <View
-        style={[
-          styles.header,
-          { paddingTop: Math.max(insets.top, 8) + 6 },
-        ]}
-      >
-        <View style={styles.headerTopRow}>
-          <View style={styles.brandCol}>
-            <View style={styles.badgeRow}>
-              <View style={styles.studioBadge}>
-                <ShieldCheck size={11} color="#FDBA74" />
-                <Text style={styles.studioBadgeText}>ADMIN STUDIO</Text>
-              </View>
-              <TouchableOpacity
-                activeOpacity={0.8}
-                onPress={loadHealth}
-                style={[
-                  styles.healthPill,
-                  isBackendOnline
-                    ? styles.healthPillOnline
-                    : styles.healthPillOffline,
-                ]}
-              >
-                <View
-                  style={[
-                    styles.healthDot,
-                    isBackendOnline
-                      ? styles.healthDotOnline
-                      : styles.healthDotOffline,
-                  ]}
-                />
-                <Text style={styles.healthPillText}>
-                  {isCheckingHealth
-                    ? 'Đang ping...'
-                    : isBackendOnline
-                      ? 'Cloud Online'
-                      : 'Local Demo'}
-                </Text>
-              </TouchableOpacity>
+    <View style={[styles.root, isDesktop && styles.rootDesktop]}>
+      {/* Web Desktop Left Light Sidebar (>= 960px) */}
+      {isDesktop && (
+        <View style={styles.sidebar}>
+          <View style={styles.sidebarBrand}>
+            <View style={styles.sidebarLogoBox}>
+              <ShieldCheck size={18} color={COLORS.white} strokeWidth={2.2} />
             </View>
-            <Text style={styles.headerTitle} numberOfLines={1}>
-              {TAB_TITLES[activeTab]}
-            </Text>
+            <View style={styles.sidebarBrandTextCol}>
+              <Text style={styles.sidebarBrandTitle} numberOfLines={1}>
+                Smart Heritage
+              </Text>
+              <Text style={styles.sidebarBrandSub} numberOfLines={1}>
+                Quản trị dữ liệu
+              </Text>
+            </View>
           </View>
 
-          <View style={styles.headerActions}>
+          <View style={styles.sidebarNav}>
+            {TAB_ITEMS.map((item) => {
+              const active = activeTab === item.id;
+              const IconComponent = item.icon;
+              return (
+                <TouchableOpacity
+                  key={item.id}
+                  activeOpacity={0.82}
+                  onPress={() => setActiveTab(item.id)}
+                  style={[
+                    styles.sidebarNavItem,
+                    active && styles.sidebarNavItemActive,
+                  ]}
+                  accessibilityRole="tab"
+                  accessibilityState={{ selected: active }}
+                >
+                  <IconComponent
+                    size={18}
+                    strokeWidth={active ? 2.2 : 1.8}
+                    color={active ? COLORS.accentDeep : COLORS.inkSecondary}
+                  />
+                  <Text
+                    style={[
+                      styles.sidebarNavLabel,
+                      active && styles.sidebarNavLabelActive,
+                    ]}
+                    numberOfLines={1}
+                  >
+                    {item.label}
+                  </Text>
+                </TouchableOpacity>
+              );
+            })}
+          </View>
+
+          <View style={styles.sidebarFooter}>
+            <View style={styles.sidebarStatusRow}>
+              <View
+                style={[
+                  styles.statusDot,
+                  isBackendOnline
+                    ? styles.statusDotOnline
+                    : styles.statusDotOffline,
+                ]}
+              />
+              <Text style={styles.sidebarStatusText}>
+                {isCheckingHealth
+                  ? 'Đang kiểm tra…'
+                  : isBackendOnline
+                    ? 'Trực tuyến'
+                    : 'Ngoại tuyến'}
+              </Text>
+            </View>
+
             {onEnterUserPreview && (
               <TouchableOpacity
                 activeOpacity={0.82}
                 onPress={onEnterUserPreview}
-                style={styles.previewBtn}
+                style={styles.sidebarPreviewBtn}
                 accessibilityLabel="Xem ứng dụng như Du khách"
               >
-                <Eye size={13} color="#F5F5F4" />
-                <Text style={styles.previewBtnText}>Khách</Text>
+                <Eye size={15} color={COLORS.accentDeep} strokeWidth={2} />
+                <Text style={styles.sidebarPreviewText}>Xem như Khách</Text>
               </TouchableOpacity>
             )}
 
             <TouchableOpacity
               activeOpacity={0.82}
               onPress={onOpenAuthModal}
-              style={styles.avatarBtn}
+              style={styles.sidebarProfileBtn}
               accessibilityLabel="Tài khoản Quản trị viên"
             >
-              <Text style={styles.avatarText}>{adminInitials}</Text>
+              <View style={styles.avatarCircle}>
+                <Text style={styles.avatarText}>{adminInitials}</Text>
+              </View>
+              <View style={styles.sidebarProfileInfo}>
+                <Text style={styles.sidebarProfileName} numberOfLines={1}>
+                  {adminName}
+                </Text>
+                <Text style={styles.sidebarProfileRole} numberOfLines={1}>
+                  Quản trị viên
+                </Text>
+              </View>
             </TouchableOpacity>
           </View>
         </View>
-      </View>
+      )}
 
-      {/* Main Lazy-Loaded Tab Stage */}
-      <View style={styles.stage}>
-        {activeTab === 'overview' && (
-          <Suspense
-            fallback={<TabLoadingFallback label="Đang tải Tổng quan..." />}
-          >
-            <LazyAdminOverviewTab
-              summary={summary}
-              health={health}
-              healthLatencyMs={healthLatencyMs}
-              isCheckingHealth={isCheckingHealth}
-              recentActivities={recentActivities}
-              onRefreshHealth={loadHealth}
-              onCreateSite={handleOpenCreateSite}
-              onCreateRestaurant={() => handleOpenCreateRestaurant()}
-              onNavigateTab={handleNavigateTab}
-            />
-          </Suspense>
-        )}
-
-        {activeTab === 'sites' && (
-          <Suspense
-            fallback={
-              <TabLoadingFallback label="Đang tải danh sách Di tích..." />
-            }
-          >
-            <LazyAdminSitesTab
-              sites={sites}
-              initialRegionFilter={sitesRegionFilter}
-              onCreateSite={handleOpenCreateSite}
-              onEditSite={handleOpenEditSite}
-              onDeleteSite={handleRequestDeleteSite}
-              onInspectOnMap={handleInspectSiteOnMap}
-            />
-          </Suspense>
-        )}
-
-        {activeTab === 'dining' && (
-          <Suspense
-            fallback={
-              <TabLoadingFallback label="Đang tải danh sách Ẩm thực..." />
-            }
-          >
-            <LazyAdminDiningTab
-              sites={sites}
-              onCreateRestaurant={() => handleOpenCreateRestaurant()}
-              onEditRestaurant={handleOpenEditRestaurant}
-              onDeleteRestaurant={handleRequestDeleteRestaurant}
-            />
-          </Suspense>
-        )}
-
-        {/* Keep-Alive Lazy Audit Map: chỉ tải chunk & WebGL khi Admin bấm tab Bản đồ QC */}
-        {isAuditMapMounted && (
-          <View
-            pointerEvents={activeTab === 'audit_map' ? 'auto' : 'none'}
-            style={[
-              styles.auditMapLayer,
-              activeTab !== 'audit_map' && styles.auditMapHidden,
-            ]}
-          >
-            <Suspense
-              fallback={
-                <TabLoadingFallback label="Đang khởi tạo Bản đồ QC..." />
-              }
-            >
-              <LazyAdminAuditMapTab
-                sites={sites}
-                userLocation={userLocation}
-                isVisible={activeTab === 'audit_map'}
-                focusedSite={focusedMapSite}
-                onClearFocusedSite={() => setFocusedMapSite(null)}
-                onEditSite={handleOpenEditSite}
-                onCreateSite={handleOpenCreateSite}
-                onCreateRestaurantForSite={(siteId) =>
-                  handleOpenCreateRestaurant(siteId)
-                }
-              />
-            </Suspense>
-          </View>
-        )}
-
-        {activeTab === 'system' && (
-          <Suspense
-            fallback={
-              <TabLoadingFallback label="Đang tải cấu hình Hệ thống..." />
-            }
-          >
-            <LazyAdminSystemTab
-              authState={authState}
-              summary={summary}
-              health={health}
-              healthLatencyMs={healthLatencyMs}
-              isCheckingHealth={isCheckingHealth}
-              onRefreshHealth={loadHealth}
-              onOpenAuthModal={onOpenAuthModal}
-              onLogout={onLogout}
-              onEnterUserPreview={onEnterUserPreview}
-            />
-          </Suspense>
-        )}
-      </View>
-
-      {/* Dedicated 5-Tab Dark Admin Bottom Taskbar */}
-      <View
-        style={[
-          styles.taskbar,
-          { paddingBottom: Math.max(insets.bottom, 8) },
-        ]}
-      >
-        <TouchableOpacity
-          activeOpacity={0.8}
-          onPress={() => setActiveTab('overview')}
-          style={styles.tabItem}
-          accessibilityRole="tab"
-          accessibilityState={{ selected: activeTab === 'overview' }}
+      {/* Right Main Column (or Full Mobile Column) */}
+      <View style={styles.mainCol}>
+        {/* Clean Single-Line Soft Jade Light Header */}
+        <View
+          style={[
+            styles.header,
+            {
+              paddingTop: isDesktop ? 14 : Math.max(insets.top, 8) + 6,
+            },
+          ]}
         >
-          {activeTab === 'overview' && <View style={styles.activeIndicator} />}
-          <LayoutDashboard
-            size={20}
-            strokeWidth={activeTab === 'overview' ? 2.2 : 1.7}
-            color={activeTab === 'overview' ? '#FDBA74' : '#A8A29E'}
-          />
-          <Text
-            style={[
-              styles.tabLabel,
-              activeTab === 'overview' && styles.tabLabelActive,
-            ]}
-          >
-            Tổng quan
-          </Text>
-        </TouchableOpacity>
-
-        <TouchableOpacity
-          activeOpacity={0.8}
-          onPress={() => setActiveTab('sites')}
-          style={styles.tabItem}
-          accessibilityRole="tab"
-          accessibilityState={{ selected: activeTab === 'sites' }}
-        >
-          {activeTab === 'sites' && <View style={styles.activeIndicator} />}
-          <View style={styles.iconBox}>
-            <Landmark
-              size={20}
-              strokeWidth={activeTab === 'sites' ? 2.2 : 1.7}
-              color={activeTab === 'sites' ? '#FDBA74' : '#A8A29E'}
-            />
-            <View style={styles.countBadge}>
-              <Text style={styles.countBadgeText}>{summary.totalSites}</Text>
-            </View>
-          </View>
-          <Text
-            style={[
-              styles.tabLabel,
-              activeTab === 'sites' && styles.tabLabelActive,
-            ]}
-          >
-            Di tích
-          </Text>
-        </TouchableOpacity>
-
-        <TouchableOpacity
-          activeOpacity={0.8}
-          onPress={() => setActiveTab('dining')}
-          style={styles.tabItem}
-          accessibilityRole="tab"
-          accessibilityState={{ selected: activeTab === 'dining' }}
-        >
-          {activeTab === 'dining' && <View style={styles.activeIndicator} />}
-          <View style={styles.iconBox}>
-            <Utensils
-              size={20}
-              strokeWidth={activeTab === 'dining' ? 2.2 : 1.7}
-              color={activeTab === 'dining' ? '#FDBA74' : '#A8A29E'}
-            />
-            <View style={styles.countBadge}>
-              <Text style={styles.countBadgeText}>
-                {summary.totalRestaurants}
+          <View style={styles.headerRow}>
+            <View style={styles.headerLeft}>
+              <Text style={styles.headerTitle} numberOfLines={1}>
+                {activeTabMeta.pageTitle}
               </Text>
+              <View
+                style={[
+                  styles.statusPill,
+                  isBackendOnline
+                    ? styles.statusPillOnline
+                    : styles.statusPillOffline,
+                ]}
+              >
+                <View
+                  style={[
+                    styles.statusDot,
+                    isBackendOnline
+                      ? styles.statusDotOnline
+                      : styles.statusDotOffline,
+                  ]}
+                />
+                <Text
+                  style={[
+                    styles.statusPillText,
+                    isBackendOnline
+                      ? styles.statusPillTextOnline
+                      : styles.statusPillTextOffline,
+                  ]}
+                >
+                  {isCheckingHealth
+                    ? 'Đang kiểm tra…'
+                    : isBackendOnline
+                      ? 'Trực tuyến'
+                      : 'Ngoại tuyến'}
+                </Text>
+              </View>
             </View>
-          </View>
-          <Text
-            style={[
-              styles.tabLabel,
-              activeTab === 'dining' && styles.tabLabelActive,
-            ]}
-          >
-            Ẩm thực
-          </Text>
-        </TouchableOpacity>
 
-        <TouchableOpacity
-          activeOpacity={0.8}
-          onPress={() => setActiveTab('audit_map')}
-          style={styles.tabItem}
-          accessibilityRole="tab"
-          accessibilityState={{ selected: activeTab === 'audit_map' }}
-        >
-          {activeTab === 'audit_map' && <View style={styles.activeIndicator} />}
-          <MapPin
-            size={20}
-            strokeWidth={activeTab === 'audit_map' ? 2.2 : 1.7}
-            color={activeTab === 'audit_map' ? '#FDBA74' : '#A8A29E'}
-          />
-          <Text
-            style={[
-              styles.tabLabel,
-              activeTab === 'audit_map' && styles.tabLabelActive,
-            ]}
-          >
-            Bản đồ QC
-          </Text>
-        </TouchableOpacity>
+            {!isDesktop && (
+              <View style={styles.headerActions}>
+                {onEnterUserPreview && (
+                  <TouchableOpacity
+                    activeOpacity={0.82}
+                    onPress={onEnterUserPreview}
+                    style={styles.previewBtn}
+                    accessibilityLabel="Xem ứng dụng như Du khách"
+                  >
+                    <Eye size={14} color={COLORS.accentDeep} strokeWidth={2} />
+                    <Text style={styles.previewBtnText}>Khách</Text>
+                  </TouchableOpacity>
+                )}
 
-        <TouchableOpacity
-          activeOpacity={0.8}
-          onPress={() => setActiveTab('system')}
-          style={styles.tabItem}
-          accessibilityRole="tab"
-          accessibilityState={{ selected: activeTab === 'system' }}
-        >
-          {activeTab === 'system' && <View style={styles.activeIndicator} />}
-          <View style={styles.iconBox}>
-            <Server
-              size={20}
-              strokeWidth={activeTab === 'system' ? 2.2 : 1.7}
-              color={activeTab === 'system' ? '#FDBA74' : '#A8A29E'}
-            />
-            <View
-              style={[
-                styles.sysHealthDot,
-                isBackendOnline
-                  ? styles.healthDotOnline
-                  : styles.healthDotOffline,
-              ]}
-            />
+                <TouchableOpacity
+                  activeOpacity={0.82}
+                  onPress={onOpenAuthModal}
+                  style={styles.avatarCircle}
+                  accessibilityLabel="Tài khoản Quản trị viên"
+                >
+                  <Text style={styles.avatarText}>{adminInitials}</Text>
+                </TouchableOpacity>
+              </View>
+            )}
           </View>
-          <Text
+        </View>
+
+        {renderStage()}
+
+        {/* Clean Light 5-Tab Mobile Bottom Taskbar (zero number badges on icons) */}
+        {!isDesktop && (
+          <View
             style={[
-              styles.tabLabel,
-              activeTab === 'system' && styles.tabLabelActive,
+              styles.taskbar,
+              { paddingBottom: Math.max(insets.bottom, 8) },
             ]}
           >
-            Hệ thống
-          </Text>
-        </TouchableOpacity>
+            {TAB_ITEMS.map((item) => {
+              const active = activeTab === item.id;
+              const IconComponent = item.icon;
+              return (
+                <TouchableOpacity
+                  key={item.id}
+                  activeOpacity={0.8}
+                  onPress={() => setActiveTab(item.id)}
+                  style={styles.tabItem}
+                  accessibilityRole="tab"
+                  accessibilityState={{ selected: active }}
+                >
+                  {active && <View style={styles.activeIndicator} />}
+                  <IconComponent
+                    size={20}
+                    strokeWidth={active ? 2.2 : 1.75}
+                    color={active ? COLORS.accent : COLORS.inkMuted}
+                  />
+                  <Text
+                    style={[
+                      styles.tabLabel,
+                      active && styles.tabLabelActive,
+                    ]}
+                    numberOfLines={1}
+                  >
+                    {item.label}
+                  </Text>
+                </TouchableOpacity>
+              );
+            })}
+          </View>
+        )}
       </View>
 
-      {/* Lazy-Mounted Admin CRUD Modals (không tốn bộ nhớ khi không mở form) */}
+      {/* Lazy-Mounted Admin CRUD Modals */}
       {hasActiveModal && (
         <Suspense fallback={null}>
           <LazyAdminEditorModals
@@ -586,118 +645,248 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: COLORS.bg,
   },
+  rootDesktop: {
+    flexDirection: 'row',
+  },
+  sidebar: {
+    width: 236,
+    backgroundColor: COLORS.surface,
+    borderRightWidth: 1,
+    borderRightColor: COLORS.border,
+    paddingHorizontal: 14,
+    paddingVertical: 18,
+    justifyContent: 'space-between',
+    gap: 16,
+  },
+  sidebarBrand: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    paddingHorizontal: 6,
+    paddingBottom: 12,
+    borderBottomWidth: 1,
+    borderBottomColor: COLORS.border,
+  },
+  sidebarLogoBox: {
+    width: 36,
+    height: 36,
+    borderRadius: 11,
+    backgroundColor: COLORS.accent,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  sidebarBrandTextCol: {
+    flex: 1,
+    minWidth: 0,
+  },
+  sidebarBrandTitle: {
+    fontFamily: ADMIN_SANS_FONT,
+    fontSize: 15,
+    fontWeight: '700',
+    color: COLORS.ink,
+    letterSpacing: -0.2,
+  },
+  sidebarBrandSub: {
+    fontFamily: ADMIN_SANS_FONT,
+    fontSize: 11.5,
+    fontWeight: '500',
+    color: COLORS.inkMuted,
+  },
+  sidebarNav: {
+    flex: 1,
+    gap: 4,
+    paddingTop: 4,
+  },
+  sidebarNavItem: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    height: 42,
+    paddingHorizontal: 12,
+    borderRadius: RADII.lg,
+  },
+  sidebarNavItemActive: {
+    backgroundColor: COLORS.accentSoft,
+  },
+  sidebarNavLabel: {
+    fontFamily: ADMIN_SANS_FONT,
+    fontSize: 13.5,
+    fontWeight: '600',
+    color: COLORS.inkSecondary,
+  },
+  sidebarNavLabelActive: {
+    color: COLORS.accentDeep,
+    fontWeight: '700',
+  },
+  sidebarFooter: {
+    borderTopWidth: 1,
+    borderTopColor: COLORS.border,
+    paddingTop: 12,
+    gap: 8,
+  },
+  sidebarStatusRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 7,
+    paddingHorizontal: 8,
+  },
+  sidebarStatusText: {
+    fontFamily: ADMIN_SANS_FONT,
+    fontSize: 12,
+    fontWeight: '600',
+    color: COLORS.inkSecondary,
+  },
+  sidebarPreviewBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 7,
+    height: 40,
+    borderRadius: RADII.lg,
+    backgroundColor: COLORS.accentSoft,
+    borderWidth: 1,
+    borderColor: COLORS.accentBorder,
+  },
+  sidebarPreviewText: {
+    fontFamily: ADMIN_SANS_FONT,
+    fontSize: 12.5,
+    fontWeight: '700',
+    color: COLORS.accentDeep,
+  },
+  sidebarProfileBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    padding: 6,
+    borderRadius: RADII.lg,
+    backgroundColor: COLORS.bg,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+  },
+  sidebarProfileInfo: {
+    flex: 1,
+    minWidth: 0,
+  },
+  sidebarProfileName: {
+    fontFamily: ADMIN_SANS_FONT,
+    fontSize: 12.5,
+    fontWeight: '700',
+    color: COLORS.ink,
+  },
+  sidebarProfileRole: {
+    fontFamily: ADMIN_SANS_FONT,
+    fontSize: 11,
+    color: COLORS.inkMuted,
+  },
+  mainCol: {
+    flex: 1,
+    minWidth: 0,
+    backgroundColor: COLORS.bg,
+  },
   header: {
-    backgroundColor: '#141413',
+    backgroundColor: COLORS.surface,
     paddingHorizontal: SPACING.lg,
     paddingBottom: 12,
     borderBottomWidth: 1,
-    borderBottomColor: 'rgba(255,255,255,0.08)',
+    borderBottomColor: COLORS.border,
   },
-  headerTopRow: {
+  headerRow: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
     gap: 10,
   },
-  brandCol: {
+  headerLeft: {
     flex: 1,
     minWidth: 0,
-    gap: 4,
-  },
-  badgeRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 7,
+    gap: 10,
   },
-  studioBadge: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-    borderRadius: RADII.pill,
-    backgroundColor: 'rgba(185,56,21,0.28)',
-    borderWidth: 1,
-    borderColor: 'rgba(253,186,116,0.28)',
+  headerTitle: {
+    fontFamily: ADMIN_SANS_FONT,
+    fontSize: 18,
+    fontWeight: '700',
+    color: COLORS.ink,
+    letterSpacing: -0.3,
+    flexShrink: 1,
   },
-  studioBadgeText: {
-    fontSize: 9.5,
-    fontWeight: '800',
-    color: '#FDBA74',
-    letterSpacing: 0.7,
-  },
-  healthPill: {
+  statusPill: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 5,
-    paddingHorizontal: 8,
-    paddingVertical: 3,
+    paddingHorizontal: 9,
+    paddingVertical: 4,
+    borderRadius: RADII.pill,
+    borderWidth: 1,
+  },
+  statusPillOnline: {
+    backgroundColor: COLORS.visitedBg,
+    borderColor: COLORS.visitedBorder,
+  },
+  statusPillOffline: {
+    backgroundColor: COLORS.amberBg,
+    borderColor: COLORS.amberBorder,
+  },
+  statusDot: {
+    width: 6.5,
+    height: 6.5,
     borderRadius: RADII.pill,
   },
-  healthPillOnline: {
-    backgroundColor: 'rgba(16,185,129,0.16)',
+  statusDotOnline: {
+    backgroundColor: COLORS.visitedDot,
   },
-  healthPillOffline: {
-    backgroundColor: 'rgba(245,158,11,0.16)',
+  statusDotOffline: {
+    backgroundColor: COLORS.amberStar,
   },
-  healthDot: {
-    width: 6,
-    height: 6,
-    borderRadius: RADII.pill,
+  statusPillText: {
+    fontFamily: ADMIN_SANS_FONT,
+    fontSize: 11,
+    fontWeight: '600',
   },
-  healthDotOnline: {
-    backgroundColor: '#10B981',
+  statusPillTextOnline: {
+    color: COLORS.visited,
   },
-  healthDotOffline: {
-    backgroundColor: '#F59E0B',
-  },
-  healthPillText: {
-    fontSize: 10,
-    fontWeight: '700',
-    color: '#E7E5E4',
-  },
-  headerTitle: {
-    fontFamily: SERIF_FONT,
-    fontSize: 19,
-    fontWeight: '700',
-    color: COLORS.white,
-    letterSpacing: -0.2,
+  statusPillTextOffline: {
+    color: COLORS.amber,
   },
   headerActions: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 7,
+    gap: 8,
   },
   previewBtn: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 5,
-    height: 34,
-    paddingHorizontal: 11,
+    height: 36,
+    paddingHorizontal: 12,
     borderRadius: RADII.pill,
-    backgroundColor: 'rgba(255,255,255,0.1)',
+    backgroundColor: COLORS.accentSoft,
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.16)',
+    borderColor: COLORS.accentBorder,
   },
   previewBtnText: {
-    fontSize: 11.5,
+    fontFamily: ADMIN_SANS_FONT,
+    fontSize: 12,
     fontWeight: '700',
-    color: '#F5F5F4',
+    color: COLORS.accentDeep,
   },
-  avatarBtn: {
-    width: 34,
-    height: 34,
+  avatarCircle: {
+    width: 36,
+    height: 36,
     borderRadius: RADII.pill,
-    backgroundColor: COLORS.accent,
+    backgroundColor: COLORS.accentSoft,
+    borderWidth: 1,
+    borderColor: COLORS.accentBorder,
     alignItems: 'center',
     justifyContent: 'center',
-    borderWidth: 1.5,
-    borderColor: 'rgba(255,255,255,0.28)',
   },
   avatarText: {
-    fontSize: 11.5,
-    fontWeight: '800',
-    color: COLORS.white,
+    fontFamily: ADMIN_SANS_FONT,
+    fontSize: 12,
+    fontWeight: '700',
+    color: COLORS.accentDeep,
   },
   stage: {
     flex: 1,
@@ -723,18 +912,20 @@ const styles = StyleSheet.create({
     backgroundColor: COLORS.bg,
   },
   fallbackText: {
-    fontSize: 12.5,
+    fontFamily: ADMIN_SANS_FONT,
+    fontSize: 13,
     fontWeight: '600',
     color: COLORS.inkSecondary,
   },
   taskbar: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#141413',
+    backgroundColor: COLORS.surface,
     borderTopWidth: 1,
-    borderTopColor: 'rgba(255,255,255,0.1)',
+    borderTopColor: COLORS.border,
     paddingTop: 8,
     paddingHorizontal: 4,
+    ...SHADOWS.bar,
   },
   tabItem: {
     flex: 1,
@@ -742,7 +933,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     gap: 3,
     position: 'relative',
-    paddingVertical: 2,
+    paddingVertical: 3,
   },
   activeIndicator: {
     position: 'absolute',
@@ -752,49 +943,14 @@ const styles = StyleSheet.create({
     borderRadius: RADII.pill,
     backgroundColor: COLORS.accent,
   },
-  iconBox: {
-    position: 'relative',
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingHorizontal: 8,
-  },
-  countBadge: {
-    position: 'absolute',
-    top: -5,
-    right: -6,
-    minWidth: 18,
-    height: 15,
-    paddingHorizontal: 4,
-    borderRadius: RADII.pill,
-    backgroundColor: COLORS.accent,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderWidth: 1.2,
-    borderColor: '#141413',
-  },
-  countBadgeText: {
-    fontSize: 8.5,
-    fontWeight: '800',
-    color: COLORS.white,
-    fontVariant: ['tabular-nums'],
-  },
-  sysHealthDot: {
-    position: 'absolute',
-    top: -1,
-    right: 4,
-    width: 7,
-    height: 7,
-    borderRadius: RADII.pill,
-    borderWidth: 1.2,
-    borderColor: '#141413',
-  },
   tabLabel: {
-    fontSize: 10,
+    fontFamily: ADMIN_SANS_FONT,
+    fontSize: 10.5,
     fontWeight: '600',
-    color: '#A8A29E',
+    color: COLORS.inkMuted,
   },
   tabLabelActive: {
-    color: COLORS.white,
+    color: COLORS.accent,
     fontWeight: '700',
   },
 });

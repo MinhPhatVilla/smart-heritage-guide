@@ -1,10 +1,12 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
+  Keyboard,
   Modal,
   Platform,
   StyleSheet,
   Text,
+  TextInput,
   TouchableOpacity,
   View,
 } from 'react-native';
@@ -16,6 +18,7 @@ import {
   MapPin,
   Minus,
   Plus,
+  Search,
   X,
 } from 'lucide-react-native';
 import {
@@ -24,11 +27,15 @@ import {
   resolveMapboxAccessToken,
 } from '../services/mapTiles';
 import {
+  GeocodedAddressResult,
+  geocodeAddressVietnam,
+} from '../services/adminService';
+import {
   HCMC_BOUNDARY_RINGS,
   VIETNAM_MAX_BOUNDS,
   VIETNAM_MIN_ZOOM,
 } from '../data/vietnamMapBounds';
-import { COLORS, RADII, SERIF_FONT, SHADOWS, SPACING } from '../theme';
+import { ADMIN_SANS_FONT, COLORS, RADII, SHADOWS, SPACING } from '../theme';
 
 export interface ExistingMapPoint {
   id: string;
@@ -41,6 +48,7 @@ export interface MapPickedLocation {
   lat: number;
   lng: number;
   suggestedPlaceName?: string;
+  suggestedCity?: string;
 }
 
 export interface AdminMapPickerModalProps {
@@ -88,10 +96,10 @@ function buildPickerHtml(
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <link rel="stylesheet" href="${glCss}" />
   <style>
-    * { box-sizing: border-box; font-family: "Times New Roman", Times, serif; }
+    * { box-sizing: border-box; font-family: "Be Vietnam Pro", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
     html, body, #picker-map {
       margin: 0; padding: 0; width: 100%; height: 100%;
-      background: #F2F0EA; overflow: hidden;
+      background: #F5FAF8; overflow: hidden;
     }
     .shg-picker-pin {
       display: flex; flex-direction: column; align-items: center;
@@ -99,8 +107,8 @@ function buildPickerHtml(
     }
     .shg-picker-pin-head {
       width: 34px; height: 34px; border-radius: 999px;
-      background: #B93815; border: 3px solid #FFFFFF;
-      box-shadow: 0 8px 20px rgba(185,56,21,0.45);
+      background: #1F7A70; border: 3px solid #FFFFFF;
+      box-shadow: 0 8px 20px rgba(31,122,112,0.45);
       display: flex; align-items: center; justify-content: center;
       color: #FFFFFF; font-size: 16px; font-weight: 700;
     }
@@ -108,13 +116,13 @@ function buildPickerHtml(
       width: 0; height: 0;
       border-left: 6px solid transparent;
       border-right: 6px solid transparent;
-      border-top: 9px solid #B93815;
+      border-top: 9px solid #1F7A70;
       margin-top: -1px;
     }
     .shg-existing-dot {
       width: 10px; height: 10px; border-radius: 999px;
-      background: #141413; border: 2px solid #FFFFFF;
-      box-shadow: 0 1px 4px rgba(0,0,0,0.35);
+      background: #155E56; border: 2px solid #FFFFFF;
+      box-shadow: 0 1px 4px rgba(0,0,0,0.28);
       opacity: 0.72;
     }
   </style>
@@ -217,7 +225,7 @@ function buildPickerHtml(
                 id: 'hcmc-outline-line',
                 type: 'line',
                 source: 'hcmc-outline',
-                paint: { 'line-color': '#B93815', 'line-width': 1.6, 'line-opacity': 0.55, 'line-dasharray': [4, 2] }
+                paint: { 'line-color': '#1F7A70', 'line-width': 1.6, 'line-opacity': 0.55, 'line-dasharray': [4, 2] }
               });
             }
           } catch (e) {}
@@ -313,7 +321,15 @@ export const AdminMapPickerModal: React.FC<AdminMapPickerModalProps> = ({
   const [pickedLat, setPickedLat] = useState<number>(initialLat);
   const [pickedLng, setPickedLng] = useState<number>(initialLng);
   const [suggestedPlace, setSuggestedPlace] = useState<string>('');
+  const [suggestedCity, setSuggestedCity] = useState<string>('');
   const [isReady, setIsReady] = useState<boolean>(false);
+  const [addressQuery, setAddressQuery] = useState<string>('');
+  const [pinnedAddress, setPinnedAddress] = useState<string>('');
+  const [isSearchingAddress, setIsSearchingAddress] = useState<boolean>(false);
+  const [searchResults, setSearchResults] = useState<GeocodedAddressResult[]>(
+    []
+  );
+  const [searchError, setSearchError] = useState<string | null>(null);
 
   const webViewRef = useRef<WebView<{}> | null>(null);
   const iframeRef = useRef<{
@@ -340,6 +356,11 @@ export const AdminMapPickerModal: React.FC<AdminMapPickerModalProps> = ({
       setPickedLat(Number(safeLat.toFixed(6)));
       setPickedLng(Number(safeLng.toFixed(6)));
       setSuggestedPlace('');
+      setSuggestedCity('');
+      setAddressQuery('');
+      setPinnedAddress('');
+      setSearchResults([]);
+      setSearchError(null);
       setIsReady(false);
     }
   }, [visible, initialLat, initialLng, userLocation]);
@@ -439,6 +460,85 @@ export const AdminMapPickerModal: React.FC<AdminMapPickerModalProps> = ({
     sendCmd({ type: 'SET_POS', lat, lng });
   };
 
+  const mapSearchAbortRef = useRef<AbortController | null>(null);
+
+  // Gợi ý địa chỉ tức thì khi gõ (debounce 350ms, tự hủy request cũ) — CHỈ ghim khi người dùng chọn!
+  useEffect(() => {
+    if (!visible) return;
+    const q = addressQuery.trim();
+    if (q.length < 3 || (pinnedAddress && q === pinnedAddress)) {
+      mapSearchAbortRef.current?.abort();
+      setIsSearchingAddress(false);
+      if (q.length < 3) {
+        setSearchResults([]);
+        setSearchError(null);
+      }
+      return;
+    }
+
+    const controller = new AbortController();
+    mapSearchAbortRef.current?.abort();
+    mapSearchAbortRef.current = controller;
+
+    const timer = setTimeout(async () => {
+      setIsSearchingAddress(true);
+      setSearchError(null);
+      const results = await geocodeAddressVietnam(q, controller.signal);
+      if (controller.signal.aborted) return;
+      setIsSearchingAddress(false);
+      if (results.length === 0) {
+        setSearchResults([]);
+        setSearchError(
+          'Chưa thấy gợi ý khớp. Hãy nhập rõ số nhà, tên đường và quận.'
+        );
+      } else {
+        setSearchResults(results.slice(0, 5));
+      }
+    }, 350);
+
+    return () => {
+      clearTimeout(timer);
+      controller.abort();
+    };
+  }, [addressQuery, pinnedAddress, visible]);
+
+  const handleApplyGeocoded = (item: GeocodedAddressResult) => {
+    Keyboard.dismiss();
+    setPickedLat(item.lat);
+    setPickedLng(item.lng);
+    setSuggestedPlace(item.shortAddress);
+    setSuggestedCity(item.districtCity || '');
+    setPinnedAddress(item.shortAddress);
+    setAddressQuery(item.shortAddress);
+    setSearchResults([]);
+    setSearchError(null);
+    sendCmd({ type: 'SET_POS', lat: item.lat, lng: item.lng });
+  };
+
+  // Nhấn Enter hoặc nút Tìm chỉ làm mới danh sách gợi ý để người dùng chọn (không tự ghim nhầm)
+  const handleSearchAddress = async () => {
+    const q = addressQuery.trim();
+    if (q.length < 2) return;
+    Keyboard.dismiss();
+    mapSearchAbortRef.current?.abort();
+    const controller = new AbortController();
+    mapSearchAbortRef.current = controller;
+    setIsSearchingAddress(true);
+    setSearchError(null);
+    const results = await geocodeAddressVietnam(q, controller.signal);
+    if (controller.signal.aborted) return;
+    setIsSearchingAddress(false);
+
+    if (results.length === 0) {
+      setSearchResults([]);
+      setSearchError(
+        'Chưa tìm thấy địa chỉ này. Thử nhập rõ số nhà, tên đường và quận.'
+      );
+      return;
+    }
+    setSearchResults(results.slice(0, 5));
+  };
+
   return (
     <Modal
       visible={visible}
@@ -451,12 +551,94 @@ export const AdminMapPickerModal: React.FC<AdminMapPickerModalProps> = ({
           <View style={styles.headerText}>
             <Text style={styles.title}>{title}</Text>
             <Text style={styles.subtitle}>
-              Chạm vào bản đồ hoặc kéo ghim đỏ để chọn đúng vị trí
+              Nhập địa chỉ để ghim tự động hoặc chạm trực tiếp trên bản đồ
             </Text>
           </View>
           <TouchableOpacity onPress={onClose} style={styles.closeBtn}>
             <X size={20} color={COLORS.ink} />
           </TouchableOpacity>
+        </View>
+
+        {/* Address Search Bar (Press Enter to auto-pin) */}
+        <View style={styles.searchBarWrap}>
+          <View style={styles.searchInputRow}>
+            <Search size={15} color={COLORS.inkMuted} />
+            <TextInput
+              value={addressQuery}
+              onChangeText={(txt) => {
+                setAddressQuery(txt);
+                if (searchError) setSearchError(null);
+              }}
+              onSubmitEditing={handleSearchAddress}
+              returnKeyType="search"
+              placeholder="Gõ số nhà, tên đường, quận để xem gợi ý…"
+              placeholderTextColor={COLORS.inkMuted}
+              style={styles.searchInput}
+            />
+            {isSearchingAddress && (
+              <ActivityIndicator size="small" color={COLORS.accent} />
+            )}
+            {addressQuery.length > 0 && !isSearchingAddress && (
+              <TouchableOpacity
+                onPress={() => {
+                  setAddressQuery('');
+                  setPinnedAddress('');
+                  setSearchResults([]);
+                  setSearchError(null);
+                }}
+                hitSlop={{ top: 8, right: 8, bottom: 8, left: 8 }}
+              >
+                <X size={14} color={COLORS.inkMuted} />
+              </TouchableOpacity>
+            )}
+            <TouchableOpacity
+              onPress={handleSearchAddress}
+              disabled={isSearchingAddress}
+              style={styles.searchSubmitBtn}
+              activeOpacity={0.85}
+            >
+              <Text style={styles.searchSubmitText}>Tìm</Text>
+            </TouchableOpacity>
+          </View>
+
+          {pinnedAddress && addressQuery.trim() === pinnedAddress ? (
+            <View style={styles.pinnedPill}>
+              <Check size={13} color={COLORS.accentDeep} strokeWidth={2.4} />
+              <Text style={styles.pinnedPillText} numberOfLines={1}>
+                Đã ghim vị trí: {pinnedAddress}
+              </Text>
+            </View>
+          ) : addressQuery.trim().length >= 3 &&
+            searchResults.length > 0 ? (
+            <Text style={styles.pickHintText}>
+              Chọn 1 địa chỉ bên dưới để ghim chính xác trên bản đồ:
+            </Text>
+          ) : null}
+
+          {searchError ? (
+            <Text style={styles.searchErrorText}>{searchError}</Text>
+          ) : null}
+
+          {searchResults.length > 0 && (
+            <View style={styles.resultsBox}>
+              {searchResults.map((item, idx) => (
+                <TouchableOpacity
+                  key={`${item.lat}-${item.lng}-${idx}`}
+                  onPress={() => handleApplyGeocoded(item)}
+                  style={[
+                    styles.resultRow,
+                    idx > 0 && styles.resultRowBorder,
+                  ]}
+                  activeOpacity={0.8}
+                >
+                  <MapPin size={13} color={COLORS.accentDeep} />
+                  <Text style={styles.resultText} numberOfLines={2}>
+                    {item.shortAddress}
+                  </Text>
+                </TouchableOpacity>
+              ))}
+            </View>
+          )}
         </View>
 
         <View style={styles.mapWrap}>
@@ -548,6 +730,7 @@ export const AdminMapPickerModal: React.FC<AdminMapPickerModalProps> = ({
                 lat: pickedLat,
                 lng: pickedLng,
                 suggestedPlaceName: suggestedPlace || undefined,
+                suggestedCity: suggestedCity || undefined,
               })
             }
             style={styles.confirmBtn}
@@ -585,14 +768,109 @@ const styles = StyleSheet.create({
     gap: 2,
   },
   title: {
-    fontFamily: SERIF_FONT,
-    fontSize: 18,
+    fontFamily: ADMIN_SANS_FONT,
+    fontSize: 17,
     fontWeight: '700',
     color: COLORS.ink,
   },
   subtitle: {
+    fontFamily: ADMIN_SANS_FONT,
     fontSize: 12,
     color: COLORS.inkSecondary,
+  },
+  searchBarWrap: {
+    backgroundColor: COLORS.surface,
+    paddingHorizontal: SPACING.lg,
+    paddingBottom: 10,
+    paddingTop: 2,
+    borderBottomWidth: 1,
+    borderBottomColor: COLORS.border,
+    gap: 6,
+  },
+  searchInputRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    height: 42,
+    paddingLeft: 12,
+    paddingRight: 5,
+    borderRadius: RADII.lg,
+    backgroundColor: COLORS.bg,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+  },
+  searchInput: {
+    flex: 1,
+    fontFamily: ADMIN_SANS_FONT,
+    fontSize: 13,
+    color: COLORS.ink,
+    paddingVertical: 0,
+  },
+  searchSubmitBtn: {
+    height: 32,
+    paddingHorizontal: 14,
+    borderRadius: RADII.md,
+    backgroundColor: COLORS.accent,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  searchSubmitText: {
+    fontFamily: ADMIN_SANS_FONT,
+    fontSize: 12.5,
+    fontWeight: '700',
+    color: COLORS.white,
+  },
+  searchErrorText: {
+    fontFamily: ADMIN_SANS_FONT,
+    fontSize: 11.5,
+    color: COLORS.amber,
+  },
+  pinnedPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    backgroundColor: COLORS.accentSoft,
+    borderRadius: RADII.md,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+  },
+  pinnedPillText: {
+    flex: 1,
+    fontFamily: ADMIN_SANS_FONT,
+    fontSize: 12,
+    fontWeight: '600',
+    color: COLORS.accentDeep,
+  },
+  pickHintText: {
+    fontFamily: ADMIN_SANS_FONT,
+    fontSize: 11.5,
+    fontWeight: '600',
+    color: COLORS.accentDeep,
+  },
+  resultsBox: {
+    backgroundColor: COLORS.surface,
+    borderRadius: RADII.md,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    overflow: 'hidden',
+  },
+  resultRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    paddingHorizontal: 11,
+    paddingVertical: 9,
+  },
+  resultRowBorder: {
+    borderTopWidth: 1,
+    borderTopColor: COLORS.surfaceMuted,
+  },
+  resultText: {
+    flex: 1,
+    fontFamily: ADMIN_SANS_FONT,
+    fontSize: 12.5,
+    color: COLORS.ink,
+    lineHeight: 17,
   },
   closeBtn: {
     width: 36,
