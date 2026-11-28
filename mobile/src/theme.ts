@@ -74,6 +74,13 @@ export const APP_FONT = Platform.select({
 
 export const SERIF_FONT = APP_FONT;
 
+export const ADMIN_SANS_FONT = Platform.select({
+  ios: 'System',
+  android: 'Roboto',
+  web: "'Be Vietnam Pro', 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif",
+  default: 'System',
+});
+
 export const TYPOGRAPHY: Record<string, TextStyle> = {
   brandTitle: {
     fontFamily: APP_FONT,
