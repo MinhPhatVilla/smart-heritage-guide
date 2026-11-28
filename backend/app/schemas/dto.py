@@ -159,6 +159,33 @@ class HeritageSiteListResponse(BaseModel):
     items: list[HeritageSiteOut]
 
 
+class SiteReviewPhotoOut(ORMBase):
+    id: str
+    public_url: str
+    caption: str = ""
+    taken_at: datetime
+
+
+class SiteReviewOut(ORMBase):
+    id: str
+    site_id: str
+    user_id: str
+    author_name: str
+    author_avatar_url: Optional[str] = None
+    rating: int = Field(default=5, ge=1, le=5)
+    comment: str = ""
+    visited_at: datetime
+    verification_status: VerificationStatus = "verified"
+    photos: list[SiteReviewPhotoOut] = Field(default_factory=list)
+
+
+class SiteReviewsResponse(BaseModel):
+    site_id: str
+    average_rating: float
+    total_reviews: int
+    items: list[SiteReviewOut] = Field(default_factory=list)
+
+
 class HeritageSiteCreateRequest(BaseModel):
     id: str = Field(..., min_length=2, max_length=128)
     city: str = Field(..., min_length=1, max_length=128)

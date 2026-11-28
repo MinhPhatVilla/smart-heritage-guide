@@ -2,7 +2,6 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
   AppState,
-  Dimensions,
   Image,
   Platform,
   Pressable,
@@ -11,6 +10,7 @@ import {
   Text,
   TouchableOpacity,
   View,
+  useWindowDimensions,
 } from 'react-native';
 import {
   AlertTriangle,
@@ -19,13 +19,11 @@ import {
   Award,
   BookOpen,
   Calendar,
-  Camera,
   Clock,
   Footprints,
   Images,
   Lock,
   LogIn,
-  MapPin,
   ShieldCheck,
   Star,
   Trophy,
@@ -70,6 +68,7 @@ export interface JourneyAndRankingViewProps {
   authState?: AuthSessionState;
   isSyncing?: boolean;
   onSelectSiteById: (siteId: string) => void;
+  onOpenReviewsForSite?: (siteId: string) => void;
   onOpenCaptureForSite: (siteId: string) => void;
   onOpenAuthModal?: () => void;
 }
@@ -77,7 +76,6 @@ export interface JourneyAndRankingViewProps {
 interface AlbumPhotoItem {
   photo: CapturedPhoto;
   city: string;
-  walkingDurationSeconds: number;
 }
 
 const DEFAULT_HCMC_CENTER: [number, number] = [10.7775, 106.699];
@@ -98,6 +96,7 @@ export const JourneyAndRankingView: React.FC<JourneyAndRankingViewProps> = ({
   authState,
   isSyncing = false,
   onSelectSiteById,
+  onOpenReviewsForSite,
   onOpenCaptureForSite,
   onOpenAuthModal,
 }) => {
@@ -276,11 +275,10 @@ export const JourneyAndRankingView: React.FC<JourneyAndRankingViewProps> = ({
     const items: AlbumPhotoItem[] = [];
     records.forEach((rec) => {
       rec.photos.forEach((photo) => {
+        if (!photo.dataUrl || photo.dataUrl === rec.coverImage) return;
         items.push({
           photo,
           city: rec.city,
-          walkingDurationSeconds:
-            photo.walkingDurationSecondsAtCapture || rec.walkingDurationSeconds,
         });
       });
     });
@@ -304,14 +302,15 @@ export const JourneyAndRankingView: React.FC<JourneyAndRankingViewProps> = ({
       .slice(0, 5);
   }, [allSites, records, userLocation]);
 
-  const totalWalkingSeconds = useMemo(
-    () => records.reduce((sum, r) => sum + r.walkingDurationSeconds, 0),
-    [records]
-  );
-  const totalDistanceMeters = useMemo(
-    () => records.reduce((sum, r) => sum + r.walkingDistanceMeters, 0),
-    [records]
-  );
+  const averageUserRating = useMemo(() => {
+    if (records.length === 0) return null;
+    const sum = records.reduce(
+      (acc, r) => acc + (Number.isFinite(r.userRating) ? r.userRating : 5),
+      0
+    );
+    return sum / records.length;
+  }, [records]);
+
   const totalPhotos = albumPhotos.length;
   const completionPct =
     allSites.length > 0
@@ -323,10 +322,15 @@ export const JourneyAndRankingView: React.FC<JourneyAndRankingViewProps> = ({
     ...records.map((r) => r.walkingDurationSeconds)
   );
 
-  const screenWidth = Dimensions.get('window').width;
+  const { width: windowWidth } = useWindowDimensions();
+  const contentMaxWidth = Math.min(windowWidth, 960);
+  const albumCols = windowWidth >= 900 ? 4 : windowWidth >= 600 ? 3 : 2;
   const albumCardWidth = Math.max(
     140,
-    (screenWidth - SPACING.lg * 2 - SPACING.sm) / 2
+    Math.floor(
+      (contentMaxWidth - SPACING.lg * 2 - SPACING.sm * (albumCols - 1)) /
+        albumCols
+    )
   );
 
   return (
@@ -371,12 +375,21 @@ export const JourneyAndRankingView: React.FC<JourneyAndRankingViewProps> = ({
                   <Text style={styles.kpiLabel}>Đã check-in</Text>
                 </View>
                 <View style={[styles.kpiCell, styles.kpiBorder]}>
-                  <Text style={styles.kpiValue} numberOfLines={1}>
-                    {formatWalkingDuration(totalWalkingSeconds)}
-                  </Text>
-                  <Text style={styles.kpiLabel}>
-                    {formatDistance(totalDistanceMeters)}
-                  </Text>
+                  <View style={styles.kpiStarRow}>
+                    <Text style={styles.kpiValue} numberOfLines={1}>
+                      {averageUserRating !== null
+                        ? averageUserRating.toFixed(1)
+                        : '—'}
+                    </Text>
+                    {averageUserRating !== null && (
+                      <Star
+                        size={14}
+                        color={COLORS.amberStar}
+                        fill={COLORS.amberStar}
+                      />
+                    )}
+                  </View>
+                  <Text style={styles.kpiLabel}>Đánh giá TB</Text>
                 </View>
                 <View style={styles.kpiCell}>
                   <Text style={styles.kpiValue}>{totalPhotos}</Text>
@@ -445,115 +458,131 @@ export const JourneyAndRankingView: React.FC<JourneyAndRankingViewProps> = ({
                     <BookOpen size={26} color={COLORS.inkMuted} />
                     <Text style={styles.emptyTitle}>Nhật ký đang trống</Text>
                     <Text style={styles.emptyDesc}>
-                      Check-in tại bất kỳ điểm di tích nào để tự động lưu lại
-                      quãng đường đi bộ, cảm nhận và hình ảnh.
+                      Check-in và đánh giá tại bất kỳ điểm di tích nào để tự
+                      động lưu lại cảm nhận và hình ảnh kỷ niệm.
                     </Text>
                   </View>
                 ) : (
                   <View style={styles.listGap}>
-                    {chronologicalRecords.map((record) => (
-                      <View key={record.id} style={styles.logCard}>
-                        <View style={styles.logHeaderRow}>
-                          <Image
-                            source={{ uri: record.coverImage }}
-                            style={styles.logThumb}
-                          />
-                          <View style={styles.logInfo}>
-                            <Text style={styles.logCity} numberOfLines={1}>
-                              {record.city}
-                            </Text>
-                            <TouchableOpacity
-                              onPress={() => onSelectSiteById(record.siteId)}
-                              activeOpacity={0.7}
-                            >
-                              <Text style={styles.logTitle} numberOfLines={2}>
-                                {record.siteName}
+                    {chronologicalRecords.map((record) => {
+                      const realPhotos = record.photos.filter(
+                        (p) => p.dataUrl && p.dataUrl !== record.coverImage
+                      );
+                      return (
+                        <View key={record.id} style={styles.logCard}>
+                          <View style={styles.logHeaderRow}>
+                            <Image
+                              source={{ uri: record.coverImage }}
+                              style={styles.logThumb}
+                            />
+                            <View style={styles.logInfo}>
+                              <Text style={styles.logCity} numberOfLines={1}>
+                                {record.city}
                               </Text>
-                            </TouchableOpacity>
-                            <View style={styles.logMetaRow}>
-                              <Calendar size={11} color={COLORS.inkMuted} />
-                              <Text style={styles.metricMuted}>
-                                {new Date(record.visitedAt).toLocaleDateString(
-                                  'vi-VN'
-                                )}
-                              </Text>
-                              <Text style={styles.dotSep}>·</Text>
-                              <Star
-                                size={11}
-                                color={COLORS.amberStar}
-                                fill={COLORS.amberStar}
-                              />
-                              <Text style={styles.metricStrong}>
-                                {record.userRating.toFixed(1)}
-                              </Text>
+                              <TouchableOpacity
+                                onPress={() => onSelectSiteById(record.siteId)}
+                                activeOpacity={0.7}
+                              >
+                                <Text style={styles.logTitle} numberOfLines={2}>
+                                  {record.siteName}
+                                </Text>
+                              </TouchableOpacity>
+                              <View style={styles.logMetaRow}>
+                                <Calendar size={11} color={COLORS.inkMuted} />
+                                <Text style={styles.metricMuted}>
+                                  {new Date(
+                                    record.visitedAt
+                                  ).toLocaleDateString('vi-VN')}
+                                </Text>
+                                <Text style={styles.dotSep}>·</Text>
+                                <Star
+                                  size={11}
+                                  color={COLORS.amberStar}
+                                  fill={COLORS.amberStar}
+                                />
+                                <Text style={styles.metricStrong}>
+                                  {record.userRating.toFixed(1)}
+                                </Text>
+                              </View>
                             </View>
                           </View>
-                        </View>
 
-                        <View style={styles.logStatsStrip}>
-                          <View style={styles.logStatChip}>
-                            <Footprints size={11.5} color={COLORS.accent} />
-                            <Text style={styles.logStatText}>
-                              {formatWalkingDuration(record.walkingDurationSeconds)} ·{' '}
-                              {formatDistance(record.walkingDistanceMeters)}
+                          {record.verificationStatus ? (
+                            <View style={styles.logStatsStrip}>
+                              {renderVerificationPill(
+                                record.verificationStatus,
+                                record.verificationScore
+                              )}
+                            </View>
+                          ) : null}
+
+                          {record.userNote ? (
+                            <Text style={styles.logNote} numberOfLines={3}>
+                              “{record.userNote}”
                             </Text>
-                          </View>
-                          {renderVerificationPill(
-                            record.verificationStatus,
-                            record.verificationScore
+                          ) : null}
+
+                          {realPhotos.length > 0 && (
+                            <ScrollView
+                              horizontal
+                              showsHorizontalScrollIndicator={false}
+                              contentContainerStyle={styles.logPhotosRow}
+                            >
+                              {realPhotos.map((photo) => (
+                                <TouchableOpacity
+                                  key={photo.id}
+                                  onPress={() => setPreviewPhoto(photo)}
+                                  style={styles.logPhotoItem}
+                                  activeOpacity={0.82}
+                                >
+                                  <Image
+                                    source={{ uri: photo.dataUrl }}
+                                    style={styles.logPhotoThumb}
+                                  />
+                                </TouchableOpacity>
+                              ))}
+                            </ScrollView>
                           )}
+
+                          <View style={styles.cardActionRow}>
+                            <TouchableOpacity
+                              onPress={() =>
+                                onOpenReviewsForSite
+                                  ? onOpenReviewsForSite(record.siteId)
+                                  : onSelectSiteById(record.siteId)
+                              }
+                              style={styles.reviewedStatusPill}
+                              activeOpacity={0.8}
+                              accessibilityRole="button"
+                              accessibilityLabel={`Xem các đánh giá tại ${record.siteName}`}
+                            >
+                              <Star
+                                size={12.5}
+                                color={COLORS.accentDeep}
+                                fill={COLORS.amberStar}
+                                strokeWidth={2}
+                              />
+                              <Text style={styles.reviewedStatusText}>
+                                Xem các đánh giá
+                              </Text>
+                            </TouchableOpacity>
+                            <TouchableOpacity
+                              onPress={() => onSelectSiteById(record.siteId)}
+                              style={styles.ghostBtn}
+                              activeOpacity={0.78}
+                            >
+                              <Text style={styles.ghostBtnText}>
+                                Xem chi tiết
+                              </Text>
+                              <ArrowUpRight
+                                size={13.5}
+                                color={COLORS.accentDeep}
+                              />
+                            </TouchableOpacity>
+                          </View>
                         </View>
-
-                        {record.userNote ? (
-                          <Text style={styles.logNote} numberOfLines={3}>
-                            “{record.userNote}”
-                          </Text>
-                        ) : null}
-
-                        {record.photos.length > 0 && (
-                          <ScrollView
-                            horizontal
-                            showsHorizontalScrollIndicator={false}
-                            contentContainerStyle={styles.logPhotosRow}
-                          >
-                            {record.photos.map((photo) => (
-                              <TouchableOpacity
-                                key={photo.id}
-                                onPress={() => setPreviewPhoto(photo)}
-                                style={styles.logPhotoItem}
-                                activeOpacity={0.82}
-                              >
-                                <Image
-                                  source={{ uri: photo.dataUrl }}
-                                  style={styles.logPhotoThumb}
-                                />
-                              </TouchableOpacity>
-                            ))}
-                          </ScrollView>
-                        )}
-
-                        <View style={styles.cardActionRow}>
-                          <TouchableOpacity
-                            onPress={() => onOpenCaptureForSite(record.siteId)}
-                            style={styles.secondaryBtn}
-                            activeOpacity={0.78}
-                          >
-                            <Camera size={13} color={COLORS.ink} />
-                            <Text style={styles.secondaryBtnText}>
-                              Thêm ảnh ({record.photos.length})
-                            </Text>
-                          </TouchableOpacity>
-                          <TouchableOpacity
-                            onPress={() => onSelectSiteById(record.siteId)}
-                            style={styles.ghostBtn}
-                            activeOpacity={0.78}
-                          >
-                            <Text style={styles.ghostBtnText}>Chi tiết</Text>
-                            <ArrowUpRight size={13} color={COLORS.ink} />
-                          </TouchableOpacity>
-                        </View>
-                      </View>
-                    ))}
+                      );
+                    })}
                   </View>
                 )}
 
@@ -564,47 +593,43 @@ export const JourneyAndRankingView: React.FC<JourneyAndRankingViewProps> = ({
                       Gợi ý điểm chưa check-in gần bạn
                     </Text>
                     <View style={styles.listGap}>
-                      {nearestUnvisitedSites.map(
-                        ({ site, distanceMeters, estimatedWalkingSeconds }) => {
-                          const local =
-                            site.translations?.[selectedLanguage] ||
-                            site.translations?.vi;
-                          return (
-                            <View key={site.id} style={styles.unvisitedCard}>
-                              <Image
-                                source={{ uri: site.coverImage }}
-                                style={styles.unvisitedThumb}
-                              />
-                              <TouchableOpacity
-                                onPress={() => onSelectSiteById(site.id)}
-                                style={styles.unvisitedInfo}
-                                activeOpacity={0.75}
+                      {nearestUnvisitedSites.map(({ site, distanceMeters }) => {
+                        const local =
+                          site.translations?.[selectedLanguage] ||
+                          site.translations?.vi;
+                        return (
+                          <View key={site.id} style={styles.unvisitedCard}>
+                            <Image
+                              source={{ uri: site.coverImage }}
+                              style={styles.unvisitedThumb}
+                            />
+                            <TouchableOpacity
+                              onPress={() => onSelectSiteById(site.id)}
+                              style={styles.unvisitedInfo}
+                              activeOpacity={0.75}
+                            >
+                              <Text
+                                style={styles.unvisitedTitle}
+                                numberOfLines={1}
                               >
-                                <Text
-                                  style={styles.unvisitedTitle}
-                                  numberOfLines={1}
-                                >
-                                  {local?.name || site.id}
-                                </Text>
-                                <Text style={styles.metricMuted} numberOfLines={1}>
-                                  {formatDistance(distanceMeters)} · ~
-                                  {formatWalkingDuration(estimatedWalkingSeconds)} ·{' '}
-                                  {site.city}
-                                </Text>
-                              </TouchableOpacity>
-                              <TouchableOpacity
-                                onPress={() => onOpenCaptureForSite(site.id)}
-                                style={styles.checkinChipBtn}
-                                activeOpacity={0.8}
-                              >
-                                <Text style={styles.checkinChipText}>
-                                  Check-in
-                                </Text>
-                              </TouchableOpacity>
-                            </View>
-                          );
-                        }
-                      )}
+                                {local?.name || site.id}
+                              </Text>
+                              <Text style={styles.metricMuted} numberOfLines={1}>
+                                {formatDistance(distanceMeters)} · {site.city}
+                              </Text>
+                            </TouchableOpacity>
+                            <TouchableOpacity
+                              onPress={() => onOpenCaptureForSite(site.id)}
+                              style={styles.checkinChipBtn}
+                              activeOpacity={0.8}
+                            >
+                              <Text style={styles.checkinChipText}>
+                                Đánh giá
+                              </Text>
+                            </TouchableOpacity>
+                          </View>
+                        );
+                      })}
                     </View>
                   </View>
                 )}
@@ -618,45 +643,48 @@ export const JourneyAndRankingView: React.FC<JourneyAndRankingViewProps> = ({
                     <Images size={26} color={COLORS.inkMuted} />
                     <Text style={styles.emptyTitle}>Chưa có ảnh kỷ niệm</Text>
                     <Text style={styles.emptyDesc}>
-                      Mở Camera khi check-in tại di tích để tự động lưu vào bộ
-                      sưu tập hành trình.
+                      Đính kèm ảnh khi check-in và đánh giá tại di tích để tự
+                      động lưu vào bộ sưu tập hành trình.
                     </Text>
                   </View>
                 ) : (
                   <View style={styles.albumGrid}>
-                    {albumPhotos.map(({ photo, walkingDurationSeconds }) => (
-                      <TouchableOpacity
-                        key={photo.id}
-                        onPress={() => setPreviewPhoto(photo)}
-                        style={[styles.albumCard, { width: albumCardWidth }]}
-                        activeOpacity={0.85}
-                      >
-                        <View style={styles.albumImageWrap}>
-                          <Image
-                            source={{ uri: photo.dataUrl }}
-                            style={styles.albumImage}
-                            resizeMode="cover"
-                          />
-                          <View style={styles.albumDurationBadge}>
-                            <Footprints size={10} color={COLORS.white} />
-                            <Text style={styles.albumDurationText}>
-                              {formatWalkingDuration(walkingDurationSeconds)}
+                    {albumPhotos.map(({ photo }) => {
+                      const showCaption =
+                        Boolean(photo.caption?.trim()) &&
+                        photo.caption.trim() !== photo.siteName.trim();
+                      return (
+                        <TouchableOpacity
+                          key={photo.id}
+                          onPress={() => setPreviewPhoto(photo)}
+                          style={[styles.albumCard, { width: albumCardWidth }]}
+                          activeOpacity={0.85}
+                        >
+                          <View style={styles.albumImageWrap}>
+                            <Image
+                              source={{ uri: photo.dataUrl }}
+                              style={styles.albumImage}
+                              resizeMode="cover"
+                            />
+                          </View>
+                          <View style={styles.albumCardBody}>
+                            <Text style={styles.albumSiteName} numberOfLines={1}>
+                              {photo.siteName}
+                            </Text>
+                            {showCaption ? (
+                              <Text style={styles.albumCaption} numberOfLines={2}>
+                                {photo.caption}
+                              </Text>
+                            ) : null}
+                            <Text style={styles.albumDate}>
+                              {new Date(photo.takenAt).toLocaleDateString(
+                                'vi-VN'
+                              )}
                             </Text>
                           </View>
-                        </View>
-                        <View style={styles.albumCardBody}>
-                          <Text style={styles.albumSiteName} numberOfLines={1}>
-                            {photo.siteName}
-                          </Text>
-                          <Text style={styles.albumCaption} numberOfLines={2}>
-                            {photo.caption}
-                          </Text>
-                          <Text style={styles.albumDate}>
-                            {new Date(photo.takenAt).toLocaleDateString('vi-VN')}
-                          </Text>
-                        </View>
-                      </TouchableOpacity>
-                    ))}
+                        </TouchableOpacity>
+                      );
+                    })}
                   </View>
                 )}
               </View>
@@ -1187,9 +1215,12 @@ export const JourneyAndRankingView: React.FC<JourneyAndRankingViewProps> = ({
             />
           </Pressable>
 
-          <View style={styles.lightboxFooter}>
-            <Text style={styles.lightboxCaption}>{previewPhoto.caption}</Text>
-          </View>
+          {previewPhoto.caption &&
+          previewPhoto.caption.trim() !== previewPhoto.siteName.trim() ? (
+            <View style={styles.lightboxFooter}>
+              <Text style={styles.lightboxCaption}>{previewPhoto.caption}</Text>
+            </View>
+          ) : null}
         </View>
       )}
     </View>
@@ -1206,6 +1237,9 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   scrollContent: {
+    width: '100%',
+    maxWidth: 960,
+    alignSelf: 'center',
     padding: SPACING.lg,
     gap: 14,
     paddingBottom: SPACING.xxl + 16,
@@ -1285,6 +1319,12 @@ const styles = StyleSheet.create({
     borderRightWidth: 1,
     borderRightColor: COLORS.border,
   },
+  kpiStarRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 4,
+  },
   kpiValue: {
     fontSize: 16,
     fontWeight: '800',
@@ -1314,7 +1354,7 @@ const styles = StyleSheet.create({
   },
   twoTabBar: {
     flexDirection: 'row',
-    backgroundColor: COLORS.surfaceMuted,
+    backgroundColor: COLORS.accentSoft,
     borderRadius: RADII.pill,
     padding: 3,
     gap: 3,
@@ -1331,12 +1371,12 @@ const styles = StyleSheet.create({
     borderRadius: RADII.pill,
   },
   twoTabBtnActive: {
-    backgroundColor: COLORS.ink,
+    backgroundColor: COLORS.accent,
   },
   twoTabText: {
     fontSize: 12.5,
     fontWeight: '700',
-    color: COLORS.inkSecondary,
+    color: COLORS.accentDeep,
   },
   twoTabTextActive: {
     color: COLORS.white,
@@ -1495,21 +1535,21 @@ const styles = StyleSheet.create({
     borderTopWidth: 1,
     borderTopColor: COLORS.surfaceMuted,
   },
-  secondaryBtn: {
+  reviewedStatusPill: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 5,
-    backgroundColor: COLORS.bg,
+    backgroundColor: COLORS.accentSoft,
     borderWidth: 1,
-    borderColor: COLORS.border,
+    borderColor: COLORS.accentBorder,
     borderRadius: RADII.pill,
     paddingHorizontal: 11,
-    paddingVertical: 7,
+    paddingVertical: 6,
   },
-  secondaryBtnText: {
-    fontSize: 12,
+  reviewedStatusText: {
+    fontSize: 11.5,
     fontWeight: '700',
-    color: COLORS.ink,
+    color: COLORS.accentDeep,
   },
   ghostBtn: {
     flexDirection: 'row',
@@ -1521,7 +1561,7 @@ const styles = StyleSheet.create({
   ghostBtnText: {
     fontSize: 12,
     fontWeight: '700',
-    color: COLORS.ink,
+    color: COLORS.accentDeep,
   },
   unvisitedSection: {
     gap: 10,
@@ -1587,23 +1627,6 @@ const styles = StyleSheet.create({
   albumImage: {
     width: '100%',
     height: '100%',
-  },
-  albumDurationBadge: {
-    position: 'absolute',
-    bottom: 7,
-    left: 7,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-    backgroundColor: 'rgba(20, 20, 19, 0.78)',
-    borderRadius: RADII.pill,
-    paddingHorizontal: 7,
-    paddingVertical: 3,
-  },
-  albumDurationText: {
-    fontSize: 10,
-    fontWeight: '700',
-    color: COLORS.white,
   },
   albumCardBody: {
     padding: 9,

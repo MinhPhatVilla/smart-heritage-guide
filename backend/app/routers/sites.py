@@ -10,11 +10,14 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from app.core.database import get_db
-from app.models.entities import HeritageSite, Restaurant
+from app.models.entities import HeritageSite, Restaurant, VisitedJourney
 from app.schemas.dto import (
     HeritageSiteListResponse,
     HeritageSiteOut,
     RestaurantOut,
+    SiteReviewOut,
+    SiteReviewPhotoOut,
+    SiteReviewsResponse,
     SupportedLanguage,
 )
 from app.services.geo_service import (
@@ -232,3 +235,88 @@ async def list_site_restaurants(
     out = [_serialize_restaurant(r, ref_lat, ref_lng) for r in restaurants]
     out.sort(key=lambda r: (-r.rating, r.distance_meters or 0.0))
     return out
+
+
+@router.get(
+    "/{site_id}/reviews",
+    response_model=SiteReviewsResponse,
+    summary="Danh sách đánh giá & ảnh kỷ niệm của du khách tại một di tích",
+)
+async def list_site_reviews(
+    site_id: str,
+    limit: int = Query(default=30, ge=1, le=100),
+    db: AsyncSession = Depends(get_db),
+) -> SiteReviewsResponse:
+    """Return community visitor reviews (star rating, comment, photos) for a heritage site."""
+    site = (
+        await db.execute(select(HeritageSite).where(HeritageSite.id == site_id))
+    ).scalar_one_or_none()
+    if site is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"Không tìm thấy di tích với mã '{site_id}'.",
+        )
+
+    stmt = (
+        select(VisitedJourney)
+        .options(
+            selectinload(VisitedJourney.user),
+            selectinload(VisitedJourney.photos),
+        )
+        .where(VisitedJourney.site_id == site_id)
+        .order_by(VisitedJourney.visited_at.desc())
+        .limit(limit)
+    )
+    rows = list((await db.execute(stmt)).scalars().all())
+
+    items: list[SiteReviewOut] = []
+    for journey in rows:
+        author = journey.user
+        author_name = (
+            author.display_name
+            if author is not None and author.display_name
+            else "Khách Du Lịch"
+        )
+        sorted_photos = sorted(
+            list(journey.photos or []),
+            key=lambda p: p.taken_at,
+            reverse=True,
+        )
+        photo_items = [
+            SiteReviewPhotoOut(
+                id=p.id,
+                public_url=p.public_url,
+                caption=p.caption or "",
+                taken_at=p.taken_at,
+            )
+            for p in sorted_photos
+            if p.public_url
+        ]
+        safe_rating = max(1, min(5, int(journey.user_rating or 5)))
+        raw_status = str(journey.verification_status or "verified")
+        safe_status = (
+            raw_status
+            if raw_status in ("verified", "simulated", "flagged")
+            else "verified"
+        )
+        items.append(
+            SiteReviewOut(
+                id=journey.id,
+                site_id=journey.site_id,
+                user_id=journey.user_id,
+                author_name=author_name,
+                author_avatar_url=author.avatar_url if author is not None else None,
+                rating=safe_rating,
+                comment=(journey.user_note or "").strip(),
+                visited_at=journey.visited_at,
+                verification_status=safe_status,  # type: ignore[arg-type]
+                photos=photo_items,
+            )
+        )
+
+    return SiteReviewsResponse(
+        site_id=site.id,
+        average_rating=float(site.rating),
+        total_reviews=max(int(site.review_count), len(items)),
+        items=items,
+    )

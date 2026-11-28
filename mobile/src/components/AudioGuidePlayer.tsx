@@ -105,7 +105,7 @@ export const AudioGuidePlayer: React.FC<AudioGuidePlayerProps> = ({
   }>({ current: 0, duration: 0 });
   const [speechError, setSpeechError] = useState<string | null>(null);
   const [langMenuOpen, setLangMenuOpen] = useState<boolean>(false);
-  const [showTranscript, setShowTranscript] = useState<boolean>(true);
+  const [showTranscript, setShowTranscript] = useState<boolean>(false);
   const [seekbarWidth, setSeekbarWidth] = useState<number>(0);
 
   const mountedRef = useRef(true);
