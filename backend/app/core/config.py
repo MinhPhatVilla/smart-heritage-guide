@@ -71,6 +71,8 @@ class Settings(BaseSettings):
     # Seed default accounts
     DEFAULT_ADMIN_EMAIL: str = "admin@smartheritage.vn"
     DEFAULT_ADMIN_PASSWORD: str = "AdminHeritage@2026"
+    DEFAULT_EDITOR_EMAIL: str = "editor@smartheritage.vn"
+    DEFAULT_EDITOR_PASSWORD: str = "EditorHeritage@2026"
     DEFAULT_DEMO_EMAIL: str = "demo@smartheritage.vn"
     DEFAULT_DEMO_PASSWORD: str = "DemoHeritage@2026"
 
