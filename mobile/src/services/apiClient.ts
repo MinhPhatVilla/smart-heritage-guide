@@ -7,6 +7,7 @@ export const DEFAULT_TIMEOUT_MS = 10000;
 
 let cachedAccessToken: string | null = null;
 let tokenHydrated = false;
+let inflightRefreshPromise: Promise<boolean> | null = null;
 
 export interface ApiRequestOptions {
   method?: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
@@ -15,6 +16,7 @@ export interface ApiRequestOptions {
   timeoutMs?: number;
   skipAuth?: boolean;
   query?: Record<string, string | number | boolean | undefined | null>;
+  _isRetry?: boolean;
 }
 
 export interface ApiSuccess<T> {
@@ -46,6 +48,23 @@ export function getApiBaseUrl(): string {
 }
 
 /**
+ * Chuẩn hóa URL ảnh từ Backend (`/uploads/...` hoặc `http://localhost:8000/uploads/...`)
+ * để hiển thị đúng trên cả Web lẫn Expo Go qua LAN IP.
+ */
+export function resolveBackendAssetUrl(rawUrl?: string | null): string {
+  const trimmed = (rawUrl || '').trim();
+  if (!trimmed) return '';
+  if (trimmed.startsWith('/uploads/')) {
+    return `${getApiBaseUrl()}${trimmed}`;
+  }
+  const localMatch = trimmed.match(/^https?:\/\/(?:localhost|127\.0\.0\.1)(?::\d+)?(\/uploads\/.+)$/i);
+  if (localMatch) {
+    return `${getApiBaseUrl()}${localMatch[1]}`;
+  }
+  return trimmed;
+}
+
+/**
  * Kiểm tra có đang chạy trong môi trường unit test (Vitest) mà không cấu hình API URL tường minh hay không.
  */
 export function shouldTryBackendProxy(): boolean {
@@ -72,6 +91,65 @@ export async function getAuthToken(): Promise<string | null> {
   }
   tokenHydrated = true;
   return cachedAccessToken;
+}
+
+export async function getRefreshToken(): Promise<string | null> {
+  try {
+    return await AsyncStorage.getItem(REFRESH_TOKEN_STORAGE_KEY);
+  } catch {
+    return null;
+  }
+}
+
+async function attemptTokenRefresh(): Promise<boolean> {
+  if (inflightRefreshPromise) {
+    return inflightRefreshPromise;
+  }
+  inflightRefreshPromise = (async () => {
+    try {
+      const refreshToken = await getRefreshToken();
+      const accessToken = await getAuthToken();
+      if (!refreshToken && !accessToken) return false;
+
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 6000);
+      try {
+        const headers: Record<string, string> = {
+          Accept: 'application/json',
+          'Content-Type': 'application/json',
+        };
+        if (accessToken) {
+          headers.Authorization = `Bearer ${accessToken}`;
+        }
+        const resp = await fetch(buildUrl('/api/v1/auth/refresh'), {
+          method: 'POST',
+          headers,
+          body: JSON.stringify({
+            refresh_token: refreshToken || undefined,
+          }),
+          signal: controller.signal,
+        });
+        if (!resp.ok) return false;
+        const data = (await resp.json()) as {
+          access_token?: string;
+          refresh_token?: string | null;
+        };
+        if (!data?.access_token) return false;
+        await setAuthTokens(
+          data.access_token,
+          data.refresh_token !== undefined ? data.refresh_token : refreshToken
+        );
+        return true;
+      } finally {
+        clearTimeout(timer);
+      }
+    } catch {
+      return false;
+    } finally {
+      inflightRefreshPromise = null;
+    }
+  })();
+  return inflightRefreshPromise;
 }
 
 export async function setAuthTokens(
@@ -214,6 +292,20 @@ export async function apiRequest<T>(
     }
 
     if (!response.ok) {
+      if (
+        response.status === 401 &&
+        !skipAuth &&
+        !options._isRetry &&
+        !path.includes('/auth/refresh') &&
+        !path.includes('/auth/login') &&
+        !path.includes('/auth/register')
+      ) {
+        const refreshed = await attemptTokenRefresh();
+        if (refreshed) {
+          clearTimeout(timeoutId);
+          return apiRequest<T>(path, { ...options, _isRetry: true });
+        }
+      }
       return {
         ok: false,
         status: response.status,

@@ -1175,7 +1175,9 @@ function SmartHeritageAppContent() {
     ]
   );
 
-  const isAdminUser = authState.isAuthenticated && authState.profile?.role === 'admin';
+  const isAdminUser =
+    authState.isAuthenticated &&
+    (authState.profile?.role === 'admin' || authState.profile?.role === 'editor');
   const isAdminWorkspaceActive = isAdminUser && !adminPreviewAsUser;
 
   const handleAuthSuccess = useCallback((profile: UserProfile) => {
@@ -1187,7 +1189,10 @@ function SmartHeritageAppContent() {
     setAuthModalVisible(false);
     if (profile.role === 'admin') {
       setAdminPreviewAsUser(false);
-      setToastMessage(`Xin chào Admin ${profile.display_name}! Đã mở Admin Studio.`);
+      setToastMessage(`Xin chào Quản trị viên ${profile.display_name}! Đã mở Admin Studio.`);
+    } else if (profile.role === 'editor') {
+      setAdminPreviewAsUser(false);
+      setToastMessage(`Xin chào Biên tập viên ${profile.display_name}! Đã mở Admin Studio.`);
     } else {
       setAdminPreviewAsUser(false);
       setToastMessage(`Xin chào ${profile.display_name}! Đã bật đồng bộ Cloud.`);

@@ -1039,6 +1039,205 @@ export async function adminDeleteRestaurant(
   );
 }
 
+export interface AdminMediaUploadResponse {
+  public_url: string;
+  storage_path: string;
+  provider: 'supabase' | 'local';
+  size_bytes: number;
+  mime_type: string;
+}
+
+export interface AdminTopSiteStat {
+  site_id: string;
+  site_name: string;
+  city: string;
+  rating: number;
+  review_count: number;
+  checkins_count: number;
+}
+
+export interface AdminAnalyticsResponse {
+  users_total: number;
+  users_by_role: Record<string, number>;
+  active_sites_count: number;
+  deleted_sites_count: number;
+  restaurants_count: number;
+  journeys_total: number;
+  verified_count: number;
+  pending_count: number;
+  flagged_count: number;
+  hidden_reviews_count: number;
+  average_rating: number;
+  top_sites: AdminTopSiteStat[];
+}
+
+export interface AdminReviewPhotoOut {
+  id: string;
+  public_url: string;
+  caption: string;
+  taken_at: string;
+}
+
+export interface AdminReviewItem {
+  id: string;
+  site_id: string;
+  site_name: string;
+  user_id: string;
+  author_name: string;
+  author_email?: string | null;
+  rating: number;
+  comment: string;
+  visited_at: string;
+  verification_status: string;
+  verification_score: number;
+  is_hidden: boolean;
+  photos: AdminReviewPhotoOut[];
+}
+
+export interface AdminReviewListResponse {
+  total: number;
+  items: AdminReviewItem[];
+}
+
+export interface AdminUserItem {
+  id: string;
+  email?: string | null;
+  display_name: string;
+  avatar_url?: string | null;
+  role: 'user' | 'editor' | 'admin' | string;
+  preferred_language: string;
+  verified_sites_count: number;
+  total_verified_walking_meters: number;
+  journeys_count: number;
+  created_at: string;
+}
+
+export interface AdminUserListResponse {
+  total: number;
+  items: AdminUserItem[];
+}
+
+export function isStudioRole(role?: string | null): boolean {
+  const r = (role || '').trim().toLowerCase();
+  return r === 'admin' || r === 'editor';
+}
+
+export function isSuperAdminRole(role?: string | null): boolean {
+  return (role || '').trim().toLowerCase() === 'admin';
+}
+
+export async function adminUploadMediaImage(params: {
+  base64: string;
+  mimeType?: string;
+  filename?: string;
+  entityType?: 'site' | 'restaurant';
+}): Promise<ApiResult<AdminMediaUploadResponse>> {
+  const res = await apiRequest<AdminMediaUploadResponse>(
+    '/api/v1/admin/upload-media',
+    {
+      method: 'POST',
+      timeoutMs: 20000,
+      body: {
+        image_base64: params.base64,
+        mime_type: params.mimeType || 'image/jpeg',
+        filename: params.filename || 'upload.jpg',
+        entity_type: params.entityType || 'site',
+      },
+    }
+  );
+  if (res.ok && res.data?.public_url) {
+    const rawUrl = res.data.public_url;
+    const resolved = rawUrl.startsWith('/')
+      ? `${getApiBaseUrl()}${rawUrl}`
+      : rawUrl;
+    return {
+      ...res,
+      data: {
+        ...res.data,
+        public_url: resolved,
+      },
+    };
+  }
+  return res;
+}
+
+export async function fetchAdminAnalytics(): Promise<
+  ApiResult<AdminAnalyticsResponse>
+> {
+  return apiRequest<AdminAnalyticsResponse>('/api/v1/admin/analytics', {
+    method: 'GET',
+    timeoutMs: 8000,
+  });
+}
+
+export async function fetchAdminReviews(params?: {
+  status?: 'all' | 'verified' | 'pending' | 'flagged' | 'hidden';
+  q?: string;
+}): Promise<ApiResult<AdminReviewListResponse>> {
+  return apiRequest<AdminReviewListResponse>('/api/v1/admin/reviews', {
+    method: 'GET',
+    timeoutMs: 8000,
+    query: {
+      status: params?.status || 'all',
+      q: params?.q?.trim() || undefined,
+    },
+  });
+}
+
+export async function updateAdminReview(
+  journeyId: string,
+  payload: {
+    verification_status?: 'verified' | 'pending' | 'flagged' | 'simulated';
+    is_hidden?: boolean;
+  }
+): Promise<ApiResult<AdminReviewItem>> {
+  return apiRequest<AdminReviewItem>(
+    `/api/v1/admin/reviews/${encodeURIComponent(journeyId)}`,
+    {
+      method: 'PATCH',
+      body: payload,
+    }
+  );
+}
+
+export async function deleteAdminReview(
+  journeyId: string
+): Promise<ApiResult<{ deleted: boolean; journey_id: string }>> {
+  return apiRequest<{ deleted: boolean; journey_id: string }>(
+    `/api/v1/admin/reviews/${encodeURIComponent(journeyId)}`,
+    {
+      method: 'DELETE',
+    }
+  );
+}
+
+export async function fetchAdminUsers(params?: {
+  role?: 'all' | 'user' | 'editor' | 'admin';
+  q?: string;
+}): Promise<ApiResult<AdminUserListResponse>> {
+  return apiRequest<AdminUserListResponse>('/api/v1/admin/users', {
+    method: 'GET',
+    timeoutMs: 8000,
+    query: {
+      role: params?.role || 'all',
+      q: params?.q?.trim() || undefined,
+    },
+  });
+}
+
+export async function updateAdminUserRole(
+  userId: string,
+  role: 'user' | 'editor' | 'admin'
+): Promise<ApiResult<AdminUserItem>> {
+  return apiRequest<AdminUserItem>(
+    `/api/v1/admin/users/${encodeURIComponent(userId)}/role`,
+    {
+      method: 'PATCH',
+      body: { role },
+    }
+  );
+}
+
 export function getAdminApiEndpointLabel(): string {
   return getApiBaseUrl();
 }

@@ -116,5 +116,14 @@ describe('catalogService', () => {
       deletedSiteIds: ['di-tich-moi-admin'],
     });
     expect(afterDelete.map((s) => s.id)).toEqual(['dinh-doc-lap']);
+
+    // Cloud soft-delete (`deleted_ids`) removes even static offline sites across devices
+    const afterCloudSoftDelete = mergeCatalogSites(
+      [BASE_SITE],
+      [cloudNewSite],
+      { upsertedSites: {}, deletedSiteIds: [] },
+      ['dinh-doc-lap']
+    );
+    expect(afterCloudSoftDelete.map((s) => s.id)).toEqual(['di-tich-moi-admin']);
   });
 });
