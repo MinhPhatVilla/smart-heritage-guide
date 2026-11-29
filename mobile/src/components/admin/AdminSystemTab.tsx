@@ -1,22 +1,40 @@
-import React from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import {
   ActivityIndicator,
   ScrollView,
   StyleSheet,
   Text,
+  TextInput,
   TouchableOpacity,
   View,
 } from 'react-native';
 import {
+  Check,
+  CloudUpload,
   Eye,
+  KeyRound,
   LogOut,
   RefreshCw,
   Server,
   ShieldCheck,
   UserCheck,
 } from 'lucide-react-native';
-import { AuthSessionState } from '../../services/authService';
-import { BackendHealthStatus } from '../../services/adminService';
+import {
+  AuthSessionState,
+  changeAccountPassword,
+} from '../../services/authService';
+import {
+  BackendHealthStatus,
+  adminCreateSite,
+  adminDeleteSite,
+  adminUpdateSite,
+  isSuperAdminRole,
+} from '../../services/adminService';
+import {
+  clearLocalCatalogOverrides,
+  getLocalCatalogOverrideCounts,
+  loadLocalCatalogOverrides,
+} from '../../services/catalogService';
 import { ADMIN_SANS_FONT, COLORS, RADII, SHADOWS, SPACING } from '../../theme';
 import { AdminQualitySummary } from './adminTypes';
 
@@ -30,6 +48,7 @@ export interface AdminSystemTabProps {
   onOpenAuthModal: () => void;
   onLogout?: () => void;
   onEnterUserPreview?: () => void;
+  onNotify?: (message: string) => void;
 }
 
 export const AdminSystemTab: React.FC<AdminSystemTabProps> = ({
@@ -40,8 +59,120 @@ export const AdminSystemTab: React.FC<AdminSystemTabProps> = ({
   onOpenAuthModal,
   onLogout,
   onEnterUserPreview,
+  onNotify,
 }) => {
   const isOnline = Boolean(health?.status === 'ok');
+  const isSuperAdmin = isSuperAdminRole(authState.profile?.role);
+  const roleLabel = isSuperAdmin ? 'Quản trị viên' : 'Biên tập viên';
+
+  const [pwOpen, setPwOpen] = useState<boolean>(false);
+  const [currentPw, setCurrentPw] = useState<string>('');
+  const [newPw, setNewPw] = useState<string>('');
+  const [confirmPw, setConfirmPw] = useState<string>('');
+  const [isChangingPw, setIsChangingPw] = useState<boolean>(false);
+  const [pwNotice, setPwNotice] = useState<{
+    type: 'ok' | 'err';
+    text: string;
+  } | null>(null);
+
+  const [pendingCounts, setPendingCounts] = useState<{
+    upsertedCount: number;
+    deletedCount: number;
+  }>({ upsertedCount: 0, deletedCount: 0 });
+  const [isSyncingLocal, setIsSyncingLocal] = useState<boolean>(false);
+
+  const refreshPendingCounts = useCallback(async () => {
+    const counts = await getLocalCatalogOverrideCounts();
+    setPendingCounts(counts);
+  }, []);
+
+  useEffect(() => {
+    void refreshPendingCounts();
+  }, [refreshPendingCounts]);
+
+  const handleSubmitPasswordChange = async () => {
+    setPwNotice(null);
+    if (!currentPw.trim() || !newPw.trim()) {
+      setPwNotice({ type: 'err', text: 'Vui lòng nhập đầy đủ mật khẩu.' });
+      return;
+    }
+    if (newPw.length < 6) {
+      setPwNotice({
+        type: 'err',
+        text: 'Mật khẩu mới phải có tối thiểu 6 ký tự.',
+      });
+      return;
+    }
+    if (newPw !== confirmPw) {
+      setPwNotice({ type: 'err', text: 'Xác nhận mật khẩu mới chưa khớp.' });
+      return;
+    }
+
+    setIsChangingPw(true);
+    const res = await changeAccountPassword(currentPw, newPw);
+    setIsChangingPw(false);
+
+    if (res.ok) {
+      setCurrentPw('');
+      setNewPw('');
+      setConfirmPw('');
+      setPwNotice({
+        type: 'ok',
+        text: res.data.message || 'Đã đổi mật khẩu thành công.',
+      });
+      onNotify?.('Đã cập nhật mật khẩu tài khoản.');
+    } else {
+      setPwNotice({
+        type: 'err',
+        text: res.error || 'Không thể đổi mật khẩu.',
+      });
+    }
+  };
+
+  const handleSyncLocalOverrides = async () => {
+    setIsSyncingLocal(true);
+    const overrides = await loadLocalCatalogOverrides();
+    let synced = 0;
+    let failed = 0;
+
+    for (const site of Object.values(overrides.upsertedSites || {})) {
+      const updateRes = await adminUpdateSite(site.id, site);
+      if (updateRes.ok) {
+        synced += 1;
+      } else if (updateRes.status === 404) {
+        const createRes = await adminCreateSite(site);
+        if (createRes.ok) synced += 1;
+        else failed += 1;
+      } else {
+        failed += 1;
+      }
+    }
+
+    if (isSuperAdmin) {
+      for (const delId of overrides.deletedSiteIds || []) {
+        const delRes = await adminDeleteSite(delId);
+        if (delRes.ok || delRes.status === 404) synced += 1;
+        else failed += 1;
+      }
+    }
+
+    if (failed === 0) {
+      await clearLocalCatalogOverrides();
+    }
+    await refreshPendingCounts();
+    setIsSyncingLocal(false);
+
+    if (failed === 0) {
+      onNotify?.(`Đã đồng bộ ${synced} thay đổi cục bộ lên Cloud.`);
+    } else {
+      onNotify?.(
+        `Đã đồng bộ ${synced} mục, còn ${failed} mục chưa đồng bộ được (kiểm tra kết nối Cloud).`
+      );
+    }
+  };
+
+  const totalPendingLocal =
+    pendingCounts.upsertedCount + pendingCounts.deletedCount;
 
   return (
     <ScrollView
@@ -75,7 +206,7 @@ export const AdminSystemTab: React.FC<AdminSystemTabProps> = ({
             <View style={[styles.row, styles.rowLast]}>
               <Text style={styles.rowKey}>Quyền hạn</Text>
               <View style={styles.rolePill}>
-                <Text style={styles.rolePillText}>Quản trị viên</Text>
+                <Text style={styles.rolePillText}>{roleLabel}</Text>
               </View>
             </View>
           </View>
@@ -92,6 +223,74 @@ export const AdminSystemTab: React.FC<AdminSystemTabProps> = ({
                   Xem ứng dụng như Du khách
                 </Text>
               </TouchableOpacity>
+            )}
+
+            <TouchableOpacity
+              activeOpacity={0.82}
+              onPress={() => {
+                setPwNotice(null);
+                setPwOpen((v) => !v);
+              }}
+              style={styles.secondaryBtn}
+            >
+              <KeyRound size={15} color={COLORS.accentDeep} strokeWidth={2} />
+              <Text style={styles.secondaryBtnText}>
+                {pwOpen ? 'Đóng khung đổi mật khẩu' : 'Đổi mật khẩu'}
+              </Text>
+            </TouchableOpacity>
+
+            {pwOpen && (
+              <View style={styles.pwBox}>
+                <TextInput
+                  value={currentPw}
+                  onChangeText={setCurrentPw}
+                  secureTextEntry
+                  placeholder="Mật khẩu hiện tại"
+                  placeholderTextColor={COLORS.inkMuted}
+                  style={styles.pwInput}
+                />
+                <TextInput
+                  value={newPw}
+                  onChangeText={setNewPw}
+                  secureTextEntry
+                  placeholder="Mật khẩu mới (tối thiểu 6 ký tự)"
+                  placeholderTextColor={COLORS.inkMuted}
+                  style={styles.pwInput}
+                />
+                <TextInput
+                  value={confirmPw}
+                  onChangeText={setConfirmPw}
+                  secureTextEntry
+                  placeholder="Nhập lại mật khẩu mới"
+                  placeholderTextColor={COLORS.inkMuted}
+                  style={styles.pwInput}
+                />
+                {pwNotice && (
+                  <Text
+                    style={[
+                      styles.pwNoticeText,
+                      pwNotice.type === 'ok'
+                        ? styles.textOnline
+                        : styles.pwNoticeErr,
+                    ]}
+                  >
+                    {pwNotice.text}
+                  </Text>
+                )}
+                <TouchableOpacity
+                  activeOpacity={0.85}
+                  disabled={isChangingPw}
+                  onPress={handleSubmitPasswordChange}
+                  style={styles.pwSubmitBtn}
+                >
+                  {isChangingPw ? (
+                    <ActivityIndicator size="small" color={COLORS.white} />
+                  ) : (
+                    <Check size={14} color={COLORS.white} />
+                  )}
+                  <Text style={styles.pwSubmitText}>Lưu mật khẩu mới</Text>
+                </TouchableOpacity>
+              </View>
             )}
 
             <TouchableOpacity
@@ -115,6 +314,45 @@ export const AdminSystemTab: React.FC<AdminSystemTabProps> = ({
             )}
           </View>
         </View>
+
+        {/* Card 1b: Local Offline Overrides Cloud Sync */}
+        {totalPendingLocal > 0 && (
+          <View style={styles.card}>
+            <View style={styles.cardTitleRow}>
+              <View style={styles.cardIconBox}>
+                <CloudUpload size={16} color={COLORS.accentDeep} strokeWidth={2} />
+              </View>
+              <Text style={styles.cardTitle}>
+                Thay đổi cục bộ ({totalPendingLocal} mục)
+              </Text>
+            </View>
+            <Text style={styles.syncDesc}>
+              Có {pendingCounts.upsertedCount} di tích thêm/sửa và{' '}
+              {pendingCounts.deletedCount} mục xóa đang lưu trên thiết bị này.
+              Bấm đồng bộ để đẩy lên Cloud cho mọi Du khách.
+            </Text>
+            <TouchableOpacity
+              activeOpacity={0.85}
+              disabled={isSyncingLocal || !isOnline}
+              onPress={handleSyncLocalOverrides}
+              style={[
+                styles.previewUserBtn,
+                (!isOnline || isSyncingLocal) && styles.btnDisabled,
+              ]}
+            >
+              {isSyncingLocal ? (
+                <ActivityIndicator size="small" color={COLORS.white} />
+              ) : (
+                <CloudUpload size={15} color={COLORS.white} strokeWidth={2} />
+              )}
+              <Text style={styles.previewUserBtnText}>
+                {isOnline
+                  ? 'Đồng bộ thay đổi cục bộ lên Cloud'
+                  : 'Cần kết nối máy chủ để đồng bộ'}
+              </Text>
+            </TouchableOpacity>
+          </View>
+        )}
 
         {/* Card 2: Clean Operator-Friendly Service Status (4 essential rows) */}
         <View style={styles.card}>
@@ -377,6 +615,57 @@ const styles = StyleSheet.create({
     fontSize: 13,
     fontWeight: '700',
     color: '#C53939',
+  },
+  pwBox: {
+    backgroundColor: COLORS.bg,
+    borderRadius: RADII.lg,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    padding: 12,
+    gap: 8,
+  },
+  pwInput: {
+    height: 40,
+    borderRadius: RADII.md,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    backgroundColor: COLORS.surface,
+    paddingHorizontal: 12,
+    fontFamily: ADMIN_SANS_FONT,
+    fontSize: 13,
+    color: COLORS.ink,
+  },
+  pwNoticeText: {
+    fontFamily: ADMIN_SANS_FONT,
+    fontSize: 12,
+    fontWeight: '600',
+  },
+  pwNoticeErr: {
+    color: '#B91C1C',
+  },
+  pwSubmitBtn: {
+    height: 40,
+    borderRadius: RADII.pill,
+    backgroundColor: COLORS.accent,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+  },
+  pwSubmitText: {
+    fontFamily: ADMIN_SANS_FONT,
+    fontSize: 13,
+    fontWeight: '700',
+    color: COLORS.white,
+  },
+  syncDesc: {
+    fontFamily: ADMIN_SANS_FONT,
+    fontSize: 13,
+    lineHeight: 19,
+    color: COLORS.inkSecondary,
+  },
+  btnDisabled: {
+    opacity: 0.55,
   },
 });
 

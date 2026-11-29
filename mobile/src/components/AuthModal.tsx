@@ -15,6 +15,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import {
   CloudUpload,
   Footprints,
+  KeyRound,
   LogIn,
   LogOut,
   MapPin,
@@ -27,6 +28,7 @@ import { SupportedLanguage } from '../types/heritage';
 import {
   AuthSessionState,
   UserProfile,
+  changeAccountPassword,
   loginAccount,
   registerAccount,
 } from '../services/authService';
@@ -66,6 +68,48 @@ export const AuthModal: React.FC<AuthModalProps> = ({
   const [displayName, setDisplayName] = useState<string>('');
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [pwOpen, setPwOpen] = useState<boolean>(false);
+  const [currentPw, setCurrentPw] = useState<string>('');
+  const [newPw, setNewPw] = useState<string>('');
+  const [confirmPw, setConfirmPw] = useState<string>('');
+  const [pwBusy, setPwBusy] = useState<boolean>(false);
+  const [pwNotice, setPwNotice] = useState<{
+    ok: boolean;
+    text: string;
+  } | null>(null);
+
+  const handleChangePassword = async () => {
+    setPwNotice(null);
+    if (!currentPw.trim() || !newPw.trim()) {
+      setPwNotice({ ok: false, text: 'Vui lòng nhập đủ mật khẩu cũ và mới.' });
+      return;
+    }
+    if (newPw.length < 6) {
+      setPwNotice({ ok: false, text: 'Mật khẩu mới cần tối thiểu 6 ký tự.' });
+      return;
+    }
+    if (newPw !== confirmPw) {
+      setPwNotice({ ok: false, text: 'Xác nhận mật khẩu mới chưa khớp.' });
+      return;
+    }
+    setPwBusy(true);
+    const res = await changeAccountPassword(currentPw, newPw);
+    setPwBusy(false);
+    if (res.ok) {
+      setCurrentPw('');
+      setNewPw('');
+      setConfirmPw('');
+      setPwNotice({
+        ok: true,
+        text: res.data.message || 'Đã cập nhật mật khẩu thành công.',
+      });
+    } else {
+      setPwNotice({
+        ok: false,
+        text: res.error || 'Không thể đổi mật khẩu.',
+      });
+    }
+  };
 
   const handleSubmit = async () => {
     setErrorMsg(null);
@@ -200,7 +244,11 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                       <View style={styles.rolePill}>
                         <ShieldCheck size={11} color={COLORS.visited} />
                         <Text style={styles.rolePillText}>
-                          {profile.role === 'admin' ? 'Admin' : 'Thành viên'}
+                          {profile.role === 'admin'
+                            ? 'Quản trị viên'
+                            : profile.role === 'editor'
+                              ? 'Biên tập viên'
+                              : 'Thành viên'}
                         </Text>
                       </View>
                     </View>
@@ -273,19 +321,93 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                   </TouchableOpacity>
                 </View>
 
-                {/* Admin Console Shortcut when logged in as Admin */}
-                {profile.role === 'admin' && onOpenAdminDashboard && (
+                {/* Admin Studio Shortcut when logged in as Admin or Editor */}
+                {(profile.role === 'admin' || profile.role === 'editor') &&
+                  onOpenAdminDashboard && (
+                    <TouchableOpacity
+                      onPress={onOpenAdminDashboard}
+                      style={styles.adminShortcutBtn}
+                      activeOpacity={0.85}
+                    >
+                      <ShieldCheck size={16} color={COLORS.white} />
+                      <Text style={styles.primaryBtnText}>
+                        {profile.role === 'admin'
+                          ? 'Mở bảng Quản trị Admin'
+                          : 'Mở không gian Biên tập viên'}
+                      </Text>
+                    </TouchableOpacity>
+                  )}
+
+                {/* Change Password Collapsible Card */}
+                <View style={styles.syncCard}>
                   <TouchableOpacity
-                    onPress={onOpenAdminDashboard}
-                    style={styles.adminShortcutBtn}
-                    activeOpacity={0.85}
+                    onPress={() => {
+                      setPwNotice(null);
+                      setPwOpen((v) => !v);
+                    }}
+                    style={styles.pwToggleRow}
+                    activeOpacity={0.8}
                   >
-                    <ShieldCheck size={16} color={COLORS.white} />
-                    <Text style={styles.primaryBtnText}>
-                      Mở bảng Quản trị Admin
+                    <KeyRound size={15} color={COLORS.accentDeep} />
+                    <Text style={styles.pwToggleText}>
+                      {pwOpen ? 'Thu gọn đổi mật khẩu' : 'Đổi mật khẩu tài khoản'}
                     </Text>
                   </TouchableOpacity>
-                )}
+
+                  {pwOpen && (
+                    <View style={styles.pwFormWrap}>
+                      <TextInput
+                        value={currentPw}
+                        onChangeText={setCurrentPw}
+                        secureTextEntry
+                        placeholder="Mật khẩu hiện tại"
+                        placeholderTextColor={COLORS.inkMuted}
+                        style={styles.pwField}
+                      />
+                      <TextInput
+                        value={newPw}
+                        onChangeText={setNewPw}
+                        secureTextEntry
+                        placeholder="Mật khẩu mới (tối thiểu 6 ký tự)"
+                        placeholderTextColor={COLORS.inkMuted}
+                        style={styles.pwField}
+                      />
+                      <TextInput
+                        value={confirmPw}
+                        onChangeText={setConfirmPw}
+                        secureTextEntry
+                        placeholder="Nhập lại mật khẩu mới"
+                        placeholderTextColor={COLORS.inkMuted}
+                        style={styles.pwField}
+                      />
+                      {pwNotice && (
+                        <Text
+                          style={[
+                            styles.pwMsgText,
+                            { color: pwNotice.ok ? COLORS.visited : '#B91C1C' },
+                          ]}
+                        >
+                          {pwNotice.text}
+                        </Text>
+                      )}
+                      <TouchableOpacity
+                        onPress={handleChangePassword}
+                        disabled={pwBusy}
+                        style={[styles.primaryBtn, pwBusy && styles.btnDisabled]}
+                        activeOpacity={0.85}
+                      >
+                        {pwBusy ? (
+                          <ActivityIndicator size="small" color={COLORS.white} />
+                        ) : (
+                          <KeyRound size={15} color={COLORS.white} />
+                        )}
+                        <Text style={styles.primaryBtnText}>
+                          Cập nhật mật khẩu
+                        </Text>
+                      </TouchableOpacity>
+                    </View>
+                  )}
+                </View>
 
                 {/* Logout Button */}
                 <TouchableOpacity
@@ -800,5 +922,33 @@ const styles = StyleSheet.create({
     fontSize: 13,
     fontWeight: '700',
     color: COLORS.accent,
+  },
+  pwToggleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  pwToggleText: {
+    fontSize: 13.5,
+    fontWeight: '700',
+    color: COLORS.accentDeep,
+  },
+  pwFormWrap: {
+    gap: 8,
+    marginTop: 6,
+  },
+  pwField: {
+    height: 40,
+    borderRadius: RADII.md,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    backgroundColor: COLORS.bg,
+    paddingHorizontal: 12,
+    fontSize: 13,
+    color: COLORS.ink,
+  },
+  pwMsgText: {
+    fontSize: 12,
+    fontWeight: '600',
   },
 });
