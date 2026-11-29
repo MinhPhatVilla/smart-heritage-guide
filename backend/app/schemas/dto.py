@@ -457,6 +457,33 @@ class WalkingRouteResponse(BaseModel):
     travel_mode: TravelMode = "walking"
 
 
+GeocodeMatchQuality = Literal["exact", "street", "place", "area"]
+
+
+class GeocodeSuggestionItem(BaseModel):
+    lat: float
+    lng: float
+    short_address: str
+    display_name: str
+    district_city: Optional[str] = None
+    match_quality: GeocodeMatchQuality = "place"
+    provider: str = "arcgis"
+
+
+class GeocodeSuggestResponse(BaseModel):
+    query: str
+    provider: str = "arcgis"
+    items: list[GeocodeSuggestionItem] = Field(default_factory=list)
+
+
+class GeocodeReverseResponse(BaseModel):
+    lat: float
+    lng: float
+    short_address: str
+    district_city: Optional[str] = None
+    provider: str = "arcgis"
+
+
 # ---------------------------------------------------------------------------
 # Journeys, Photos, Check-in & Badges
 # ---------------------------------------------------------------------------
