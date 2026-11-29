@@ -16,6 +16,7 @@ import {
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as ImagePicker from 'expo-image-picker';
 import {
   Check,
@@ -112,6 +113,33 @@ const DEFAULT_SITE_COVER =
   'https://images.unsplash.com/photo-1583417319070-4a69db38a482?auto=format&fit=crop&w=1200&q=80';
 const DEFAULT_DINING_COVER =
   'https://images.unsplash.com/photo-1504674900247-0877df9cc836?auto=format&fit=crop&w=600&q=80';
+const NEW_SITE_DRAFT_STORAGE_KEY = 'shg_admin_new_site_draft_v1';
+
+interface SavedNewSiteDraft {
+  siteForm: AdminSiteFormInput;
+  addressLookupQuery: string;
+  sitePinnedAddress: string;
+  activeLang: SupportedLanguage;
+}
+
+let inMemoryNewSiteDraft: SavedNewSiteDraft | null = null;
+
+function hasMeaningfulSiteDraft(form: AdminSiteFormInput): boolean {
+  const hasAnyTranslationText = SUPPORTED_LANGUAGES.some((m) => {
+    const t = form.translations?.[m.code];
+    return Boolean(
+      t?.name?.trim() ||
+        t?.shortSummary?.trim() ||
+        t?.architecturalHighlightsText?.trim() ||
+        t?.audioScriptText?.trim()
+    );
+  });
+  return Boolean(
+    hasAnyTranslationText ||
+      form.address?.trim() ||
+      (form.imageUrls && form.imageUrls.length > 0)
+  );
+}
 
 const LANG_PLACEHOLDERS: Record<
   SupportedLanguage,
@@ -215,6 +243,13 @@ export const AdminEditorModals: React.FC<AdminEditorModalsProps> = ({
 
   const siteGeoAbortRef = useRef<AbortController | null>(null);
   const restGeoAbortRef = useRef<AbortController | null>(null);
+  const latestUserLocationRef = useRef<[number, number]>(userLocation);
+  const latestSitesRef = useRef<HeritageSite[]>(sites);
+  const siteHydratedKeyRef = useRef<string | null>(null);
+  const restHydratedKeyRef = useRef<string | null>(null);
+
+  latestUserLocationRef.current = userLocation;
+  latestSitesRef.current = sites;
 
   const [siteForm, setSiteForm] = useState<AdminSiteFormInput>({
     id: '',
@@ -259,16 +294,25 @@ export const AdminEditorModals: React.FC<AdminEditorModalsProps> = ({
     };
   }, [siteModalOpen]);
 
-  // Hydrate Site form whenever modal opens
+  // Hydrate Site form ONLY when modal genuinely opens or editing target changes
+  // (NEVER reset on background GPS userLocation ticks or browser tab switches!)
   useEffect(() => {
-    if (!siteModalOpen) return;
-    setActiveLang('vi');
+    if (!siteModalOpen) {
+      siteHydratedKeyRef.current = null;
+      return;
+    }
+    const targetKey = editingSite ? `edit:${editingSite.id}` : 'create';
+    if (siteHydratedKeyRef.current === targetKey) return;
+    siteHydratedKeyRef.current = targetKey;
+
     setLangDropdownOpen(false);
     setTranslateNotice(null);
     setGeocodeCandidates([]);
     setGeocodeNotice(null);
     setNewPhotoUrlInput('');
+
     if (editingSite) {
+      setActiveLang('vi');
       const collectedImages: string[] = [];
       if (editingSite.coverImage?.trim()) {
         collectedImages.push(editingSite.coverImage.trim());
@@ -303,27 +347,88 @@ export const AdminEditorModals: React.FC<AdminEditorModalsProps> = ({
         unescoRecognized: Boolean(editingSite.unescoRecognized),
         translations: extractLocalizedDraftsFromSite(editingSite),
       });
-    } else {
-      setAddressLookupQuery('');
-      setSitePinnedAddress('');
-      setSiteForm({
-        id: '',
-        city: 'Quận 1 · TP.HCM',
-        district: 'Quận 1',
-        address: '',
-        lat: Number(userLocation[0].toFixed(5)),
-        lng: Number(userLocation[1].toFixed(5)),
-        category: 'monument',
-        ticketPrice: 'Miễn phí tham quan',
-        coverImage: '',
-        imageUrls: [],
-        rating: 4.7,
-        nationalSpecialMonument: false,
-        unescoRecognized: false,
-        translations: createEmptyLocalizedDrafts(),
-      });
+      return;
     }
-  }, [editingSite, siteModalOpen, userLocation]);
+
+    // Creating a new site: restore unsaved draft if present so switching tabs never loses work
+    if (inMemoryNewSiteDraft && hasMeaningfulSiteDraft(inMemoryNewSiteDraft.siteForm)) {
+      setSiteForm(inMemoryNewSiteDraft.siteForm);
+      setAddressLookupQuery(inMemoryNewSiteDraft.addressLookupQuery);
+      setSitePinnedAddress(inMemoryNewSiteDraft.sitePinnedAddress);
+      setActiveLang(inMemoryNewSiteDraft.activeLang || 'vi');
+      return;
+    }
+
+    const loc = latestUserLocationRef.current;
+    setActiveLang('vi');
+    setAddressLookupQuery('');
+    setSitePinnedAddress('');
+    setSiteForm({
+      id: '',
+      city: 'Quận 1 · TP.HCM',
+      district: 'Quận 1',
+      address: '',
+      lat: Number(loc[0].toFixed(5)),
+      lng: Number(loc[1].toFixed(5)),
+      category: 'monument',
+      ticketPrice: 'Miễn phí tham quan',
+      coverImage: '',
+      imageUrls: [],
+      rating: 4.7,
+      nationalSpecialMonument: false,
+      unescoRecognized: false,
+      translations: createEmptyLocalizedDrafts(),
+    });
+
+    // Also hydrate persisted draft from AsyncStorage if memory was cleared (e.g. reload)
+    let cancelled = false;
+    void AsyncStorage.getItem(NEW_SITE_DRAFT_STORAGE_KEY)
+      .then((raw) => {
+        if (cancelled || !raw) return;
+        const parsed = JSON.parse(raw) as SavedNewSiteDraft;
+        if (parsed?.siteForm && hasMeaningfulSiteDraft(parsed.siteForm)) {
+          inMemoryNewSiteDraft = parsed;
+          setSiteForm(parsed.siteForm);
+          setAddressLookupQuery(parsed.addressLookupQuery || '');
+          setSitePinnedAddress(parsed.sitePinnedAddress || '');
+          setActiveLang(parsed.activeLang || 'vi');
+        }
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [editingSite, siteModalOpen]);
+
+  // Auto-persist in-progress "Thêm di tích mới" draft so switching tabs or reloading keeps input safe
+  useEffect(() => {
+    if (!siteModalOpen || editingSite) return;
+    if (!hasMeaningfulSiteDraft(siteForm)) {
+      inMemoryNewSiteDraft = null;
+      return;
+    }
+    const payload: SavedNewSiteDraft = {
+      siteForm,
+      addressLookupQuery,
+      sitePinnedAddress,
+      activeLang,
+    };
+    inMemoryNewSiteDraft = payload;
+    const timer = setTimeout(() => {
+      void AsyncStorage.setItem(
+        NEW_SITE_DRAFT_STORAGE_KEY,
+        JSON.stringify(payload)
+      ).catch(() => {});
+    }, 300);
+    return () => clearTimeout(timer);
+  }, [
+    siteModalOpen,
+    editingSite,
+    siteForm,
+    addressLookupQuery,
+    sitePinnedAddress,
+    activeLang,
+  ]);
 
   const activeDraft = siteForm.translations[activeLang];
   const activeLangMeta = useMemo(
@@ -390,7 +495,11 @@ export const AdminEditorModals: React.FC<AdminEditorModalsProps> = ({
     const timer = setTimeout(async () => {
       setIsGeocodingSite(true);
       setGeocodeNotice(null);
-      const results = await geocodeAddressVietnam(q, controller.signal);
+      const results = await geocodeAddressVietnam(
+        q,
+        controller.signal,
+        latestUserLocationRef.current
+      );
       if (controller.signal.aborted) return;
       setIsGeocodingSite(false);
       if (results.length === 0) {
@@ -429,7 +538,11 @@ export const AdminEditorModals: React.FC<AdminEditorModalsProps> = ({
     const timer = setTimeout(async () => {
       setIsGeocodingRest(true);
       setRestGeocodeNotice(null);
-      const results = await geocodeAddressVietnam(q, controller.signal);
+      const results = await geocodeAddressVietnam(
+        q,
+        controller.signal,
+        latestUserLocationRef.current
+      );
       if (controller.signal.aborted) return;
       setIsGeocodingRest(false);
       if (results.length === 0) {
@@ -476,7 +589,11 @@ export const AdminEditorModals: React.FC<AdminEditorModalsProps> = ({
     siteGeoAbortRef.current = controller;
     setIsGeocodingSite(true);
     setGeocodeNotice(null);
-    const results = await geocodeAddressVietnam(q, controller.signal);
+    const results = await geocodeAddressVietnam(
+      q,
+      controller.signal,
+      latestUserLocationRef.current
+    );
     if (controller.signal.aborted) return;
     setIsGeocodingSite(false);
 
@@ -513,7 +630,11 @@ export const AdminEditorModals: React.FC<AdminEditorModalsProps> = ({
     restGeoAbortRef.current = controller;
     setIsGeocodingRest(true);
     setRestGeocodeNotice(null);
-    const results = await geocodeAddressVietnam(q, controller.signal);
+    const results = await geocodeAddressVietnam(
+      q,
+      controller.signal,
+      latestUserLocationRef.current
+    );
     if (controller.signal.aborted) return;
     setIsGeocodingRest(false);
 
@@ -760,9 +881,18 @@ export const AdminEditorModals: React.FC<AdminEditorModalsProps> = ({
     );
   };
 
-  // Hydrate Restaurant form whenever modal opens
+  // Hydrate Restaurant form ONLY when modal genuinely opens or editing target changes
   useEffect(() => {
-    if (!restModalOpen) return;
+    if (!restModalOpen) {
+      restHydratedKeyRef.current = null;
+      return;
+    }
+    const targetKey = editingRestaurant
+      ? `edit:${editingRestaurant.restaurant.id}`
+      : `create:${presetRestaurantSiteId || ''}`;
+    if (restHydratedKeyRef.current === targetKey) return;
+    restHydratedKeyRef.current = targetKey;
+
     setParentSiteQuery('');
     if (editingRestaurant) {
       setRestForm({
@@ -785,10 +915,12 @@ export const AdminEditorModals: React.FC<AdminEditorModalsProps> = ({
       setRestGeocodeCandidates([]);
       setRestGeocodeNotice(null);
     } else {
+      const currentSites = latestSitesRef.current;
+      const loc = latestUserLocationRef.current;
       const targetSite =
         (presetRestaurantSiteId
-          ? sites.find((s) => s.id === presetRestaurantSiteId)
-          : null) || sites[0];
+          ? currentSites.find((s) => s.id === presetRestaurantSiteId)
+          : null) || currentSites[0];
       const defaultRestAddress = targetSite?.city || 'Quận 1, TP.HCM';
       setRestForm({
         siteId: targetSite?.id || '',
@@ -797,8 +929,8 @@ export const AdminEditorModals: React.FC<AdminEditorModalsProps> = ({
         specialtyDishesText: 'Phở bò, Cơm tấm, Cà phê sữa đá',
         rating: 4.6,
         priceRange: '45.000đ – 120.000đ',
-        lat: Number((targetSite?.lat ?? userLocation[0]).toFixed(5)),
-        lng: Number((targetSite?.lng ?? userLocation[1]).toFixed(5)),
+        lat: Number((targetSite?.lat ?? loc[0]).toFixed(5)),
+        lng: Number((targetSite?.lng ?? loc[1]).toFixed(5)),
         address: defaultRestAddress,
         openHours: '07:00 – 21:30',
         imageUrl: DEFAULT_DINING_COVER,
@@ -808,13 +940,7 @@ export const AdminEditorModals: React.FC<AdminEditorModalsProps> = ({
       setRestGeocodeCandidates([]);
       setRestGeocodeNotice(null);
     }
-  }, [
-    editingRestaurant,
-    presetRestaurantSiteId,
-    restModalOpen,
-    sites,
-    userLocation,
-  ]);
+  }, [editingRestaurant, presetRestaurantSiteId, restModalOpen]);
 
   const existingMapPoints = useMemo<ExistingMapPoint[]>(
     () =>
@@ -913,6 +1039,10 @@ export const AdminEditorModals: React.FC<AdminEditorModalsProps> = ({
       : await adminCreateSite(builtSite);
     setIsSaving(false);
 
+    if (!editingSite) {
+      inMemoryNewSiteDraft = null;
+      void AsyncStorage.removeItem(NEW_SITE_DRAFT_STORAGE_KEY).catch(() => {});
+    }
     onUpsertSite(builtSite);
     onRecordActivity({
       action: editingSite ? 'update' : 'create',
@@ -1430,7 +1560,7 @@ export const AdminEditorModals: React.FC<AdminEditorModalsProps> = ({
                     }}
                     onSubmitEditing={handleGeocodeSiteAddress}
                     returnKeyType="search"
-                    placeholder="Gõ số nhà, tên đường, quận để xem gợi ý…"
+                    placeholder="Nhập số nhà, tên đường hoặc dán link Google Maps…"
                     placeholderTextColor={COLORS.inkMuted}
                     style={styles.addressSearchInput}
                   />
@@ -1503,6 +1633,19 @@ export const AdminEditorModals: React.FC<AdminEditorModalsProps> = ({
                         <Text style={styles.geocodeRowText} numberOfLines={2}>
                           {cand.shortAddress}
                         </Text>
+                        {cand.matchQuality === 'exact' ? (
+                          <View style={styles.geoQualityExact}>
+                            <Text style={styles.geoQualityExactText}>
+                              Chính xác
+                            </Text>
+                          </View>
+                        ) : cand.matchQuality === 'street' ? (
+                          <View style={styles.geoQualityStreet}>
+                            <Text style={styles.geoQualityStreetText}>
+                              Theo đường
+                            </Text>
+                          </View>
+                        ) : null}
                       </TouchableOpacity>
                     ))}
                   </View>
@@ -1845,7 +1988,7 @@ export const AdminEditorModals: React.FC<AdminEditorModalsProps> = ({
                     }}
                     onSubmitEditing={handleGeocodeRestAddress}
                     returnKeyType="search"
-                    placeholder="Gõ số nhà, tên đường, quận để xem gợi ý…"
+                    placeholder="Nhập số nhà, tên đường hoặc dán link Google Maps…"
                     placeholderTextColor={COLORS.inkMuted}
                     style={styles.addressSearchInput}
                   />
@@ -1917,6 +2060,19 @@ export const AdminEditorModals: React.FC<AdminEditorModalsProps> = ({
                         <Text style={styles.geocodeRowText} numberOfLines={2}>
                           {cand.shortAddress}
                         </Text>
+                        {cand.matchQuality === 'exact' ? (
+                          <View style={styles.geoQualityExact}>
+                            <Text style={styles.geoQualityExactText}>
+                              Chính xác
+                            </Text>
+                          </View>
+                        ) : cand.matchQuality === 'street' ? (
+                          <View style={styles.geoQualityStreet}>
+                            <Text style={styles.geoQualityStreetText}>
+                              Theo đường
+                            </Text>
+                          </View>
+                        ) : null}
                       </TouchableOpacity>
                     ))}
                   </View>
@@ -2307,6 +2463,34 @@ const styles = StyleSheet.create({
     fontSize: 12.5,
     color: COLORS.ink,
     lineHeight: 17,
+  },
+  geoQualityExact: {
+    paddingHorizontal: 7,
+    paddingVertical: 2,
+    borderRadius: RADII.pill,
+    backgroundColor: COLORS.accentSoft,
+    borderWidth: 1,
+    borderColor: COLORS.accentBorder,
+  },
+  geoQualityExactText: {
+    fontFamily: ADMIN_SANS_FONT,
+    fontSize: 10,
+    fontWeight: '700',
+    color: COLORS.accentDeep,
+  },
+  geoQualityStreet: {
+    paddingHorizontal: 7,
+    paddingVertical: 2,
+    borderRadius: RADII.pill,
+    backgroundColor: COLORS.amberBg,
+    borderWidth: 1,
+    borderColor: COLORS.amberBorder,
+  },
+  geoQualityStreetText: {
+    fontFamily: ADMIN_SANS_FONT,
+    fontSize: 10,
+    fontWeight: '700',
+    color: COLORS.amber,
   },
   pickPhotoBtn: {
     flexDirection: 'row',

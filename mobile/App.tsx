@@ -119,6 +119,12 @@ import {
   WeatherSnapshot,
   fetchLiveWeather,
 } from './src/services/weatherService';
+import {
+  CATALOG_OVERRIDES_STORAGE_KEY,
+  fetchMergedCatalogSites,
+  persistLocalSiteDelete,
+  persistLocalSiteUpsert,
+} from './src/services/catalogService';
 import { MapExplorer } from './src/components/MapExplorer';
 import {
   HeritageDetailModal,
@@ -296,6 +302,74 @@ function SmartHeritageAppContent() {
       cancelled = true;
     };
   }, []);
+
+  const syncCatalogFromBackend = useCallback(async () => {
+    const { sites } = await fetchMergedCatalogSites(HERITAGE_SITES);
+    setCatalogSites(sites);
+  }, []);
+
+  // Đồng bộ danh mục di tích & quán ăn live từ Backend (`/api/v1/sites`) + bộ nhớ cục bộ
+  // mỗi khi khởi động, đổi vai trò (Admin <-> Du khách), hoặc chuyển giữa các tab trình duyệt
+  useEffect(() => {
+    void syncCatalogFromBackend();
+  }, [
+    syncCatalogFromBackend,
+    authState.isAuthenticated,
+    authState.profile?.role,
+    adminPreviewAsUser,
+  ]);
+
+  useEffect(() => {
+    const appSub = AppState.addEventListener('change', (state) => {
+      if (state === 'active') {
+        void syncCatalogFromBackend();
+      }
+    });
+
+    let removeWebListeners: (() => void) | undefined;
+    if (Platform.OS === 'web') {
+      const doc = (
+        globalThis as unknown as {
+          document?: {
+            visibilityState?: string;
+            addEventListener?: (ev: string, fn: () => void) => void;
+            removeEventListener?: (ev: string, fn: () => void) => void;
+          };
+        }
+      ).document;
+      const win = globalThis as unknown as {
+        addEventListener?: (
+          ev: string,
+          fn: (e: { key?: string | null }) => void
+        ) => void;
+        removeEventListener?: (
+          ev: string,
+          fn: (e: { key?: string | null }) => void
+        ) => void;
+      };
+      const onVis = () => {
+        if (doc?.visibilityState === 'visible') {
+          void syncCatalogFromBackend();
+        }
+      };
+      const onStorage = (e: { key?: string | null }) => {
+        if (!e.key || e.key === CATALOG_OVERRIDES_STORAGE_KEY) {
+          void syncCatalogFromBackend();
+        }
+      };
+      doc?.addEventListener?.('visibilitychange', onVis);
+      win.addEventListener?.('storage', onStorage);
+      removeWebListeners = () => {
+        doc?.removeEventListener?.('visibilitychange', onVis);
+        win.removeEventListener?.('storage', onStorage);
+      };
+    }
+
+    return () => {
+      appSub.remove();
+      removeWebListeners?.();
+    };
+  }, [syncCatalogFromBackend]);
 
   useEffect(() => {
     let mounted = true;
@@ -487,8 +561,9 @@ function SmartHeritageAppContent() {
 
   const nearbySitesWithMetrics = useMemo(() => {
     const q = normalizeVietnamese(searchQuery);
-    return rawNearbySites.filter(({ site }) => {
-      if (selectedCategory !== 'all' && site.category !== selectedCategory) {
+    const sourceList = q ? allSitesWithMetrics : rawNearbySites;
+    return sourceList.filter(({ site }) => {
+      if (!q && selectedCategory !== 'all' && site.category !== selectedCategory) {
         return false;
       }
       if (!q) return true;
@@ -507,7 +582,7 @@ function SmartHeritageAppContent() {
       );
       return matchesName || matchesFood;
     });
-  }, [rawNearbySites, selectedCategory, searchQuery, selectedLanguage]);
+  }, [allSitesWithMetrics, rawNearbySites, selectedCategory, searchQuery, selectedLanguage]);
 
   // Escape key on Web closes Smart Search dropdown cleanly
   useEffect(() => {
@@ -1133,6 +1208,7 @@ function SmartHeritageAppContent() {
   }, []);
 
   const handleAdminUpsertSite = useCallback((nextSite: HeritageSite) => {
+    void persistLocalSiteUpsert(nextSite);
     setCatalogSites((prev) => {
       const exists = prev.some((s) => s.id === nextSite.id);
       if (exists) {
@@ -1143,6 +1219,7 @@ function SmartHeritageAppContent() {
   }, []);
 
   const handleAdminDeleteSite = useCallback((siteId: string) => {
+    void persistLocalSiteDelete(siteId);
     setCatalogSites((prev) => prev.filter((s) => s.id !== siteId));
     setSelectedSite((prev) => (prev?.id === siteId ? null : prev));
   }, []);
@@ -1155,7 +1232,7 @@ function SmartHeritageAppContent() {
           const exists = site.nearbyRestaurants.some(
             (r) => r.id === nextRestaurant.id
           );
-          return {
+          const updatedSite: HeritageSite = {
             ...site,
             nearbyRestaurants: exists
               ? site.nearbyRestaurants.map((r) =>
@@ -1163,6 +1240,8 @@ function SmartHeritageAppContent() {
                 )
               : [nextRestaurant, ...site.nearbyRestaurants],
           };
+          void persistLocalSiteUpsert(updatedSite);
+          return updatedSite;
         })
       );
     },
@@ -1172,16 +1251,17 @@ function SmartHeritageAppContent() {
   const handleAdminDeleteRestaurant = useCallback(
     (siteId: string, restaurantId: string) => {
       setCatalogSites((prev) =>
-        prev.map((site) =>
-          site.id === siteId
-            ? {
-                ...site,
-                nearbyRestaurants: site.nearbyRestaurants.filter(
-                  (r) => r.id !== restaurantId
-                ),
-              }
-            : site
-        )
+        prev.map((site) => {
+          if (site.id !== siteId) return site;
+          const updatedSite: HeritageSite = {
+            ...site,
+            nearbyRestaurants: site.nearbyRestaurants.filter(
+              (r) => r.id !== restaurantId
+            ),
+          };
+          void persistLocalSiteUpsert(updatedSite);
+          return updatedSite;
+        })
       );
     },
     []
