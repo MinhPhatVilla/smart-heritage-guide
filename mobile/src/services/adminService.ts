@@ -6,7 +6,7 @@ import {
   SUPPORTED_LANGUAGES,
   SupportedLanguage,
 } from '../types/heritage';
-import { ApiResult, apiRequest, getApiBaseUrl } from './apiClient';
+import { ApiResult, apiRequest, getApiBaseUrl, shouldTryBackendProxy } from './apiClient';
 
 export interface BackendHealthStatus {
   status: string;
@@ -161,12 +161,38 @@ export interface AdminSiteFormInput {
   translations: AdminTranslationsDraftMap;
 }
 
+export type GeocodeMatchQuality = 'exact' | 'street' | 'place' | 'area';
+
 export interface GeocodedAddressResult {
   lat: number;
   lng: number;
   displayName: string;
   shortAddress: string;
   districtCity?: string;
+  matchQuality?: GeocodeMatchQuality;
+  provider?: string;
+}
+
+interface BackendGeocodeSuggestResponse {
+  query: string;
+  provider: string;
+  items: Array<{
+    lat: number;
+    lng: number;
+    short_address: string;
+    display_name: string;
+    district_city?: string | null;
+    match_quality?: GeocodeMatchQuality;
+    provider?: string;
+  }>;
+}
+
+interface BackendGeocodeReverseResponse {
+  lat: number;
+  lng: number;
+  short_address: string;
+  district_city?: string | null;
+  provider?: string;
 }
 
 interface NominatimAddress {
@@ -278,16 +304,66 @@ async function queryNominatim(
 }
 
 /**
- * Tìm gợi ý địa chỉ cụ thể (số nhà, tên đường, phường/quận) tại Việt Nam.
- * Hỗ trợ AbortSignal để tự hủy request cũ khi người dùng gõ tiếp (tránh race-condition).
+ * Tìm gợi ý địa chỉ cụ thể (số nhà, tên đường, phường/quận hoặc dán link Google Maps) tại Việt Nam.
+ * Ưu tiên Backend Multi-Provider Proxy (Goong -> ArcGIS nội suy số nhà -> Nominatim),
+ * tự fallback về Nominatim trực tiếp nếu Backend offline.
  */
 export async function geocodeAddressVietnam(
   rawQuery: string,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  biasLocation?: [number, number]
 ): Promise<GeocodedAddressResult[]> {
   const cleaned = rawQuery.trim();
   if (!cleaned || signal?.aborted) return [];
 
+  // 1. Ưu tiên gọi Backend Geocoding Proxy (chính xác từng số nhà, không bị rate-limit trình duyệt)
+  if (shouldTryBackendProxy()) {
+    try {
+      const qs = new URLSearchParams({ q: cleaned, limit: '5' });
+      if (biasLocation) {
+        qs.set('lat', String(Number(biasLocation[0].toFixed(5))));
+        qs.set('lng', String(Number(biasLocation[1].toFixed(5))));
+      }
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 6500);
+      const onAbort = () => controller.abort();
+      signal?.addEventListener('abort', onAbort);
+      try {
+        const resp = await fetch(
+          `${getApiBaseUrl()}/api/v1/routing/geocode/suggest?${qs.toString()}`,
+          {
+            method: 'GET',
+            headers: { Accept: 'application/json' },
+            signal: controller.signal,
+          }
+        );
+        if (resp.ok && !signal?.aborted) {
+          const data = (await resp.json()) as BackendGeocodeSuggestResponse;
+          if (Array.isArray(data?.items) && data.items.length > 0) {
+            return data.items.map((it) => ({
+              lat: Number(it.lat),
+              lng: Number(it.lng),
+              shortAddress: it.short_address || it.display_name,
+              displayName: it.display_name || it.short_address,
+              districtCity: it.district_city || undefined,
+              matchQuality: it.match_quality || 'place',
+              provider: it.provider || data.provider,
+            }));
+          }
+          // Backend đã trả kết quả rỗng hợp lệ -> không cần spam Nominatim trực tiếp nữa
+          return [];
+        }
+      } finally {
+        clearTimeout(timer);
+        signal?.removeEventListener('abort', onAbort);
+      }
+    } catch {
+      if (signal?.aborted) return [];
+      // Backend offline -> fallback Nominatim bên dưới
+    }
+  }
+
+  // 2. Offline / Direct Fallback
   const first = await queryNominatim(cleaned, signal);
   if (first.length > 0 || signal?.aborted) return first;
 
@@ -304,6 +380,35 @@ export async function geocodeAddressVietnam(
     return queryNominatim(`${cleaned}, TP. Hồ Chí Minh`, signal);
   }
   return [];
+}
+
+/**
+ * Tra ngược tọa độ (lat, lng) khi Admin chạm hoặc kéo ghim trên bản đồ sang địa chỉ cụ thể.
+ */
+export async function reverseGeocodeVietnam(
+  lat: number,
+  lng: number
+): Promise<{ shortAddress: string; districtCity?: string } | null> {
+  if (!Number.isFinite(lat) || !Number.isFinite(lng)) return null;
+  if (!shouldTryBackendProxy()) return null;
+
+  const res = await apiRequest<BackendGeocodeReverseResponse>(
+    '/api/v1/routing/geocode/reverse',
+    {
+      method: 'GET',
+      skipAuth: true,
+      timeoutMs: 5500,
+      query: {
+        lat: Number(lat.toFixed(6)),
+        lng: Number(lng.toFixed(6)),
+      },
+    }
+  );
+  if (!res.ok || !res.data?.short_address) return null;
+  return {
+    shortAddress: res.data.short_address,
+    districtCity: res.data.district_city || undefined,
+  };
 }
 
 export interface AdminTranslateSiteApiResponse {

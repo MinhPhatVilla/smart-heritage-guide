@@ -29,6 +29,7 @@ import {
 import {
   GeocodedAddressResult,
   geocodeAddressVietnam,
+  reverseGeocodeVietnam,
 } from '../services/adminService';
 import {
   HCMC_BOUNDARY_RINGS,
@@ -343,27 +344,38 @@ export const AdminMapPickerModal: React.FC<AdminMapPickerModalProps> = ({
     [visible]
   );
 
+  const latestUserLocRef = useRef<[number, number]>(userLocation);
+  latestUserLocRef.current = userLocation;
+  const mapInitKeyRef = useRef<string | null>(null);
+
   useEffect(() => {
-    if (visible) {
-      const safeLat =
-        Number.isFinite(initialLat) && Math.abs(initialLat) > 1
-          ? initialLat
-          : userLocation[0];
-      const safeLng =
-        Number.isFinite(initialLng) && Math.abs(initialLng) > 1
-          ? initialLng
-          : userLocation[1];
-      setPickedLat(Number(safeLat.toFixed(6)));
-      setPickedLng(Number(safeLng.toFixed(6)));
-      setSuggestedPlace('');
-      setSuggestedCity('');
-      setAddressQuery('');
-      setPinnedAddress('');
-      setSearchResults([]);
-      setSearchError(null);
-      setIsReady(false);
+    if (!visible) {
+      mapInitKeyRef.current = null;
+      return;
     }
-  }, [visible, initialLat, initialLng, userLocation]);
+    const key = `${initialLat}:${initialLng}`;
+    if (mapInitKeyRef.current === key) return;
+    mapInitKeyRef.current = key;
+
+    const loc = latestUserLocRef.current;
+    const safeLat =
+      Number.isFinite(initialLat) && Math.abs(initialLat) > 1
+        ? initialLat
+        : loc[0];
+    const safeLng =
+      Number.isFinite(initialLng) && Math.abs(initialLng) > 1
+        ? initialLng
+        : loc[1];
+    setPickedLat(Number(safeLat.toFixed(6)));
+    setPickedLng(Number(safeLng.toFixed(6)));
+    setSuggestedPlace('');
+    setSuggestedCity('');
+    setAddressQuery('');
+    setPinnedAddress('');
+    setSearchResults([]);
+    setSearchError(null);
+    setIsReady(false);
+  }, [visible, initialLat, initialLng]);
 
   const htmlContent = useMemo(
     () =>
@@ -402,6 +414,19 @@ export const AdminMapPickerModal: React.FC<AdminMapPickerModalProps> = ({
     [mapId]
   );
 
+  const reverseSeqRef = useRef<number>(0);
+
+  const triggerReverseForCoord = useCallback((lat: number, lng: number) => {
+    const seq = ++reverseSeqRef.current;
+    void reverseGeocodeVietnam(lat, lng).then((rev) => {
+      if (seq !== reverseSeqRef.current || !rev) return;
+      setSuggestedPlace(rev.shortAddress);
+      if (rev.districtCity) {
+        setSuggestedCity(rev.districtCity);
+      }
+    });
+  }, []);
+
   const handleBridgeMsg = useCallback(
     (raw: unknown) => {
       let msg: PickerBridgeMsg | null = null;
@@ -422,9 +447,11 @@ export const AdminMapPickerModal: React.FC<AdminMapPickerModalProps> = ({
         if (msg.placeName) {
           setSuggestedPlace(msg.placeName);
         }
+        // Tự tra ngược tọa độ vừa thả ghim để hiển thị đúng số nhà / tên đường
+        triggerReverseForCoord(msg.lat, msg.lng);
       }
     },
-    [mapId]
+    [mapId, triggerReverseForCoord]
   );
 
   useEffect(() => {
@@ -483,7 +510,11 @@ export const AdminMapPickerModal: React.FC<AdminMapPickerModalProps> = ({
     const timer = setTimeout(async () => {
       setIsSearchingAddress(true);
       setSearchError(null);
-      const results = await geocodeAddressVietnam(q, controller.signal);
+      const results = await geocodeAddressVietnam(
+        q,
+        controller.signal,
+        latestUserLocRef.current
+      );
       if (controller.signal.aborted) return;
       setIsSearchingAddress(false);
       if (results.length === 0) {
@@ -525,7 +556,11 @@ export const AdminMapPickerModal: React.FC<AdminMapPickerModalProps> = ({
     mapSearchAbortRef.current = controller;
     setIsSearchingAddress(true);
     setSearchError(null);
-    const results = await geocodeAddressVietnam(q, controller.signal);
+    const results = await geocodeAddressVietnam(
+      q,
+      controller.signal,
+      latestUserLocRef.current
+    );
     if (controller.signal.aborted) return;
     setIsSearchingAddress(false);
 
@@ -571,7 +606,7 @@ export const AdminMapPickerModal: React.FC<AdminMapPickerModalProps> = ({
               }}
               onSubmitEditing={handleSearchAddress}
               returnKeyType="search"
-              placeholder="Gõ số nhà, tên đường, quận để xem gợi ý…"
+              placeholder="Nhập số nhà, tên đường hoặc dán link Google Maps…"
               placeholderTextColor={COLORS.inkMuted}
               style={styles.searchInput}
             />
@@ -635,6 +670,15 @@ export const AdminMapPickerModal: React.FC<AdminMapPickerModalProps> = ({
                   <Text style={styles.resultText} numberOfLines={2}>
                     {item.shortAddress}
                   </Text>
+                  {item.matchQuality === 'exact' ? (
+                    <View style={styles.qualityPillExact}>
+                      <Text style={styles.qualityTextExact}>Chính xác</Text>
+                    </View>
+                  ) : item.matchQuality === 'street' ? (
+                    <View style={styles.qualityPillStreet}>
+                      <Text style={styles.qualityTextStreet}>Theo đường</Text>
+                    </View>
+                  ) : null}
                 </TouchableOpacity>
               ))}
             </View>
@@ -871,6 +915,34 @@ const styles = StyleSheet.create({
     fontSize: 12.5,
     color: COLORS.ink,
     lineHeight: 17,
+  },
+  qualityPillExact: {
+    paddingHorizontal: 7,
+    paddingVertical: 2,
+    borderRadius: RADII.pill,
+    backgroundColor: COLORS.accentSoft,
+    borderWidth: 1,
+    borderColor: COLORS.accentBorder,
+  },
+  qualityTextExact: {
+    fontFamily: ADMIN_SANS_FONT,
+    fontSize: 10,
+    fontWeight: '700',
+    color: COLORS.accentDeep,
+  },
+  qualityPillStreet: {
+    paddingHorizontal: 7,
+    paddingVertical: 2,
+    borderRadius: RADII.pill,
+    backgroundColor: COLORS.amberBg,
+    borderWidth: 1,
+    borderColor: COLORS.amberBorder,
+  },
+  qualityTextStreet: {
+    fontFamily: ADMIN_SANS_FONT,
+    fontSize: 10,
+    fontWeight: '700',
+    color: COLORS.amber,
   },
   closeBtn: {
     width: 36,
