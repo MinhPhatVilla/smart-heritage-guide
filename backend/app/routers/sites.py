@@ -129,7 +129,16 @@ async def list_sites(
     db: AsyncSession = Depends(get_db),
 ) -> HeritageSiteListResponse:
     """List heritage sites with spatial filtering, category/district filtering, and keyword search."""
-    stmt = select(HeritageSite).options(selectinload(HeritageSite.restaurants))
+    deleted_rows = (
+        await db.execute(select(HeritageSite.id).where(HeritageSite.is_deleted.is_(True)))
+    ).scalars().all()
+    deleted_ids = list(deleted_rows)
+
+    stmt = (
+        select(HeritageSite)
+        .options(selectinload(HeritageSite.restaurants))
+        .where(HeritageSite.is_deleted.is_(False))
+    )
     if category:
         stmt = stmt.where(HeritageSite.category == category.strip())
 
@@ -161,7 +170,7 @@ async def list_sites(
         sites.sort(key=lambda s: (-float(s.rating), -int(s.review_count), s.id))
         items = [_serialize_site(site) for site in sites]
 
-    return HeritageSiteListResponse(total=len(items), items=items)
+    return HeritageSiteListResponse(total=len(items), items=items, deleted_ids=deleted_ids)
 
 
 @router.get(
@@ -179,7 +188,7 @@ async def get_site_detail(
     stmt = (
         select(HeritageSite)
         .options(selectinload(HeritageSite.restaurants))
-        .where(HeritageSite.id == site_id)
+        .where(HeritageSite.id == site_id, HeritageSite.is_deleted.is_(False))
     )
     site = (await db.execute(stmt)).scalar_one_or_none()
     if site is None:
@@ -263,7 +272,10 @@ async def list_site_reviews(
             selectinload(VisitedJourney.user),
             selectinload(VisitedJourney.photos),
         )
-        .where(VisitedJourney.site_id == site_id)
+        .where(
+            VisitedJourney.site_id == site_id,
+            VisitedJourney.is_hidden.is_(False),
+        )
         .order_by(VisitedJourney.visited_at.desc())
         .limit(limit)
     )

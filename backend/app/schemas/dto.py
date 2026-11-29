@@ -11,7 +11,7 @@ SupportedLanguage = Literal["vi", "en", "fr", "zh", "ja"]
 HeritageCategory = Literal["imperial", "temple", "museum", "monument", "ancient_town"]
 MealSlot = Literal["breakfast", "lunch", "dinner", "cafe"]
 VerificationStatus = Literal["verified", "simulated", "flagged"]
-UserRole = Literal["user", "admin"]
+UserRole = Literal["user", "editor", "admin"]
 TravelMode = Literal["walking", "motorbike", "car"]
 
 
@@ -76,6 +76,20 @@ class AuthTokenResponse(BaseModel):
     expires_in: int
     auth_provider: Literal["supabase", "local"] = "local"
     profile: ProfileOut
+
+
+class RefreshTokenRequest(BaseModel):
+    refresh_token: Optional[str] = Field(default=None, max_length=4096)
+
+
+class ChangePasswordRequest(BaseModel):
+    current_password: str = Field(..., min_length=1, max_length=128)
+    new_password: str = Field(..., min_length=6, max_length=128)
+
+
+class ChangePasswordResponse(BaseModel):
+    updated: bool = True
+    message: str
 
 
 # ---------------------------------------------------------------------------
@@ -157,6 +171,7 @@ class HeritageSiteOut(ORMBase):
 class HeritageSiteListResponse(BaseModel):
     total: int
     items: list[HeritageSiteOut]
+    deleted_ids: list[str] = Field(default_factory=list)
 
 
 class SiteReviewPhotoOut(ORMBase):
@@ -605,3 +620,93 @@ class MyLeaderboardResponse(BaseModel):
     total_users: int
     unlocked_badges: list[BadgeOut] = Field(default_factory=list)
     upcoming_badges: list[BadgeOut] = Field(default_factory=list)
+
+
+# ---------------------------------------------------------------------------
+# Admin Media Upload, Moderation, User Management & Live Analytics
+# ---------------------------------------------------------------------------
+class AdminMediaUploadRequest(BaseModel):
+    image_base64: str = Field(..., min_length=16)
+    mime_type: str = Field(default="image/jpeg", max_length=64)
+    filename: Optional[str] = Field(default=None, max_length=255)
+    entity_type: Literal["site", "restaurant"] = "site"
+
+
+class AdminMediaUploadResponse(BaseModel):
+    public_url: str
+    storage_path: str
+    provider: Literal["supabase", "local"]
+    size_bytes: int
+    mime_type: str
+
+
+class AdminTopSiteStat(BaseModel):
+    site_id: str
+    site_name: str
+    city: str
+    rating: float
+    review_count: int
+    checkins_count: int
+
+
+class AdminAnalyticsResponse(BaseModel):
+    users_total: int
+    users_by_role: dict[str, int] = Field(default_factory=dict)
+    active_sites_count: int
+    deleted_sites_count: int
+    restaurants_count: int
+    journeys_total: int
+    verified_count: int
+    pending_count: int
+    flagged_count: int
+    hidden_reviews_count: int
+    average_rating: float
+    top_sites: list[AdminTopSiteStat] = Field(default_factory=list)
+
+
+class AdminReviewItemOut(BaseModel):
+    id: str
+    site_id: str
+    site_name: str
+    user_id: str
+    author_name: str
+    author_email: Optional[str] = None
+    rating: int
+    comment: str = ""
+    visited_at: datetime
+    verification_status: str = "verified"
+    verification_score: float = 100.0
+    is_hidden: bool = False
+    photos: list[SiteReviewPhotoOut] = Field(default_factory=list)
+
+
+class AdminReviewListResponse(BaseModel):
+    total: int
+    items: list[AdminReviewItemOut] = Field(default_factory=list)
+
+
+class AdminReviewUpdateRequest(BaseModel):
+    verification_status: Optional[Literal["verified", "pending", "flagged", "simulated"]] = None
+    is_hidden: Optional[bool] = None
+
+
+class AdminUserOut(ORMBase):
+    id: str
+    email: Optional[str] = None
+    display_name: str
+    avatar_url: Optional[str] = None
+    role: str = "user"
+    preferred_language: str = "vi"
+    verified_sites_count: int = 0
+    total_verified_walking_meters: int = 0
+    journeys_count: int = 0
+    created_at: datetime
+
+
+class AdminUserListResponse(BaseModel):
+    total: int
+    items: list[AdminUserOut] = Field(default_factory=list)
+
+
+class AdminUserRoleUpdateRequest(BaseModel):
+    role: UserRole
