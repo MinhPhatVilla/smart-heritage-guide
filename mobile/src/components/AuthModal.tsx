@@ -19,6 +19,7 @@ import {
   LogIn,
   LogOut,
   MapPin,
+  PenSquare,
   ShieldCheck,
   User,
   UserPlus,
@@ -49,6 +50,42 @@ export interface AuthModalProps {
 }
 
 type AuthTabMode = 'login' | 'register';
+
+interface DemoRoleAccount {
+  role: 'admin' | 'editor' | 'user';
+  label: string;
+  desc: string;
+  email: string;
+  password: string;
+  fallbackName: string;
+}
+
+const DEMO_ROLE_ACCOUNTS: DemoRoleAccount[] = [
+  {
+    role: 'admin',
+    label: 'Quản trị viên',
+    desc: 'Toàn quyền CRUD, xóa, kiểm duyệt & phân quyền',
+    email: 'admin@smartheritage.vn',
+    password: 'AdminHeritage@2026',
+    fallbackName: 'Quản Trị Viên Di Sản',
+  },
+  {
+    role: 'editor',
+    label: 'Biên tập viên',
+    desc: 'Thêm & sửa di tích, quán ăn, ảnh và 5 ngôn ngữ',
+    email: 'editor@smartheritage.vn',
+    password: 'EditorHeritage@2026',
+    fallbackName: 'Biên Tập Viên Di Sản',
+  },
+  {
+    role: 'user',
+    label: 'Du khách',
+    desc: 'Khám phá, check-in hành trình, đánh giá & xếp hạng',
+    email: 'demo@smartheritage.vn',
+    password: 'DemoHeritage@2026',
+    fallbackName: 'Minh Anh · Explorer',
+  },
+];
 
 export const AuthModal: React.FC<AuthModalProps> = ({
   visible,
@@ -143,34 +180,47 @@ export const AuthModal: React.FC<AuthModalProps> = ({
     }
   };
 
-  const handleQuickAdminDemoLogin = async () => {
+  const handlePrefillRole = (account: DemoRoleAccount) => {
+    setMode('login');
     setErrorMsg(null);
+    setEmail(account.email);
+    setPassword(account.password);
+  };
+
+  const handleQuickRoleLogin = async (account: DemoRoleAccount) => {
+    setMode('login');
+    setErrorMsg(null);
+    setEmail(account.email);
+    setPassword(account.password);
     setIsSubmitting(true);
-    const result = await loginAccount(
-      'admin@smartheritage.vn',
-      'AdminHeritage@2026'
-    );
+    const result = await loginAccount(account.email, account.password);
     setIsSubmitting(false);
 
     if (result.ok) {
+      setPassword('');
       onAuthSuccess(result.data.profile);
       return;
     }
 
-    // Fallback chế độ Local Admin Preview khi Backend chưa bật, giúp test ngay UI Quản trị Mobile
-    onAuthSuccess({
-      id: 'local-admin-preview',
-      email: 'admin@smartheritage.vn',
-      display_name: 'Quản trị Di sản TP.HCM',
-      avatar_url: null,
-      role: 'admin',
-      preferred_language: selectedLanguage,
-      preferred_categories: ['monument', 'museum'],
-      total_verified_walking_seconds: 0,
-      total_verified_walking_meters: 0,
-      verified_sites_count: 0,
-      created_at: new Date().toISOString(),
-    });
+    // Fallback chế độ Local Preview khi Backend chưa bật, giúp kiểm thử ngay cả 3 vai trò
+    if (result.isOffline) {
+      onAuthSuccess({
+        id: `local-${account.role}-preview`,
+        email: account.email,
+        display_name: account.fallbackName,
+        avatar_url: null,
+        role: account.role,
+        preferred_language: selectedLanguage,
+        preferred_categories: ['monument', 'museum'],
+        total_verified_walking_seconds: 0,
+        total_verified_walking_meters: 0,
+        verified_sites_count: 0,
+        created_at: new Date().toISOString(),
+      });
+      return;
+    }
+
+    setErrorMsg(result.error);
   };
 
   const handleLogoutPress = async () => {
@@ -566,18 +616,93 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                   </TouchableOpacity>
                 </View>
 
-                {/* Quick Admin Demo Access */}
-                <TouchableOpacity
-                  onPress={handleQuickAdminDemoLogin}
-                  disabled={isSubmitting}
-                  style={styles.quickAdminBtn}
-                  activeOpacity={0.8}
-                >
-                  <ShieldCheck size={15} color={COLORS.accent} />
-                  <Text style={styles.quickAdminBtnText}>
-                    Vào giao diện Quản trị (Admin Demo)
+                {/* Quick Role Accounts Card (Admin / Editor / User) */}
+                <View style={styles.demoRolesCard}>
+                  <View style={styles.demoRolesHeader}>
+                    <ShieldCheck size={15} color={COLORS.accentDeep} />
+                    <Text style={styles.demoRolesTitle}>
+                      Tài khoản mẫu theo vai trò
+                    </Text>
+                  </View>
+                  <Text style={styles.demoRolesSub}>
+                    Chạm &ldquo;Điền sẵn&rdquo; để nhập tự động hoặc &ldquo;Vào
+                    ngay&rdquo; để đăng nhập 1 chạm.
                   </Text>
-                </TouchableOpacity>
+
+                  <View style={styles.demoRolesList}>
+                    {DEMO_ROLE_ACCOUNTS.map((acc) => {
+                      const isAdminAcc = acc.role === 'admin';
+                      const isEditorAcc = acc.role === 'editor';
+                      return (
+                        <View key={acc.role} style={styles.demoRoleItem}>
+                          <View style={styles.demoRoleTopRow}>
+                            <View
+                              style={[
+                                styles.demoRoleBadge,
+                                isAdminAcc
+                                  ? styles.demoRoleBadgeAdmin
+                                  : isEditorAcc
+                                    ? styles.demoRoleBadgeEditor
+                                    : styles.demoRoleBadgeUser,
+                              ]}
+                            >
+                              {isAdminAcc ? (
+                                <ShieldCheck size={12} color={COLORS.accentDeep} />
+                              ) : isEditorAcc ? (
+                                <PenSquare size={12} color="#92600E" />
+                              ) : (
+                                <User size={12} color={COLORS.inkSecondary} />
+                              )}
+                              <Text
+                                style={[
+                                  styles.demoRoleBadgeText,
+                                  isAdminAcc
+                                    ? { color: COLORS.accentDeep }
+                                    : isEditorAcc
+                                      ? { color: '#92600E' }
+                                      : { color: COLORS.inkSecondary },
+                                ]}
+                              >
+                                {acc.label}
+                              </Text>
+                            </View>
+                            <View style={styles.demoRoleBtns}>
+                              <TouchableOpacity
+                                onPress={() => handlePrefillRole(acc)}
+                                disabled={isSubmitting}
+                                style={styles.demoPrefillBtn}
+                                activeOpacity={0.8}
+                              >
+                                <Text style={styles.demoPrefillBtnText}>
+                                  Điền sẵn
+                                </Text>
+                              </TouchableOpacity>
+                              <TouchableOpacity
+                                onPress={() => handleQuickRoleLogin(acc)}
+                                disabled={isSubmitting}
+                                style={styles.demoEnterBtn}
+                                activeOpacity={0.85}
+                              >
+                                <Text style={styles.demoEnterBtnText}>
+                                  Vào ngay
+                                </Text>
+                              </TouchableOpacity>
+                            </View>
+                          </View>
+
+                          <Text style={styles.demoRoleDesc}>{acc.desc}</Text>
+                          <Text
+                            style={styles.demoRoleCreds}
+                            selectable
+                            numberOfLines={1}
+                          >
+                            {acc.email} · {acc.password}
+                          </Text>
+                        </View>
+                      );
+                    })}
+                  </View>
+                </View>
 
                 <TouchableOpacity
                   onPress={onClose}
@@ -950,5 +1075,111 @@ const styles = StyleSheet.create({
   pwMsgText: {
     fontSize: 12,
     fontWeight: '600',
+  },
+  demoRolesCard: {
+    backgroundColor: COLORS.surface,
+    borderRadius: RADII.lg,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    padding: SPACING.md,
+    gap: 8,
+    ...SHADOWS.card,
+  },
+  demoRolesHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 7,
+  },
+  demoRolesTitle: {
+    fontSize: 14,
+    fontWeight: '700',
+    color: COLORS.ink,
+  },
+  demoRolesSub: {
+    fontSize: 12,
+    lineHeight: 17,
+    color: COLORS.inkMuted,
+  },
+  demoRolesList: {
+    gap: 8,
+    marginTop: 2,
+  },
+  demoRoleItem: {
+    backgroundColor: COLORS.bg,
+    borderRadius: RADII.md,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    padding: 10,
+    gap: 5,
+  },
+  demoRoleTopRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+  },
+  demoRoleBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    paddingHorizontal: 9,
+    paddingVertical: 4,
+    borderRadius: RADII.pill,
+  },
+  demoRoleBadgeAdmin: {
+    backgroundColor: COLORS.accentSoft,
+  },
+  demoRoleBadgeEditor: {
+    backgroundColor: '#FEF3C7',
+  },
+  demoRoleBadgeUser: {
+    backgroundColor: COLORS.surfaceMuted,
+  },
+  demoRoleBadgeText: {
+    fontSize: 11.5,
+    fontWeight: '700',
+  },
+  demoRoleBtns: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  demoPrefillBtn: {
+    height: 30,
+    paddingHorizontal: 10,
+    borderRadius: RADII.pill,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    backgroundColor: COLORS.surface,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  demoPrefillBtnText: {
+    fontSize: 11.5,
+    fontWeight: '600',
+    color: COLORS.inkSecondary,
+  },
+  demoEnterBtn: {
+    height: 30,
+    paddingHorizontal: 11,
+    borderRadius: RADII.pill,
+    backgroundColor: COLORS.accent,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  demoEnterBtnText: {
+    fontSize: 11.5,
+    fontWeight: '700',
+    color: COLORS.white,
+  },
+  demoRoleDesc: {
+    fontSize: 12,
+    color: COLORS.inkSecondary,
+    lineHeight: 17,
+  },
+  demoRoleCreds: {
+    fontSize: 11.5,
+    color: COLORS.inkMuted,
+    fontFamily: Platform.OS === 'ios' ? 'Menlo' : 'monospace',
   },
 });
