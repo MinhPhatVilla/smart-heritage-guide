@@ -825,3 +825,55 @@ class ItineraryReplanResponse(BaseModel):
     diff_summary: ItineraryDiffSummaryDTO
     recommended_plan: MultiDayItineraryResponse
     alternatives: list[ItineraryAlternativeDTO] = Field(default_factory=list)
+
+
+# ---------------------------------------------------------------------------
+# Saved User Itineraries (Cloud Sync + Offline-First Persistence)
+# ---------------------------------------------------------------------------
+class SavedItineraryCreateRequest(BaseModel):
+    id: Optional[str] = Field(default=None, max_length=128)
+    title: str = Field(..., min_length=1, max_length=255)
+    zone_path: str = Field(default="hcm", max_length=64)
+    num_days: int = Field(default=1, ge=1, le=7)
+    transport_mode: ItineraryTransportDTO = "motorbike"
+    pace: ItineraryPaceDTO = "balanced"
+    preset_id: Optional[str] = Field(default=None, max_length=64)
+    is_active: bool = True
+    plan_payload: dict[str, Any] = Field(default_factory=dict)
+    completed_site_ids: list[str] = Field(default_factory=list)
+    locked_site_ids: list[str] = Field(default_factory=list)
+    dropped_site_ids: list[str] = Field(default_factory=list)
+    planned_weather_by_day: list[str] = Field(default_factory=list)
+
+
+class SavedItineraryUpdateRequest(BaseModel):
+    title: Optional[str] = Field(default=None, min_length=1, max_length=255)
+    is_active: Optional[bool] = None
+    plan_payload: Optional[dict[str, Any]] = None
+    completed_site_ids: Optional[list[str]] = None
+    locked_site_ids: Optional[list[str]] = None
+    dropped_site_ids: Optional[list[str]] = None
+    planned_weather_by_day: Optional[list[str]] = None
+
+
+class SavedItineraryOut(BaseModel):
+    id: str
+    title: str
+    zone_path: str
+    num_days: int
+    transport_mode: str
+    pace: str
+    preset_id: Optional[str] = None
+    is_active: bool = False
+    plan_payload: dict[str, Any] = Field(default_factory=dict)
+    completed_site_ids: list[str] = Field(default_factory=list)
+    locked_site_ids: list[str] = Field(default_factory=list)
+    dropped_site_ids: list[str] = Field(default_factory=list)
+    planned_weather_by_day: list[str] = Field(default_factory=list)
+    created_at: str
+    updated_at: str
+
+
+class SavedItineraryListResponse(BaseModel):
+    total: int
+    items: list[SavedItineraryOut] = Field(default_factory=list)

@@ -33,6 +33,7 @@ import {
 import {
   Bike,
   BookOpen,
+  CalendarDays,
   Check,
   ChevronDown,
   ChevronRight,
@@ -135,6 +136,8 @@ import { JourneyAndRankingView } from './src/components/JourneyAndRankingView';
 import { AudioGuidePlayer } from './src/components/AudioGuidePlayer';
 import { SiteCard } from './src/components/SiteCard';
 import { ItineraryPlannerModal } from './src/components/ItineraryPlannerModal';
+import { ItineraryTabView } from './src/components/ItineraryTabView';
+import { listSavedItineraries } from './src/services/savedItineraryService';
 import { AiChatModal } from './src/components/AiChatModal';
 import { AuthModal } from './src/components/AuthModal';
 import { COLORS, RADII, SERIF_FONT, SHADOWS, SPACING } from './src/theme';
@@ -144,7 +147,7 @@ const LazyAdminWorkspaceShell = React.lazy(
   () => import('./src/components/admin/AdminWorkspaceShell')
 );
 
-type MainTab = 'explore' | 'map' | 'journey' | 'ranking';
+type MainTab = 'explore' | 'itinerary' | 'map' | 'journey' | 'ranking';
 
 const PROXIMITY_TRIGGER_METERS = 150;
 const PROXIMITY_RESET_METERS = 220;
@@ -207,6 +210,13 @@ function SmartHeritageAppContent() {
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [searchFocused, setSearchFocused] = useState<boolean>(false);
   const [activeTab, setActiveTab] = useState<MainTab>('explore');
+  const [savedItinerariesCount, setSavedItinerariesCount] = useState<number>(0);
+
+  useEffect(() => {
+    void listSavedItineraries().then((items) =>
+      setSavedItinerariesCount(items.length)
+    );
+  }, []);
   const [exploreSection, setExploreSection] = useState<'sites' | 'dining'>('sites');
   const [isMapMounted, setIsMapMounted] = useState<boolean>(false);
 
@@ -2518,6 +2528,25 @@ function SmartHeritageAppContent() {
           </View>
         )}
 
+        {activeTab === 'itinerary' && (
+          <View style={styles.tabContainer}>
+            <ItineraryTabView
+              userLocation={userLocation}
+              selectedLanguage={selectedLanguage}
+              visitedSiteIds={visitedRecords.map((r) => r.siteId)}
+              allSites={catalogSites}
+              weather={weather}
+              initialTravelMode={travelMode}
+              onStartNavigateStop={handleStartNavigationToSite}
+              onSelectSite={(site) => {
+                setSelectedSiteInitialTab('overview');
+                setSelectedSite(site);
+              }}
+              onSavedCountChange={setSavedItinerariesCount}
+            />
+          </View>
+        )}
+
         {activeTab === 'journey' && (
           <View style={styles.tabContainer}>
             <JourneyAndRankingView
@@ -2622,7 +2651,7 @@ function SmartHeritageAppContent() {
         </View>
       )}
 
-      {/* Clean Bottom Tab Bar (3 Primary Tabs) */}
+      {/* Clean Bottom Tab Bar (5 Primary Tabs: Khám phá · Lịch trình · Bản đồ · Hành trình · Xếp hạng) */}
       <View
         style={[
           styles.tabBar,
@@ -2651,6 +2680,42 @@ function SmartHeritageAppContent() {
             ]}
           >
             Khám phá
+          </Text>
+        </TouchableOpacity>
+
+        <TouchableOpacity
+          activeOpacity={0.8}
+          onPress={() => {
+            setActiveTab('itinerary');
+            triggerHaptic('selection');
+          }}
+          style={styles.tabItem}
+          accessibilityRole="tab"
+          accessibilityState={{ selected: activeTab === 'itinerary' }}
+        >
+          <View style={styles.tabIconBox}>
+            <CalendarDays
+              size={21}
+              strokeWidth={activeTab === 'itinerary' ? 2.2 : 1.7}
+              color={
+                activeTab === 'itinerary' ? COLORS.accentDeep : COLORS.inkMuted
+              }
+            />
+            {savedItinerariesCount > 0 && (
+              <View style={styles.journeyBadge}>
+                <Text style={styles.journeyBadgeText}>
+                  {savedItinerariesCount}
+                </Text>
+              </View>
+            )}
+          </View>
+          <Text
+            style={[
+              styles.tabLabel,
+              activeTab === 'itinerary' && styles.tabLabelActive,
+            ]}
+          >
+            Lịch trình
           </Text>
         </TouchableOpacity>
 

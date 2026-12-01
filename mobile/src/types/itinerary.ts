@@ -148,3 +148,41 @@ export interface ItineraryReplanResponse {
   recommendedPlan: MultiDayItineraryResponse;
   alternatives: ItineraryAlternative[];
 }
+
+export interface SavedItineraryRecord {
+  id: string;
+  title: string;
+  zonePath: string;
+  numDays: number;
+  transportMode: ItineraryTransport;
+  pace: ItineraryPace;
+  presetId?: string | null;
+  isActive: boolean;
+  plan: MultiDayItineraryResponse;
+  completedSiteIds: string[];
+  lockedSiteIds: string[];
+  droppedSiteIds: string[];
+  plannedWeatherByDay: ItineraryWeather[];
+  createdAt: string;
+  updatedAt: string;
+  syncedCloud?: boolean;
+}
+
+export interface CuratedItineraryPreset {
+  id: string;
+  title: string;
+  subtitle: string;
+  badge: string;
+  zonePath: string;
+  zoneLabel: string;
+  numDays: number;
+  transportMode: ItineraryTransport;
+  pace: ItineraryPace;
+  preferredTags: string[];
+  weatherByDay: ItineraryWeather[];
+  mustIncludeSiteIds?: string[];
+  startLat: number;
+  startLng: number;
+  coverImage: string;
+  highlights: string[];
+}

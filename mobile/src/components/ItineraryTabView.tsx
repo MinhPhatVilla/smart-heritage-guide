@@ -1,0 +1,2225 @@
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import {
+  ActivityIndicator,
+  Image,
+  ScrollView,
+  StyleSheet,
+  Switch,
+  Text,
+  TextInput,
+  TouchableOpacity,
+  View,
+} from 'react-native';
+import {
+  AlertTriangle,
+  ArrowLeft,
+  Bike,
+  Bookmark,
+  BookmarkCheck,
+  Calendar,
+  Car,
+  Check,
+  CheckCircle2,
+  Clock,
+  CloudRain,
+  Compass,
+  Footprints,
+  Lock,
+  Navigation,
+  RefreshCw,
+  ShieldAlert,
+  Sparkles,
+  Sun,
+  Trash2,
+  Unlock,
+  Utensils,
+  X,
+} from 'lucide-react-native';
+import {
+  EXPERIENCE_TAG_OPTIONS,
+  LEAF_GEO_ZONES,
+} from '../constants/tourTaxonomy';
+import {
+  HeritageSite,
+  SupportedLanguage,
+  TravelMode,
+} from '../types/heritage';
+import { MapHazardItem } from '../types/hazards';
+import {
+  CuratedItineraryPreset,
+  ItineraryPace,
+  ItineraryReplanResponse,
+  ItineraryTimelineItem,
+  ItineraryTransport,
+  ItineraryWeather,
+  MultiDayItineraryResponse,
+  SavedItineraryRecord,
+} from '../types/itinerary';
+import {
+  extractWeatherHazardContext,
+  fetchActiveHazards,
+} from '../services/hazardsService';
+import {
+  requestItineraryReplan,
+  requestMultiDayItinerary,
+} from '../services/itineraryPlanner';
+import {
+  CURATED_ITINERARY_PRESETS,
+  deleteSavedItineraryRecord,
+  generatePlanFromPreset,
+  listSavedItineraries,
+  saveItineraryRecord,
+  updateSavedItineraryRecord,
+} from '../services/savedItineraryService';
+import { WeatherSnapshot } from '../services/weatherService';
+import { ADMIN_SANS_FONT, COLORS, RADII, SHADOWS, SPACING } from '../theme';
+
+export interface ItineraryTabViewProps {
+  userLocation: [number, number];
+  selectedLanguage: SupportedLanguage;
+  visitedSiteIds: string[];
+  allSites: HeritageSite[];
+  weather?: WeatherSnapshot | null;
+  initialTravelMode?: TravelMode;
+  onStartNavigateStop: (site: HeritageSite, travelMode?: TravelMode) => void;
+  onSelectSite: (site: HeritageSite) => void;
+  onSavedCountChange?: (count: number) => void;
+}
+
+type SubTab = 'saved' | 'presets' | 'create';
+
+const DAY_OPTIONS = [1, 2, 3, 4, 5] as const;
+
+const ZONE_PICKER_OPTIONS: Array<{ path: string; label: string }> = [
+  { path: 'hcm', label: 'Toàn TP.HCM' },
+  ...LEAF_GEO_ZONES.map((z) => ({
+    path: z.path,
+    label: z.accessType === 'island' ? `${z.labelVi} (Đảo)` : z.labelVi,
+  })),
+];
+
+const PACE_OPTIONS: Array<{ id: ItineraryPace; label: string }> = [
+  { id: 'relaxed', label: 'Thong thả' },
+  { id: 'balanced', label: 'Cân bằng' },
+  { id: 'packed', label: 'Khám phá tối đa' },
+];
+
+const TRANSPORT_OPTIONS: Array<{ id: ItineraryTransport; label: string }> = [
+  { id: 'walking', label: 'Đi bộ' },
+  { id: 'motorbike', label: 'Xe máy' },
+  { id: 'car', label: 'Ô tô' },
+];
+
+const MEAL_SLOT_LABELS: Record<string, string> = {
+  breakfast: 'Bữa sáng',
+  lunch: 'Bữa trưa',
+  cafe: 'Cà phê nghỉ chân',
+  dinner: 'Bữa tối',
+};
+
+function formatVnd(amount: number): string {
+  if (!amount || amount <= 0) return 'Miễn phí';
+  return `${Math.round(amount).toLocaleString('vi-VN')}đ`;
+}
+
+export const ItineraryTabView: React.FC<ItineraryTabViewProps> = ({
+  userLocation,
+  selectedLanguage,
+  visitedSiteIds,
+  allSites,
+  weather = null,
+  initialTravelMode = 'motorbike',
+  onStartNavigateStop,
+  onSelectSite,
+  onSavedCountChange,
+}) => {
+  const [subTab, setSubTab] = useState<SubTab>('presets');
+  const [savedList, setSavedList] = useState<SavedItineraryRecord[]>([]);
+  const [loadingSaved, setLoadingSaved] = useState<boolean>(true);
+  const [busyPresetId, setBusyPresetId] = useState<string | null>(null);
+  const [toastMsg, setToastMsg] = useState<string | null>(null);
+
+  // Builder form state
+  const [customTitle, setCustomTitle] = useState<string>('');
+  const [numDays, setNumDays] = useState<number>(2);
+  const [zonePath, setZonePath] = useState<string>('hcm');
+  const [transportMode, setTransportMode] = useState<ItineraryTransport>(
+    initialTravelMode === 'walking'
+      ? 'walking'
+      : initialTravelMode === 'car'
+        ? 'car'
+        : 'motorbike'
+  );
+  const [pace, setPace] = useState<ItineraryPace>('balanced');
+  const [selectedTags, setSelectedTags] = useState<string[]>([
+    'history',
+    'architecture',
+  ]);
+  const [includeMeals, setIncludeMeals] = useState<boolean>(true);
+  const [excludeVisited, setExcludeVisited] = useState<boolean>(false);
+  const [isPlanning, setIsPlanning] = useState<boolean>(false);
+
+  // Active detail workspace (opened from Saved, Preset, or Newly Generated)
+  const [activeRecordId, setActiveRecordId] = useState<string | null>(null);
+  const [activePresetId, setActivePresetId] = useState<string | null>(null);
+  const [activeTitle, setActiveTitle] = useState<string>('');
+  const [activePlan, setActivePlan] =
+    useState<MultiDayItineraryResponse | null>(null);
+  const [plannedWeatherByDay, setPlannedWeatherByDay] = useState<
+    ItineraryWeather[]
+  >([]);
+  const [activeDayIndex, setActiveDayIndex] = useState<number>(1);
+  const [completedSiteIds, setCompletedSiteIds] = useState<string[]>([]);
+  const [lockedSiteIds, setLockedSiteIds] = useState<string[]>([]);
+  const [droppedSiteIds, setDroppedSiteIds] = useState<string[]>([]);
+  const [activeHazards, setActiveHazards] = useState<MapHazardItem[]>([]);
+  const [replanProposal, setReplanProposal] =
+    useState<ItineraryReplanResponse | null>(null);
+  const [isReplanning, setIsReplanning] = useState<boolean>(false);
+  const [isSaving, setIsSaving] = useState<boolean>(false);
+
+  const liveWeatherCondition = useMemo<ItineraryWeather>(() => {
+    const ctx = extractWeatherHazardContext(weather);
+    if (ctx.weatherCondition === 'storm') return 'storm';
+    if (ctx.weatherCondition === 'rain') return 'rain';
+    if ((weather?.apparentTemperatureC || 30) >= 37) return 'extreme_heat';
+    return ctx.weatherCondition === 'cloudy' ? 'cloudy' : 'clear';
+  }, [weather]);
+
+  const reloadSavedList = useCallback(async () => {
+    setLoadingSaved(true);
+    try {
+      const items = await listSavedItineraries();
+      setSavedList(items);
+      onSavedCountChange?.(items.length);
+      if (items.length > 0) {
+        setSubTab((prev) => (prev === 'presets' ? 'saved' : prev));
+      }
+    } finally {
+      setLoadingSaved(false);
+    }
+  }, [onSavedCountChange]);
+
+  useEffect(() => {
+    void reloadSavedList();
+  }, [reloadSavedList]);
+
+  useEffect(() => {
+    void fetchActiveHazards({ weather, zonePath }).then(setActiveHazards);
+  }, [weather, zonePath]);
+
+  useEffect(() => {
+    if (!toastMsg) return;
+    const t = setTimeout(() => setToastMsg(null), 2800);
+    return () => clearTimeout(t);
+  }, [toastMsg]);
+
+  const openSavedRecord = (rec: SavedItineraryRecord) => {
+    setActiveRecordId(rec.id);
+    setActivePresetId(rec.presetId ?? null);
+    setActiveTitle(rec.title);
+    setActivePlan(rec.plan);
+    setPlannedWeatherByDay(
+      rec.plannedWeatherByDay.length > 0
+        ? rec.plannedWeatherByDay
+        : rec.plan.days.map((d) => d.weatherCondition)
+    );
+    setCompletedSiteIds(rec.completedSiteIds);
+    setLockedSiteIds(rec.lockedSiteIds);
+    setDroppedSiteIds(rec.droppedSiteIds);
+    setActiveDayIndex(1);
+    setReplanProposal(null);
+  };
+
+  const handleLaunchPreset = async (
+    preset: CuratedItineraryPreset,
+    saveImmediately: boolean
+  ) => {
+    setBusyPresetId(preset.id);
+    try {
+      const hazardsNow = await fetchActiveHazards({
+        weather,
+        zonePath: preset.zonePath,
+      });
+      setActiveHazards(hazardsNow);
+      const { plan } = await generatePlanFromPreset(
+        preset,
+        allSites,
+        hazardsNow,
+        selectedLanguage
+      );
+      if (saveImmediately) {
+        const { record, syncedCloud } = await saveItineraryRecord({
+          title: preset.title,
+          plan,
+          presetId: preset.id,
+          plannedWeatherByDay: preset.weatherByDay,
+          isActive: true,
+        });
+        const nextList = await listSavedItineraries();
+        setSavedList(nextList);
+        onSavedCountChange?.(nextList.length);
+        openSavedRecord(record);
+        setToastMsg(
+          syncedCloud
+            ? `Đã lưu "${preset.title}" & đồng bộ Cloud!`
+            : `Đã lưu "${preset.title}" vào Lịch trình của tôi!`
+        );
+      } else {
+        setActiveRecordId(null);
+        setActivePresetId(preset.id);
+        setActiveTitle(preset.title);
+        setActivePlan(plan);
+        setPlannedWeatherByDay(preset.weatherByDay);
+        setCompletedSiteIds([]);
+        setLockedSiteIds([]);
+        setDroppedSiteIds([]);
+        setActiveDayIndex(1);
+        setReplanProposal(null);
+      }
+    } finally {
+      setBusyPresetId(null);
+    }
+  };
+
+  const handleGenerateCustom = async () => {
+    setIsPlanning(true);
+    try {
+      const hazardsNow = await fetchActiveHazards({ weather, zonePath });
+      setActiveHazards(hazardsNow);
+      const wVec: ItineraryWeather[] = Array.from({ length: numDays }, (_, i) =>
+        i === 0 ? liveWeatherCondition : 'clear'
+      );
+      const { plan } = await requestMultiDayItinerary(
+        {
+          numDays,
+          zonePath,
+          startLat: userLocation[0],
+          startLng: userLocation[1],
+          transportMode,
+          pace,
+          preferredTags: selectedTags,
+          includeMeals,
+          excludeVisited,
+          visitedSiteIds,
+          weatherByDay: wVec,
+          allowIslandTransfer: zonePath === 'hcm.con_dao',
+          language: selectedLanguage,
+        },
+        allSites,
+        hazardsNow
+      );
+      const zoneLabel =
+        ZONE_PICKER_OPTIONS.find((z) => z.path === zonePath)?.label || 'TP.HCM';
+      setActiveRecordId(null);
+      setActivePresetId(null);
+      setActiveTitle(
+        customTitle.trim() || `Lịch trình ${numDays} ngày · ${zoneLabel}`
+      );
+      setActivePlan(plan);
+      setPlannedWeatherByDay(wVec);
+      setCompletedSiteIds([]);
+      setLockedSiteIds([]);
+      setDroppedSiteIds([]);
+      setActiveDayIndex(1);
+      setReplanProposal(null);
+    } finally {
+      setIsPlanning(false);
+    }
+  };
+
+  const handleSaveActivePlan = async () => {
+    if (!activePlan) return;
+    setIsSaving(true);
+    try {
+      const { record, syncedCloud } = await saveItineraryRecord({
+        id: activeRecordId || undefined,
+        title:
+          activeTitle.trim() || `Lịch trình ${activePlan.numDays} ngày TP.HCM`,
+        plan: activePlan,
+        presetId: activePresetId,
+        completedSiteIds,
+        lockedSiteIds,
+        droppedSiteIds,
+        plannedWeatherByDay,
+        isActive: true,
+      });
+      setActiveRecordId(record.id);
+      const nextList = await listSavedItineraries();
+      setSavedList(nextList);
+      onSavedCountChange?.(nextList.length);
+      setToastMsg(
+        syncedCloud
+          ? 'Đã lưu lịch trình & đồng bộ lên Cloud!'
+          : 'Đã lưu lịch trình trên thiết bị!'
+      );
+    } finally {
+      setIsSaving(false);
+    }
+  };
+
+  const persistProgressIfSaved = useCallback(
+    async (patch: {
+      plan?: MultiDayItineraryResponse;
+      completedSiteIds?: string[];
+      lockedSiteIds?: string[];
+      droppedSiteIds?: string[];
+      plannedWeatherByDay?: ItineraryWeather[];
+    }) => {
+      if (!activeRecordId) return;
+      await updateSavedItineraryRecord(activeRecordId, patch);
+      const nextList = await listSavedItineraries();
+      setSavedList(nextList);
+      onSavedCountChange?.(nextList.length);
+    },
+    [activeRecordId, onSavedCountChange]
+  );
+
+  const handleSetActiveSaved = async (id: string) => {
+    await updateSavedItineraryRecord(id, { isActive: true });
+    const nextList = await listSavedItineraries();
+    setSavedList(nextList);
+    onSavedCountChange?.(nextList.length);
+    setToastMsg('Đã đặt làm lịch trình đang đi!');
+  };
+
+  const handleDeleteSaved = async (id: string) => {
+    await deleteSavedItineraryRecord(id);
+    if (activeRecordId === id) {
+      setActiveRecordId(null);
+      setActivePlan(null);
+    }
+    const nextList = await listSavedItineraries();
+    setSavedList(nextList);
+    onSavedCountChange?.(nextList.length);
+    setToastMsg('Đã xóa lịch trình đã lưu.');
+  };
+
+  const applyReplanPlan = (
+    nextSubPlan: MultiDayItineraryResponse,
+    nextWeatherVec?: ItineraryWeather[]
+  ) => {
+    if (!activePlan) return;
+    const pastDays = activePlan.days.filter((d) => d.dayIndex < activeDayIndex);
+    const curPrev = activePlan.days.find((d) => d.dayIndex === activeDayIndex);
+    const frozenItems = (curPrev?.timeline || []).filter(
+      (it) =>
+        it.itemType === 'site' &&
+        it.siteId &&
+        completedSiteIds.includes(it.siteId)
+    );
+    const mergedDays = nextSubPlan.days.map((d, idx) => {
+      if (idx === 0 && frozenItems.length > 0) {
+        const combined = [...frozenItems, ...d.timeline].map((it, i) => ({
+          ...it,
+          order: i + 1,
+        }));
+        return { ...d, timeline: combined };
+      }
+      return d;
+    });
+    const finalPlan: MultiDayItineraryResponse = {
+      ...nextSubPlan,
+      numDays: activePlan.numDays,
+      days: [...pastDays, ...mergedDays],
+    };
+    setActivePlan(finalPlan);
+    const nextW = nextWeatherVec || plannedWeatherByDay;
+    if (nextWeatherVec) setPlannedWeatherByDay(nextWeatherVec);
+    setReplanProposal(null);
+    void persistProgressIfSaved({
+      plan: finalPlan,
+      plannedWeatherByDay: nextW,
+    });
+    setToastMsg('Đã áp dụng lộ trình mới!');
+  };
+
+  const triggerReplan = async (override: {
+    liveToday?: ItineraryWeather;
+    trafficFactor?: number;
+    includeFloodHazards?: boolean;
+    nextDropped?: string[];
+    autoApply?: boolean;
+  }) => {
+    if (!activePlan) return;
+    setIsReplanning(true);
+    try {
+      const drop = override.nextDropped ?? droppedSiteIds;
+      const dayObj =
+        activePlan.days.find((d) => d.dayIndex === activeDayIndex) ||
+        activePlan.days[0];
+      const daySiteItems = (dayObj?.timeline || []).filter(
+        (it) => it.itemType === 'site'
+      );
+      const origIndoor = daySiteItems.length
+        ? daySiteItems.filter((it) => it.spaceType === 'indoor').length /
+          daySiteItems.length
+        : 0;
+      const remIds: string[] = [];
+      activePlan.days
+        .filter((d) => d.dayIndex >= activeDayIndex)
+        .forEach((d) =>
+          d.timeline.forEach((it) => {
+            if (
+              it.itemType === 'site' &&
+              it.siteId &&
+              !completedSiteIds.includes(it.siteId)
+            ) {
+              remIds.push(it.siteId);
+            }
+          })
+        );
+      const nextLiveWeather: ItineraryWeather[] = Array.from(
+        { length: activePlan.numDays },
+        (_, i) =>
+          i === activeDayIndex - 1
+            ? override.liveToday || liveWeatherCondition
+            : plannedWeatherByDay[i] || 'clear'
+      );
+      const hazardsForReplan = override.includeFloodHazards
+        ? await fetchActiveHazards({
+            weather: {
+              ...(weather || {
+                lat: userLocation[0],
+                lng: userLocation[1],
+                fetchedAt: new Date().toISOString(),
+                isLive: false,
+                temperatureC: 28,
+                apparentTemperatureC: 30,
+                humidityPercent: 88,
+                rainProbabilityPercent: 90,
+                next3HoursRainMaxPercent: 90,
+                precipitationMm: 14,
+                windSpeedKmh: 24,
+                uvIndex: 2,
+                weatherCode: 65,
+                conditionKind: 'rain',
+                conditionLabelVi: 'Mưa lớn',
+                hourlyPreview: [],
+                aiTourAdvice: {
+                  indoorPreferred: true,
+                  comfortLevel: 'rain_alert',
+                  headlineVi: 'Mưa lớn',
+                  detailVi: '',
+                },
+              }),
+              conditionKind: 'rain',
+              precipitationMm: 14,
+              rainProbabilityPercent: 90,
+            },
+            zonePath: activePlan.zonePath,
+          })
+        : activeHazards;
+
+      const lastDone = [...daySiteItems]
+        .reverse()
+        .find((it) => it.siteId && completedSiteIds.includes(it.siteId));
+      const { result } = await requestItineraryReplan(
+        {
+          itineraryId: activePlan.itineraryId,
+          zonePath: activePlan.zonePath,
+          numDays: activePlan.numDays,
+          currentDayIndex: activeDayIndex,
+          currentTime: lastDone ? lastDone.departureTime : '09:30',
+          currentLat: lastDone ? lastDone.lat : userLocation[0],
+          currentLng: lastDone ? lastDone.lng : userLocation[1],
+          transportMode: activePlan.transportMode,
+          pace: activePlan.pace,
+          preferredTags: selectedTags,
+          includeMeals,
+          completedSiteIds,
+          lockedSiteIds,
+          droppedSiteIds: drop,
+          plannedWeatherByDay,
+          liveWeatherByDay: nextLiveWeather,
+          precipitationProb:
+            override.liveToday === 'rain' || override.liveToday === 'storm'
+              ? 85
+              : 15,
+          windKmh: override.liveToday === 'storm' ? 52 : 14,
+          trafficDelayFactor: override.trafficFactor || 1.0,
+          originalRemainingSiteIds: remIds,
+          originalIndoorRatio: origIndoor,
+          language: selectedLanguage,
+        },
+        allSites,
+        hazardsForReplan
+      );
+
+      if (override.autoApply) {
+        applyReplanPlan(result.recommendedPlan, nextLiveWeather);
+      } else {
+        setReplanProposal(result);
+      }
+    } finally {
+      setIsReplanning(false);
+    }
+  };
+
+  const handleToggleCompleted = (siteId: string) => {
+    const next = completedSiteIds.includes(siteId)
+      ? completedSiteIds.filter((id) => id !== siteId)
+      : [...completedSiteIds, siteId];
+    setCompletedSiteIds(next);
+    void persistProgressIfSaved({ completedSiteIds: next });
+  };
+
+  const handleToggleLocked = (siteId: string) => {
+    const next = lockedSiteIds.includes(siteId)
+      ? lockedSiteIds.filter((id) => id !== siteId)
+      : [...lockedSiteIds, siteId];
+    setLockedSiteIds(next);
+    void persistProgressIfSaved({ lockedSiteIds: next });
+  };
+
+  const handleDropAndSwap = (siteId: string) => {
+    const nextDropped = Array.from(new Set([...droppedSiteIds, siteId]));
+    setDroppedSiteIds(nextDropped);
+    void persistProgressIfSaved({ droppedSiteIds: nextDropped });
+    void triggerReplan({ nextDropped, autoApply: true });
+  };
+
+  const handleNavigateStop = (item: ItineraryTimelineItem) => {
+    if (!item.siteId) return;
+    const site = allSites.find((s) => s.id === item.siteId);
+    if (!site) return;
+    const tm: TravelMode =
+      activePlan?.transportMode === 'walking'
+        ? 'walking'
+        : activePlan?.transportMode === 'car'
+          ? 'car'
+          : 'motorbike';
+    onStartNavigateStop(site, tm);
+  };
+
+  const currentDay = useMemo(
+    () =>
+      activePlan?.days.find((d) => d.dayIndex === activeDayIndex) ||
+      activePlan?.days[0] ||
+      null,
+    [activePlan, activeDayIndex]
+  );
+
+  // =========================================================================
+  // VIEW B: ACTIVE PLAN DETAIL (Saved / Preset Preview / Newly Generated)
+  // =========================================================================
+  if (activePlan) {
+    return (
+      <View style={styles.root}>
+        <View style={styles.detailTopBar}>
+          <TouchableOpacity
+            onPress={() => {
+              setActivePlan(null);
+              setReplanProposal(null);
+            }}
+            style={styles.backBtn}
+          >
+            <ArrowLeft size={16} color={COLORS.ink} />
+            <Text style={styles.backBtnText}>Lịch trình</Text>
+          </TouchableOpacity>
+
+          <TouchableOpacity
+            activeOpacity={0.85}
+            disabled={isSaving}
+            onPress={() => void handleSaveActivePlan()}
+            style={[
+              styles.saveHeaderBtn,
+              activeRecordId ? styles.saveHeaderBtnSaved : null,
+            ]}
+          >
+            {isSaving ? (
+              <ActivityIndicator size="small" color={COLORS.white} />
+            ) : activeRecordId ? (
+              <BookmarkCheck size={14} color={COLORS.white} />
+            ) : (
+              <Bookmark size={14} color={COLORS.white} />
+            )}
+            <Text style={styles.saveHeaderBtnText}>
+              {activeRecordId ? 'Lưu cập nhật' : 'Lưu lịch trình'}
+            </Text>
+          </TouchableOpacity>
+        </View>
+
+        {toastMsg && (
+          <View style={styles.toastBanner}>
+            <Check size={13} color={COLORS.visited} />
+            <Text style={styles.toastText}>{toastMsg}</Text>
+          </View>
+        )}
+
+        <ScrollView
+          contentContainerStyle={styles.scrollBody}
+          showsVerticalScrollIndicator={false}
+        >
+          <View style={styles.titleEditCard}>
+            <Text style={styles.tinyLabel}>Tên lịch trình</Text>
+            <TextInput
+              value={activeTitle}
+              onChangeText={setActiveTitle}
+              placeholder="Đặt tên cho chuyến đi…"
+              placeholderTextColor={COLORS.inkMuted}
+              style={styles.titleInput}
+            />
+          </View>
+
+          <View style={styles.summaryStrip}>
+            <View style={styles.metricBox}>
+              <Text style={styles.metricVal}>
+                {activePlan.summary.totalSites}
+              </Text>
+              <Text style={styles.metricLbl}>Di tích</Text>
+            </View>
+            <View style={styles.metricBox}>
+              <Text style={styles.metricVal}>
+                {activePlan.summary.totalMeals}
+              </Text>
+              <Text style={styles.metricLbl}>Bữa ăn</Text>
+            </View>
+            <View style={styles.metricBox}>
+              <Text style={styles.metricVal}>
+                {activePlan.summary.totalDistanceKm}km
+              </Text>
+              <Text style={styles.metricLbl}>Quãng đường</Text>
+            </View>
+            <View style={styles.metricBox}>
+              <Text style={styles.metricVal}>
+                {formatVnd(activePlan.summary.estimatedTotalVnd)}
+              </Text>
+              <Text style={styles.metricLbl}>Ước tính</Text>
+            </View>
+          </View>
+
+          {activePlan.warnings.length > 0 && (
+            <View style={styles.warningBox}>
+              <AlertTriangle size={14} color="#B45309" />
+              <View style={{ flex: 1, gap: 3 }}>
+                {activePlan.warnings.map((w, i) => (
+                  <Text key={i} style={styles.warningText}>
+                    {w}
+                  </Text>
+                ))}
+              </View>
+            </View>
+          )}
+
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={styles.dayTabsRow}
+          >
+            {activePlan.days.map((d) => {
+              const active = d.dayIndex === activeDayIndex;
+              return (
+                <TouchableOpacity
+                  key={d.dayIndex}
+                  onPress={() => setActiveDayIndex(d.dayIndex)}
+                  style={[styles.dayTab, active && styles.dayTabActive]}
+                >
+                  <Text
+                    style={[
+                      styles.dayTabText,
+                      active && styles.dayTabTextActive,
+                    ]}
+                  >
+                    Ngày {d.dayIndex}
+                  </Text>
+                  <Text
+                    style={[
+                      styles.dayTabSub,
+                      active && styles.dayTabSubActive,
+                    ]}
+                  >
+                    {d.timeline.filter((t) => t.itemType === 'site').length}{' '}
+                    điểm
+                  </Text>
+                </TouchableOpacity>
+              );
+            })}
+          </ScrollView>
+
+          {/* Real-Time Disruption Re-Plan Bar */}
+          <View style={styles.replanBar}>
+            <View style={styles.replanBarHeader}>
+              <ShieldAlert size={14} color={COLORS.accentDeep} />
+              <Text style={styles.replanBarTitle}>
+                Ứng phó biến động thực tế (Ngày {activeDayIndex})
+              </Text>
+              {isReplanning && (
+                <ActivityIndicator size="small" color={COLORS.accent} />
+              )}
+            </View>
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              contentContainerStyle={styles.replanChipRow}
+            >
+              <TouchableOpacity
+                onPress={() => void triggerReplan({ liveToday: 'rain' })}
+                style={styles.replanActionChip}
+              >
+                <CloudRain size={12} color="#0284C7" />
+                <Text style={styles.replanActionText}>Bất ngờ mưa</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                onPress={() => void triggerReplan({ liveToday: 'clear' })}
+                style={styles.replanActionChip}
+              >
+                <Sun size={12} color="#D97706" />
+                <Text style={styles.replanActionText}>Trời hửng nắng</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                onPress={() => void triggerReplan({ liveToday: 'storm' })}
+                style={styles.replanActionChip}
+              >
+                <AlertTriangle size={12} color="#7C3AED" />
+                <Text style={styles.replanActionText}>Cảnh báo bão</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                onPress={() =>
+                  void triggerReplan({
+                    liveToday: 'rain',
+                    trafficFactor: 2.0,
+                    includeFloodHazards: true,
+                  })
+                }
+                style={styles.replanActionChip}
+              >
+                <RefreshCw size={12} color="#DC2626" />
+                <Text style={styles.replanActionText}>Kẹt xe + Ngập lụt</Text>
+              </TouchableOpacity>
+            </ScrollView>
+          </View>
+
+          {replanProposal && (
+            <View
+              style={[
+                styles.proposalCard,
+                replanProposal.severity === 'critical'
+                  ? styles.proposalCritical
+                  : replanProposal.severity === 'opportunity'
+                    ? styles.proposalOpportunity
+                    : styles.proposalWarning,
+              ]}
+            >
+              <View style={styles.proposalHeader}>
+                <Text style={styles.proposalTitle}>
+                  Đề xuất điều chỉnh ({replanProposal.triggers.length} biến
+                  động)
+                </Text>
+                <TouchableOpacity onPress={() => setReplanProposal(null)}>
+                  <X size={16} color={COLORS.inkSecondary} />
+                </TouchableOpacity>
+              </View>
+              {replanProposal.triggers.map((tr, i) => (
+                <Text key={i} style={styles.proposalTriggerText}>
+                  • {tr.title}: {tr.detail}
+                </Text>
+              ))}
+              <Text style={styles.proposalDiffText}>
+                Giữ: {replanProposal.diffSummary.keptSiteIds.length} · Đổi:{' '}
+                {replanProposal.diffSummary.removedSiteIds.length} · Thêm:{' '}
+                {replanProposal.diffSummary.addedSiteIds.length} · Trong nhà:{' '}
+                {Math.round(replanProposal.diffSummary.indoorRatioBefore * 100)}
+                % →{' '}
+                {Math.round(replanProposal.diffSummary.indoorRatioAfter * 100)}%
+              </Text>
+              <View style={styles.proposalActions}>
+                <TouchableOpacity
+                  onPress={() =>
+                    applyReplanPlan(replanProposal.recommendedPlan)
+                  }
+                  style={styles.proposalApplyBtn}
+                >
+                  <Check size={13} color={COLORS.white} />
+                  <Text style={styles.proposalApplyText}>Áp dụng lịch mới</Text>
+                </TouchableOpacity>
+                <TouchableOpacity
+                  onPress={() => setReplanProposal(null)}
+                  style={styles.proposalDismissBtn}
+                >
+                  <Text style={styles.proposalDismissText}>Giữ lịch cũ</Text>
+                </TouchableOpacity>
+              </View>
+              {replanProposal.alternatives.map((alt) => (
+                <TouchableOpacity
+                  key={alt.strategyId}
+                  onPress={() => applyReplanPlan(alt.plan)}
+                  style={styles.proposalAltBtn}
+                >
+                  <Sparkles size={12} color={COLORS.accentDeep} />
+                  <Text style={styles.proposalAltText}>{alt.label}</Text>
+                </TouchableOpacity>
+              ))}
+            </View>
+          )}
+
+          {currentDay && (
+            <View style={{ gap: 10 }}>
+              <Text style={styles.dayThemeTitle}>{currentDay.themeTitle}</Text>
+              {currentDay.timeline.map((item) => {
+                const isMeal = item.itemType === 'meal';
+                const isDone = Boolean(
+                  item.siteId && completedSiteIds.includes(item.siteId)
+                );
+                const isLocked = Boolean(
+                  item.siteId && lockedSiteIds.includes(item.siteId)
+                );
+                return (
+                  <View
+                    key={`${currentDay.dayIndex}-${item.order}-${item.siteId || item.restaurantId}`}
+                    style={[
+                      styles.timelineCard,
+                      isMeal && styles.timelineCardMeal,
+                      isDone && styles.timelineCardDone,
+                    ]}
+                  >
+                    <View style={styles.timelineTopRow}>
+                      <View style={styles.timeBadge}>
+                        <Clock
+                          size={11}
+                          color={isMeal ? '#B45309' : COLORS.accentDeep}
+                        />
+                        <Text
+                          style={[
+                            styles.timeBadgeText,
+                            isMeal && { color: '#B45309' },
+                          ]}
+                        >
+                          {item.arrivalTime} – {item.departureTime}
+                        </Text>
+                      </View>
+                      <Text style={styles.costPill}>
+                        {isMeal
+                          ? MEAL_SLOT_LABELS[item.mealSlot || 'lunch'] ||
+                            'Ẩm thực'
+                          : item.spaceType === 'indoor'
+                            ? 'Trong nhà'
+                            : item.spaceType === 'semi_indoor'
+                              ? 'Bán ngoài trời'
+                              : 'Ngoài trời'}{' '}
+                        · {formatVnd(item.estimatedCostVnd)}
+                      </Text>
+                    </View>
+
+                    <TouchableOpacity
+                      activeOpacity={isMeal ? 1 : 0.8}
+                      onPress={() => {
+                        if (!item.siteId) return;
+                        const found = allSites.find((s) => s.id === item.siteId);
+                        if (found) onSelectSite(found);
+                      }}
+                    >
+                      <View style={styles.itemTitleRow}>
+                        {isMeal && <Utensils size={14} color="#B45309" />}
+                        <Text style={styles.itemTitle} numberOfLines={2}>
+                          {item.order}. {item.title}
+                        </Text>
+                      </View>
+                    </TouchableOpacity>
+
+                    {item.travelFromPrevMinutes > 0 && (
+                      <Text style={styles.travelHint}>
+                        Di chuyển từ điểm trước: ~{item.travelFromPrevMinutes}{' '}
+                        phút ({Math.round(item.travelFromPrevMeters)}m)
+                      </Text>
+                    )}
+
+                    {item.reasons.map((r, ri) => (
+                      <Text key={ri} style={styles.reasonLine}>
+                        · {r}
+                      </Text>
+                    ))}
+
+                    {!isMeal && item.siteId && (
+                      <View style={styles.itemActionsRow}>
+                        <TouchableOpacity
+                          onPress={() => handleToggleCompleted(item.siteId!)}
+                          style={[
+                            styles.itemActionBtn,
+                            isDone && styles.itemActionBtnDone,
+                          ]}
+                        >
+                          <CheckCircle2
+                            size={12}
+                            color={isDone ? COLORS.white : COLORS.visited}
+                          />
+                          <Text
+                            style={[
+                              styles.itemActionText,
+                              isDone && styles.itemActionTextActive,
+                            ]}
+                          >
+                            {isDone ? 'Đã đi' : 'Đã đi'}
+                          </Text>
+                        </TouchableOpacity>
+                        <TouchableOpacity
+                          onPress={() => handleToggleLocked(item.siteId!)}
+                          style={[
+                            styles.itemActionBtn,
+                            isLocked && styles.itemActionBtnLock,
+                          ]}
+                        >
+                          {isLocked ? (
+                            <Lock size={12} color={COLORS.white} />
+                          ) : (
+                            <Unlock size={12} color={COLORS.inkSecondary} />
+                          )}
+                          <Text
+                            style={[
+                              styles.itemActionText,
+                              isLocked && styles.itemActionTextActive,
+                            ]}
+                          >
+                            {isLocked ? 'Đã khóa' : 'Khóa'}
+                          </Text>
+                        </TouchableOpacity>
+                        {!isDone && (
+                          <TouchableOpacity
+                            onPress={() => handleDropAndSwap(item.siteId!)}
+                            style={styles.itemActionBtn}
+                          >
+                            <RefreshCw size={12} color={COLORS.inkSecondary} />
+                            <Text style={styles.itemActionText}>Đổi</Text>
+                          </TouchableOpacity>
+                        )}
+                        <TouchableOpacity
+                          onPress={() => handleNavigateStop(item)}
+                          style={styles.itemNavBtn}
+                        >
+                          <Navigation size={12} color={COLORS.white} />
+                          <Text style={styles.itemNavBtnText}>Đi tới</Text>
+                        </TouchableOpacity>
+                      </View>
+                    )}
+                  </View>
+                );
+              })}
+            </View>
+          )}
+        </ScrollView>
+      </View>
+    );
+  }
+
+  // =========================================================================
+  // VIEW A: 3-SECTION ITINERARY HUB (Đã lưu · Mẫu có sẵn · Tạo mới AI)
+  // =========================================================================
+  return (
+    <View style={styles.root}>
+      {/* Clean Segmented Sub-Tab Header */}
+      <View style={styles.hubHeader}>
+        <View style={styles.hubTitleRow}>
+          <Compass size={18} color={COLORS.accent} />
+          <View style={{ flex: 1 }}>
+            <Text style={styles.hubTitle}>Lịch trình thông minh</Text>
+            <Text style={styles.hubSubtitle}>
+              Lưu chuyến đi của bạn, chọn 6 mẫu có sẵn hoặc tự tạo bằng TOPTW+ILS
+            </Text>
+          </View>
+        </View>
+
+        <View style={styles.segmentedBar}>
+          <TouchableOpacity
+            onPress={() => setSubTab('saved')}
+            style={[
+              styles.segmentBtn,
+              subTab === 'saved' && styles.segmentBtnActive,
+            ]}
+          >
+            <Text
+              style={[
+                styles.segmentText,
+                subTab === 'saved' && styles.segmentTextActive,
+              ]}
+            >
+              Đã lưu ({savedList.length})
+            </Text>
+          </TouchableOpacity>
+          <TouchableOpacity
+            onPress={() => setSubTab('presets')}
+            style={[
+              styles.segmentBtn,
+              subTab === 'presets' && styles.segmentBtnActive,
+            ]}
+          >
+            <Text
+              style={[
+                styles.segmentText,
+                subTab === 'presets' && styles.segmentTextActive,
+              ]}
+            >
+              Mẫu sẵn ({CURATED_ITINERARY_PRESETS.length})
+            </Text>
+          </TouchableOpacity>
+          <TouchableOpacity
+            onPress={() => setSubTab('create')}
+            style={[
+              styles.segmentBtn,
+              subTab === 'create' && styles.segmentBtnActive,
+            ]}
+          >
+            <Text
+              style={[
+                styles.segmentText,
+                subTab === 'create' && styles.segmentTextActive,
+              ]}
+            >
+              Tạo mới AI
+            </Text>
+          </TouchableOpacity>
+        </View>
+      </View>
+
+      {toastMsg && (
+        <View style={styles.toastBanner}>
+          <Check size={13} color={COLORS.visited} />
+          <Text style={styles.toastText}>{toastMsg}</Text>
+        </View>
+      )}
+
+      <ScrollView
+        contentContainerStyle={styles.scrollBody}
+        showsVerticalScrollIndicator={false}
+      >
+        {/* SUB-TAB 1: SAVED ITINERARIES */}
+        {subTab === 'saved' && (
+          <>
+            {loadingSaved ? (
+              <ActivityIndicator
+                size="small"
+                color={COLORS.accent}
+                style={{ marginTop: 24 }}
+              />
+            ) : savedList.length === 0 ? (
+              <View style={styles.emptyCard}>
+                <Bookmark size={28} color={COLORS.accent} />
+                <Text style={styles.emptyTitle}>
+                  Chưa có lịch trình nào được lưu
+                </Text>
+                <Text style={styles.emptyDesc}>
+                  Chọn nhanh một lịch trình mẫu có sẵn hoặc tự tạo lộ trình 1–5
+                  ngày rồi bấm Lưu để theo dõi tiến độ từng chặng.
+                </Text>
+                <View style={styles.emptyActions}>
+                  <TouchableOpacity
+                    onPress={() => setSubTab('presets')}
+                    style={styles.emptyPrimaryBtn}
+                  >
+                    <Text style={styles.emptyPrimaryBtnText}>
+                      Xem 6 mẫu có sẵn
+                    </Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity
+                    onPress={() => setSubTab('create')}
+                    style={styles.emptySecondaryBtn}
+                  >
+                    <Text style={styles.emptySecondaryBtnText}>
+                      Tự tạo bằng AI
+                    </Text>
+                  </TouchableOpacity>
+                </View>
+              </View>
+            ) : (
+              savedList.map((rec) => {
+                const totalStops = rec.plan.summary?.totalSites || 0;
+                const doneCount = rec.completedSiteIds.length;
+                const pct =
+                  totalStops > 0
+                    ? Math.min(100, Math.round((doneCount / totalStops) * 100))
+                    : 0;
+                return (
+                  <View
+                    key={rec.id}
+                    style={[
+                      styles.savedCard,
+                      rec.isActive && styles.savedCardActive,
+                    ]}
+                  >
+                    <View style={styles.savedCardTop}>
+                      <View style={{ flex: 1 }}>
+                        <View style={styles.savedTitleRow}>
+                          <Text style={styles.savedTitle} numberOfLines={1}>
+                            {rec.title}
+                          </Text>
+                          {rec.isActive && (
+                            <View style={styles.activePill}>
+                              <Text style={styles.activePillText}>Đang đi</Text>
+                            </View>
+                          )}
+                        </View>
+                        <Text style={styles.savedMeta}>
+                          {rec.numDays} ngày · {totalStops} di tích ·{' '}
+                          {rec.plan.summary?.totalMeals || 0} bữa ăn ·{' '}
+                          {formatVnd(rec.plan.summary?.estimatedTotalVnd || 0)}
+                        </Text>
+                      </View>
+                    </View>
+
+                    <View style={styles.progressTrack}>
+                      <View
+                        style={[styles.progressFill, { width: `${pct}%` }]}
+                      />
+                    </View>
+                    <Text style={styles.progressText}>
+                      Tiến độ: {doneCount}/{totalStops} điểm ({pct}%)
+                    </Text>
+
+                    <View style={styles.savedActionsRow}>
+                      <TouchableOpacity
+                        onPress={() => openSavedRecord(rec)}
+                        style={styles.savedOpenBtn}
+                      >
+                        <Navigation size={13} color={COLORS.white} />
+                        <Text style={styles.savedOpenBtnText}>
+                          Mở &amp; Tiếp tục
+                        </Text>
+                      </TouchableOpacity>
+                      {!rec.isActive && (
+                        <TouchableOpacity
+                          onPress={() => void handleSetActiveSaved(rec.id)}
+                          style={styles.savedSubBtn}
+                        >
+                          <Text style={styles.savedSubBtnText}>Đặt đang đi</Text>
+                        </TouchableOpacity>
+                      )}
+                      <TouchableOpacity
+                        onPress={() => void handleDeleteSaved(rec.id)}
+                        style={styles.savedDelBtn}
+                        accessibilityLabel="Xóa lịch trình này"
+                      >
+                        <Trash2 size={14} color="#B91C1C" />
+                      </TouchableOpacity>
+                    </View>
+                  </View>
+                );
+              })
+            )}
+          </>
+        )}
+
+        {/* SUB-TAB 2: 6 CURATED READY-MADE PRESETS */}
+        {subTab === 'presets' &&
+          CURATED_ITINERARY_PRESETS.map((preset) => {
+            const busy = busyPresetId === preset.id;
+            return (
+              <View key={preset.id} style={styles.presetCard}>
+                <Image
+                  source={{ uri: preset.coverImage }}
+                  style={styles.presetCover}
+                  resizeMode="cover"
+                />
+                <View style={styles.presetBody}>
+                  <View style={styles.presetBadgeRow}>
+                    <View style={styles.presetBadge}>
+                      <Text style={styles.presetBadgeText}>{preset.badge}</Text>
+                    </View>
+                    <Text style={styles.presetZoneText}>
+                      {preset.numDays} ngày · {preset.zoneLabel}
+                    </Text>
+                  </View>
+                  <Text style={styles.presetTitle}>{preset.title}</Text>
+                  <Text style={styles.presetSub}>{preset.subtitle}</Text>
+                  <View style={styles.presetHighlightRow}>
+                    {preset.highlights.map((hl, i) => (
+                      <View key={i} style={styles.highlightChip}>
+                        <Text style={styles.highlightChipText}>{hl}</Text>
+                      </View>
+                    ))}
+                  </View>
+                  <View style={styles.presetActionsRow}>
+                    <TouchableOpacity
+                      disabled={busy}
+                      onPress={() => void handleLaunchPreset(preset, false)}
+                      style={styles.presetPreviewBtn}
+                    >
+                      {busy ? (
+                        <ActivityIndicator size="small" color={COLORS.accent} />
+                      ) : (
+                        <Calendar size={13} color={COLORS.accentDeep} />
+                      )}
+                      <Text style={styles.presetPreviewBtnText}>
+                        Xem chi tiết
+                      </Text>
+                    </TouchableOpacity>
+                    <TouchableOpacity
+                      disabled={busy}
+                      onPress={() => void handleLaunchPreset(preset, true)}
+                      style={styles.presetSaveBtn}
+                    >
+                      <Bookmark size={13} color={COLORS.white} />
+                      <Text style={styles.presetSaveBtnText}>
+                        Dùng &amp; Lưu ngay
+                      </Text>
+                    </TouchableOpacity>
+                  </View>
+                </View>
+              </View>
+            );
+          })}
+
+        {/* SUB-TAB 3: CUSTOM AI BUILDER */}
+        {subTab === 'create' && (
+          <View style={styles.card}>
+            <View style={styles.block}>
+              <Text style={styles.label}>Tên chuyến đi (tùy chọn)</Text>
+              <TextInput
+                value={customTitle}
+                onChangeText={setCustomTitle}
+                placeholder="VD: Cuối tuần khám phá Sài Gòn – Vũng Tàu"
+                placeholderTextColor={COLORS.inkMuted}
+                style={styles.titleInput}
+              />
+            </View>
+
+            <View style={styles.block}>
+              <Text style={styles.label}>Số ngày du lịch</Text>
+              <View style={styles.chipWrap}>
+                {DAY_OPTIONS.map((d) => {
+                  const active = numDays === d;
+                  return (
+                    <TouchableOpacity
+                      key={d}
+                      onPress={() => setNumDays(d)}
+                      style={[styles.chip, active && styles.chipActive]}
+                    >
+                      <Text
+                        style={[
+                          styles.chipText,
+                          active && styles.chipTextActive,
+                        ]}
+                      >
+                        {d} ngày
+                      </Text>
+                    </TouchableOpacity>
+                  );
+                })}
+              </View>
+            </View>
+
+            <View style={styles.block}>
+              <Text style={styles.label}>Khu vực phân cấp</Text>
+              <View style={styles.chipWrap}>
+                {ZONE_PICKER_OPTIONS.map((z) => {
+                  const active = zonePath === z.path;
+                  return (
+                    <TouchableOpacity
+                      key={z.path}
+                      onPress={() => setZonePath(z.path)}
+                      style={[styles.chip, active && styles.chipActive]}
+                    >
+                      <Text
+                        style={[
+                          styles.chipText,
+                          active && styles.chipTextActive,
+                        ]}
+                      >
+                        {z.label}
+                      </Text>
+                    </TouchableOpacity>
+                  );
+                })}
+              </View>
+            </View>
+
+            <View style={styles.block}>
+              <Text style={styles.label}>Phương tiện</Text>
+              <View style={styles.chipWrap}>
+                {TRANSPORT_OPTIONS.map((t) => {
+                  const active = transportMode === t.id;
+                  return (
+                    <TouchableOpacity
+                      key={t.id}
+                      onPress={() => setTransportMode(t.id)}
+                      style={[
+                        styles.chip,
+                        styles.iconChip,
+                        active && styles.chipActive,
+                      ]}
+                    >
+                      {t.id === 'walking' ? (
+                        <Footprints
+                          size={13}
+                          color={active ? COLORS.white : COLORS.inkSecondary}
+                        />
+                      ) : t.id === 'car' ? (
+                        <Car
+                          size={13}
+                          color={active ? COLORS.white : COLORS.inkSecondary}
+                        />
+                      ) : (
+                        <Bike
+                          size={13}
+                          color={active ? COLORS.white : COLORS.inkSecondary}
+                        />
+                      )}
+                      <Text
+                        style={[
+                          styles.chipText,
+                          active && styles.chipTextActive,
+                        ]}
+                      >
+                        {t.label}
+                      </Text>
+                    </TouchableOpacity>
+                  );
+                })}
+              </View>
+            </View>
+
+            <View style={styles.block}>
+              <Text style={styles.label}>Nhịp độ</Text>
+              <View style={styles.chipWrap}>
+                {PACE_OPTIONS.map((p) => {
+                  const active = pace === p.id;
+                  return (
+                    <TouchableOpacity
+                      key={p.id}
+                      onPress={() => setPace(p.id)}
+                      style={[styles.chip, active && styles.chipActive]}
+                    >
+                      <Text
+                        style={[
+                          styles.chipText,
+                          active && styles.chipTextActive,
+                        ]}
+                      >
+                        {p.label}
+                      </Text>
+                    </TouchableOpacity>
+                  );
+                })}
+              </View>
+            </View>
+
+            <View style={styles.block}>
+              <Text style={styles.label}>Chủ đề trải nghiệm</Text>
+              <View style={styles.chipWrap}>
+                {EXPERIENCE_TAG_OPTIONS.map((tag) => {
+                  const active = selectedTags.includes(tag.id);
+                  return (
+                    <TouchableOpacity
+                      key={tag.id}
+                      onPress={() =>
+                        setSelectedTags((prev) =>
+                          prev.includes(tag.id)
+                            ? prev.filter((x) => x !== tag.id)
+                            : [...prev, tag.id]
+                        )
+                      }
+                      style={[styles.chip, active && styles.chipActive]}
+                    >
+                      <Text
+                        style={[
+                          styles.chipText,
+                          active && styles.chipTextActive,
+                        ]}
+                      >
+                        {tag.label}
+                      </Text>
+                    </TouchableOpacity>
+                  );
+                })}
+              </View>
+            </View>
+
+            <View style={styles.switchRow}>
+              <Text style={styles.switchLabel}>
+                Tự động chèn quán ăn sáng / trưa / cà phê / tối
+              </Text>
+              <Switch
+                value={includeMeals}
+                onValueChange={setIncludeMeals}
+                trackColor={{ false: COLORS.border, true: COLORS.accent }}
+                thumbColor={COLORS.white}
+              />
+            </View>
+
+            <View style={styles.switchRow}>
+              <Text style={styles.switchLabel}>
+                Ẩn di tích đã check-in ({visitedSiteIds.length})
+              </Text>
+              <Switch
+                value={excludeVisited}
+                onValueChange={setExcludeVisited}
+                trackColor={{ false: COLORS.border, true: COLORS.accent }}
+                thumbColor={COLORS.white}
+              />
+            </View>
+
+            <TouchableOpacity
+              activeOpacity={0.86}
+              disabled={isPlanning}
+              onPress={() => void handleGenerateCustom()}
+              style={styles.primaryBtn}
+            >
+              {isPlanning ? (
+                <ActivityIndicator size="small" color={COLORS.white} />
+              ) : (
+                <Sparkles size={15} color={COLORS.white} />
+              )}
+              <Text style={styles.primaryBtnText}>
+                {isPlanning
+                  ? 'Đang tối ưu lộ trình TOPTW + ILS…'
+                  : 'Tạo lịch trình thông minh'}
+              </Text>
+            </TouchableOpacity>
+          </View>
+        )}
+      </ScrollView>
+    </View>
+  );
+};
+
+const styles = StyleSheet.create({
+  root: { flex: 1, backgroundColor: COLORS.bg },
+  hubHeader: {
+    backgroundColor: COLORS.surface,
+    paddingHorizontal: SPACING.lg,
+    paddingTop: 12,
+    paddingBottom: 12,
+    borderBottomWidth: 1,
+    borderBottomColor: COLORS.border,
+    gap: 10,
+  },
+  hubTitleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 9,
+  },
+  hubTitle: {
+    fontFamily: ADMIN_SANS_FONT,
+    fontSize: 16,
+    fontWeight: '700',
+    color: COLORS.ink,
+  },
+  hubSubtitle: {
+    fontFamily: ADMIN_SANS_FONT,
+    fontSize: 11.5,
+    color: COLORS.inkSecondary,
+    marginTop: 1,
+  },
+  segmentedBar: {
+    flexDirection: 'row',
+    backgroundColor: COLORS.bg,
+    borderRadius: RADII.pill,
+    padding: 3,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+  },
+  segmentBtn: {
+    flex: 1,
+    paddingVertical: 7,
+    borderRadius: RADII.pill,
+    alignItems: 'center',
+  },
+  segmentBtnActive: {
+    backgroundColor: COLORS.accent,
+  },
+  segmentText: {
+    fontFamily: ADMIN_SANS_FONT,
+    fontSize: 12,
+    fontWeight: '600',
+    color: COLORS.inkSecondary,
+  },
+  segmentTextActive: {
+    color: COLORS.white,
+    fontWeight: '700',
+  },
+  toastBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    backgroundColor: COLORS.visitedBg,
+    paddingHorizontal: SPACING.lg,
+    paddingVertical: 8,
+    borderBottomWidth: 1,
+    borderBottomColor: COLORS.accentBorder,
+  },
+  toastText: {
+    fontFamily: ADMIN_SANS_FONT,
+    fontSize: 12,
+    fontWeight: '600',
+    color: COLORS.accentDeep,
+  },
+  scrollBody: {
+    width: '100%',
+    maxWidth: 780,
+    alignSelf: 'center',
+    padding: SPACING.lg,
+    gap: 12,
+    paddingBottom: 42,
+  },
+  emptyCard: {
+    backgroundColor: COLORS.surface,
+    borderRadius: RADII.xl,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    padding: 24,
+    alignItems: 'center',
+    gap: 8,
+    ...SHADOWS.card,
+  },
+  emptyTitle: {
+    fontFamily: ADMIN_SANS_FONT,
+    fontSize: 15,
+    fontWeight: '700',
+    color: COLORS.ink,
+  },
+  emptyDesc: {
+    fontFamily: ADMIN_SANS_FONT,
+    fontSize: 12.5,
+    lineHeight: 18,
+    color: COLORS.inkSecondary,
+    textAlign: 'center',
+  },
+  emptyActions: { flexDirection: 'row', gap: 10, marginTop: 6 },
+  emptyPrimaryBtn: {
+    paddingHorizontal: 14,
+    paddingVertical: 9,
+    borderRadius: RADII.pill,
+    backgroundColor: COLORS.accent,
+  },
+  emptyPrimaryBtnText: {
+    fontFamily: ADMIN_SANS_FONT,
+    fontSize: 12.5,
+    fontWeight: '700',
+    color: COLORS.white,
+  },
+  emptySecondaryBtn: {
+    paddingHorizontal: 14,
+    paddingVertical: 9,
+    borderRadius: RADII.pill,
+    backgroundColor: COLORS.accentSoft,
+    borderWidth: 1,
+    borderColor: COLORS.accentBorder,
+  },
+  emptySecondaryBtnText: {
+    fontFamily: ADMIN_SANS_FONT,
+    fontSize: 12.5,
+    fontWeight: '700',
+    color: COLORS.accentDeep,
+  },
+  savedCard: {
+    backgroundColor: COLORS.surface,
+    borderRadius: RADII.lg,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    padding: 14,
+    gap: 8,
+    ...SHADOWS.card,
+  },
+  savedCardActive: {
+    borderColor: COLORS.accent,
+  },
+  savedCardTop: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  savedTitleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  savedTitle: {
+    fontFamily: ADMIN_SANS_FONT,
+    fontSize: 14.5,
+    fontWeight: '700',
+    color: COLORS.ink,
+    flex: 1,
+  },
+  activePill: {
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+    borderRadius: RADII.pill,
+    backgroundColor: COLORS.visitedBg,
+  },
+  activePillText: {
+    fontFamily: ADMIN_SANS_FONT,
+    fontSize: 10.5,
+    fontWeight: '700',
+    color: COLORS.visited,
+  },
+  savedMeta: {
+    fontFamily: ADMIN_SANS_FONT,
+    fontSize: 12,
+    color: COLORS.inkSecondary,
+    marginTop: 2,
+  },
+  progressTrack: {
+    height: 6,
+    borderRadius: 4,
+    backgroundColor: COLORS.surfaceMuted,
+    overflow: 'hidden',
+  },
+  progressFill: {
+    height: '100%',
+    backgroundColor: COLORS.accent,
+    borderRadius: 4,
+  },
+  progressText: {
+    fontFamily: ADMIN_SANS_FONT,
+    fontSize: 11,
+    color: COLORS.inkMuted,
+  },
+  savedActionsRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    marginTop: 2,
+  },
+  savedOpenBtn: {
+    flex: 1,
+    height: 36,
+    borderRadius: RADII.pill,
+    backgroundColor: COLORS.accent,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+  },
+  savedOpenBtnText: {
+    fontFamily: ADMIN_SANS_FONT,
+    fontSize: 12,
+    fontWeight: '700',
+    color: COLORS.white,
+  },
+  savedSubBtn: {
+    height: 36,
+    paddingHorizontal: 12,
+    borderRadius: RADII.pill,
+    backgroundColor: COLORS.accentSoft,
+    borderWidth: 1,
+    borderColor: COLORS.accentBorder,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  savedSubBtnText: {
+    fontFamily: ADMIN_SANS_FONT,
+    fontSize: 11.5,
+    fontWeight: '700',
+    color: COLORS.accentDeep,
+  },
+  savedDelBtn: {
+    width: 36,
+    height: 36,
+    borderRadius: RADII.pill,
+    backgroundColor: '#FEF2F2',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  presetCard: {
+    backgroundColor: COLORS.surface,
+    borderRadius: RADII.xl,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    overflow: 'hidden',
+    ...SHADOWS.card,
+  },
+  presetCover: {
+    width: '100%',
+    height: 132,
+    backgroundColor: COLORS.surfaceMuted,
+  },
+  presetBody: { padding: 14, gap: 7 },
+  presetBadgeRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+  },
+  presetBadge: {
+    paddingHorizontal: 9,
+    paddingVertical: 3,
+    borderRadius: RADII.pill,
+    backgroundColor: COLORS.accentSoft,
+  },
+  presetBadgeText: {
+    fontFamily: ADMIN_SANS_FONT,
+    fontSize: 10.5,
+    fontWeight: '700',
+    color: COLORS.accentDeep,
+  },
+  presetZoneText: {
+    fontFamily: ADMIN_SANS_FONT,
+    fontSize: 11.5,
+    fontWeight: '600',
+    color: COLORS.inkMuted,
+  },
+  presetTitle: {
+    fontFamily: ADMIN_SANS_FONT,
+    fontSize: 15,
+    fontWeight: '700',
+    color: COLORS.ink,
+  },
+  presetSub: {
+    fontFamily: ADMIN_SANS_FONT,
+    fontSize: 12,
+    lineHeight: 17,
+    color: COLORS.inkSecondary,
+  },
+  presetHighlightRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
+  highlightChip: {
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: RADII.pill,
+    backgroundColor: COLORS.bg,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+  },
+  highlightChipText: {
+    fontFamily: ADMIN_SANS_FONT,
+    fontSize: 11,
+    color: COLORS.inkSecondary,
+  },
+  presetActionsRow: { flexDirection: 'row', gap: 8, marginTop: 4 },
+  presetPreviewBtn: {
+    flex: 1,
+    height: 38,
+    borderRadius: RADII.pill,
+    backgroundColor: COLORS.accentSoft,
+    borderWidth: 1,
+    borderColor: COLORS.accentBorder,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+  },
+  presetPreviewBtnText: {
+    fontFamily: ADMIN_SANS_FONT,
+    fontSize: 12,
+    fontWeight: '700',
+    color: COLORS.accentDeep,
+  },
+  presetSaveBtn: {
+    flex: 1.2,
+    height: 38,
+    borderRadius: RADII.pill,
+    backgroundColor: COLORS.accent,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+  },
+  presetSaveBtnText: {
+    fontFamily: ADMIN_SANS_FONT,
+    fontSize: 12,
+    fontWeight: '700',
+    color: COLORS.white,
+  },
+  detailTopBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: SPACING.lg,
+    paddingVertical: 10,
+    backgroundColor: COLORS.surface,
+    borderBottomWidth: 1,
+    borderBottomColor: COLORS.border,
+  },
+  backBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingVertical: 5,
+    paddingHorizontal: 8,
+    borderRadius: RADII.pill,
+    backgroundColor: COLORS.bg,
+  },
+  backBtnText: {
+    fontFamily: ADMIN_SANS_FONT,
+    fontSize: 13,
+    fontWeight: '700',
+    color: COLORS.ink,
+  },
+  saveHeaderBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: 13,
+    paddingVertical: 8,
+    borderRadius: RADII.pill,
+    backgroundColor: COLORS.accent,
+  },
+  saveHeaderBtnSaved: {
+    backgroundColor: COLORS.visited,
+  },
+  saveHeaderBtnText: {
+    fontFamily: ADMIN_SANS_FONT,
+    fontSize: 12,
+    fontWeight: '700',
+    color: COLORS.white,
+  },
+  titleEditCard: {
+    backgroundColor: COLORS.surface,
+    borderRadius: RADII.md,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    padding: 11,
+    gap: 4,
+  },
+  tinyLabel: {
+    fontFamily: ADMIN_SANS_FONT,
+    fontSize: 11,
+    fontWeight: '700',
+    color: COLORS.inkMuted,
+  },
+  titleInput: {
+    height: 38,
+    borderRadius: RADII.md,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    backgroundColor: COLORS.bg,
+    paddingHorizontal: 11,
+    fontFamily: ADMIN_SANS_FONT,
+    fontSize: 13.5,
+    fontWeight: '600',
+    color: COLORS.ink,
+  },
+  card: {
+    backgroundColor: COLORS.surface,
+    borderRadius: RADII.lg,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    padding: 14,
+    gap: 11,
+    ...SHADOWS.card,
+  },
+  block: { gap: 6 },
+  label: {
+    fontFamily: ADMIN_SANS_FONT,
+    fontSize: 12,
+    fontWeight: '700',
+    color: COLORS.inkSecondary,
+  },
+  chipWrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 7 },
+  chip: {
+    paddingHorizontal: 11,
+    paddingVertical: 7,
+    borderRadius: RADII.pill,
+    backgroundColor: COLORS.bg,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+  },
+  iconChip: { flexDirection: 'row', alignItems: 'center', gap: 5 },
+  chipActive: { backgroundColor: COLORS.accent, borderColor: COLORS.accent },
+  chipText: {
+    fontFamily: ADMIN_SANS_FONT,
+    fontSize: 12,
+    fontWeight: '600',
+    color: COLORS.inkSecondary,
+  },
+  chipTextActive: { color: COLORS.white, fontWeight: '700' },
+  switchRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 10,
+    paddingVertical: 4,
+  },
+  switchLabel: {
+    fontFamily: ADMIN_SANS_FONT,
+    fontSize: 12.5,
+    color: COLORS.ink,
+    flex: 1,
+  },
+  primaryBtn: {
+    height: 44,
+    borderRadius: RADII.pill,
+    backgroundColor: COLORS.accent,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    marginTop: 4,
+  },
+  primaryBtnText: {
+    fontFamily: ADMIN_SANS_FONT,
+    fontSize: 13.5,
+    fontWeight: '700',
+    color: COLORS.white,
+  },
+  summaryStrip: { flexDirection: 'row', gap: 8 },
+  metricBox: {
+    flex: 1,
+    backgroundColor: COLORS.surface,
+    borderRadius: RADII.md,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    paddingVertical: 10,
+    paddingHorizontal: 6,
+    alignItems: 'center',
+  },
+  metricVal: {
+    fontFamily: ADMIN_SANS_FONT,
+    fontSize: 13.5,
+    fontWeight: '700',
+    color: COLORS.ink,
+  },
+  metricLbl: {
+    fontFamily: ADMIN_SANS_FONT,
+    fontSize: 10.5,
+    color: COLORS.inkMuted,
+    marginTop: 2,
+  },
+  warningBox: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 8,
+    padding: 11,
+    borderRadius: RADII.md,
+    backgroundColor: '#FFFBEB',
+    borderWidth: 1,
+    borderColor: '#FDE68A',
+  },
+  warningText: {
+    fontFamily: ADMIN_SANS_FONT,
+    fontSize: 12,
+    lineHeight: 17,
+    color: '#92400E',
+  },
+  dayTabsRow: { gap: 8, paddingVertical: 2 },
+  dayTab: {
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    borderRadius: RADII.md,
+    backgroundColor: COLORS.surface,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    alignItems: 'center',
+  },
+  dayTabActive: { backgroundColor: COLORS.accent, borderColor: COLORS.accent },
+  dayTabText: {
+    fontFamily: ADMIN_SANS_FONT,
+    fontSize: 13,
+    fontWeight: '700',
+    color: COLORS.ink,
+  },
+  dayTabTextActive: { color: COLORS.white },
+  dayTabSub: {
+    fontFamily: ADMIN_SANS_FONT,
+    fontSize: 10.5,
+    color: COLORS.inkMuted,
+  },
+  dayTabSubActive: { color: '#E6F7F1' },
+  replanBar: {
+    backgroundColor: COLORS.surface,
+    borderRadius: RADII.md,
+    borderWidth: 1,
+    borderColor: COLORS.accentBorder,
+    padding: 11,
+    gap: 8,
+  },
+  replanBarHeader: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  replanBarTitle: {
+    fontFamily: ADMIN_SANS_FONT,
+    fontSize: 12,
+    fontWeight: '700',
+    color: COLORS.accentDeep,
+    flex: 1,
+  },
+  replanChipRow: { gap: 7 },
+  replanActionChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: RADII.pill,
+    backgroundColor: COLORS.bg,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+  },
+  replanActionText: {
+    fontFamily: ADMIN_SANS_FONT,
+    fontSize: 11.5,
+    fontWeight: '600',
+    color: COLORS.ink,
+  },
+  proposalCard: { borderRadius: RADII.lg, borderWidth: 1, padding: 13, gap: 7 },
+  proposalWarning: { backgroundColor: '#FFFBEB', borderColor: '#F59E0B' },
+  proposalCritical: { backgroundColor: '#FEF2F2', borderColor: '#EF4444' },
+  proposalOpportunity: { backgroundColor: '#ECFDF5', borderColor: '#10B981' },
+  proposalHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  proposalTitle: {
+    fontFamily: ADMIN_SANS_FONT,
+    fontSize: 13.5,
+    fontWeight: '700',
+    color: COLORS.ink,
+  },
+  proposalTriggerText: {
+    fontFamily: ADMIN_SANS_FONT,
+    fontSize: 12,
+    lineHeight: 17,
+    color: COLORS.inkSecondary,
+  },
+  proposalDiffText: {
+    fontFamily: ADMIN_SANS_FONT,
+    fontSize: 11.5,
+    fontWeight: '700',
+    color: COLORS.ink,
+  },
+  proposalActions: { flexDirection: 'row', gap: 8, marginTop: 4 },
+  proposalApplyBtn: {
+    flex: 1,
+    height: 36,
+    borderRadius: RADII.pill,
+    backgroundColor: COLORS.accent,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 5,
+  },
+  proposalApplyText: {
+    fontFamily: ADMIN_SANS_FONT,
+    fontSize: 12,
+    fontWeight: '700',
+    color: COLORS.white,
+  },
+  proposalDismissBtn: {
+    height: 36,
+    paddingHorizontal: 14,
+    borderRadius: RADII.pill,
+    backgroundColor: COLORS.surface,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  proposalDismissText: {
+    fontFamily: ADMIN_SANS_FONT,
+    fontSize: 12,
+    fontWeight: '600',
+    color: COLORS.inkSecondary,
+  },
+  proposalAltBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: 11,
+    paddingVertical: 8,
+    borderRadius: RADII.md,
+    backgroundColor: COLORS.surface,
+    borderWidth: 1,
+    borderColor: COLORS.accentBorder,
+  },
+  proposalAltText: {
+    fontFamily: ADMIN_SANS_FONT,
+    fontSize: 12,
+    fontWeight: '600',
+    color: COLORS.accentDeep,
+    flex: 1,
+  },
+  dayThemeTitle: {
+    fontFamily: ADMIN_SANS_FONT,
+    fontSize: 15,
+    fontWeight: '700',
+    color: COLORS.ink,
+  },
+  timelineCard: {
+    backgroundColor: COLORS.surface,
+    borderRadius: RADII.lg,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    padding: 13,
+    gap: 6,
+    ...SHADOWS.card,
+  },
+  timelineCardMeal: { backgroundColor: '#FFFDF5', borderColor: '#FDE68A' },
+  timelineCardDone: { opacity: 0.72, borderColor: COLORS.visited },
+  timelineTopRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+  },
+  timeBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: RADII.pill,
+    backgroundColor: COLORS.accentSoft,
+  },
+  timeBadgeText: {
+    fontFamily: ADMIN_SANS_FONT,
+    fontSize: 11.5,
+    fontWeight: '700',
+    color: COLORS.accentDeep,
+    fontVariant: ['tabular-nums'],
+  },
+  costPill: {
+    fontFamily: ADMIN_SANS_FONT,
+    fontSize: 11,
+    fontWeight: '600',
+    color: COLORS.inkMuted,
+  },
+  itemTitleRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  itemTitle: {
+    fontFamily: ADMIN_SANS_FONT,
+    fontSize: 14,
+    fontWeight: '700',
+    color: COLORS.ink,
+    flex: 1,
+  },
+  travelHint: {
+    fontFamily: ADMIN_SANS_FONT,
+    fontSize: 11.5,
+    color: COLORS.gpsBlue,
+  },
+  reasonLine: {
+    fontFamily: ADMIN_SANS_FONT,
+    fontSize: 11.5,
+    lineHeight: 16,
+    color: COLORS.inkSecondary,
+  },
+  itemActionsRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    gap: 6,
+    marginTop: 4,
+  },
+  itemActionBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingHorizontal: 9,
+    paddingVertical: 5,
+    borderRadius: RADII.pill,
+    backgroundColor: COLORS.bg,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+  },
+  itemActionBtnDone: {
+    backgroundColor: COLORS.visited,
+    borderColor: COLORS.visited,
+  },
+  itemActionBtnLock: { backgroundColor: COLORS.ink, borderColor: COLORS.ink },
+  itemActionText: {
+    fontFamily: ADMIN_SANS_FONT,
+    fontSize: 11,
+    fontWeight: '600',
+    color: COLORS.inkSecondary,
+  },
+  itemActionTextActive: { color: COLORS.white },
+  itemNavBtn: {
+    marginLeft: 'auto',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingHorizontal: 11,
+    paddingVertical: 6,
+    borderRadius: RADII.pill,
+    backgroundColor: COLORS.accent,
+  },
+  itemNavBtnText: {
+    fontFamily: ADMIN_SANS_FONT,
+    fontSize: 11.5,
+    fontWeight: '700',
+    color: COLORS.white,
+  },
+});
+
+export default ItineraryTabView;

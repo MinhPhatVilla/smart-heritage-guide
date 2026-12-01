@@ -285,3 +285,30 @@ class MapHazard(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=_utcnow)
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, index=True)
     active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True, index=True)
+
+
+class SavedItinerary(Base):
+    """Persisted user multi-day itinerary with mid-trip progress (completed/locked/dropped stops)."""
+
+    __tablename__ = "saved_itineraries"
+
+    id: Mapped[str] = mapped_column(String(128), primary_key=True)
+    user_id: Mapped[str] = mapped_column(
+        Uuid(as_uuid=False), ForeignKey("profiles.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    title: Mapped[str] = mapped_column(String(255), nullable=False)
+    zone_path: Mapped[str] = mapped_column(String(64), nullable=False, default="hcm")
+    num_days: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
+    transport_mode: Mapped[str] = mapped_column(String(32), nullable=False, default="motorbike")
+    pace: Mapped[str] = mapped_column(String(32), nullable=False, default="balanced")
+    preset_id: Mapped[Optional[str]] = mapped_column(String(64), nullable=True)
+    is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, index=True)
+    plan_payload: Mapped[dict[str, Any]] = mapped_column(JSON, nullable=False, default=dict)
+    completed_site_ids: Mapped[list[str]] = mapped_column(JSON, nullable=False, default=list)
+    locked_site_ids: Mapped[list[str]] = mapped_column(JSON, nullable=False, default=list)
+    dropped_site_ids: Mapped[list[str]] = mapped_column(JSON, nullable=False, default=list)
+    planned_weather_by_day: Mapped[list[str]] = mapped_column(JSON, nullable=False, default=list)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=_utcnow)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, default=_utcnow, onupdate=_utcnow
+    )
