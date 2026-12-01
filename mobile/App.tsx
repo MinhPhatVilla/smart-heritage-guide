@@ -134,7 +134,7 @@ import { PhotoCaptureModal } from './src/components/PhotoCaptureModal';
 import { JourneyAndRankingView } from './src/components/JourneyAndRankingView';
 import { AudioGuidePlayer } from './src/components/AudioGuidePlayer';
 import { SiteCard } from './src/components/SiteCard';
-import { SmartTourModal } from './src/components/SmartTourModal';
+import { ItineraryPlannerModal } from './src/components/ItineraryPlannerModal';
 import { AiChatModal } from './src/components/AiChatModal';
 import { AuthModal } from './src/components/AuthModal';
 import { COLORS, RADII, SERIF_FONT, SHADOWS, SPACING } from './src/theme';
@@ -3336,8 +3336,8 @@ function SmartHeritageAppContent() {
         />
       )}
 
-      {/* Smart AI 2-Opt Walking Tour Modal */}
-      <SmartTourModal
+      {/* Multi-Day Context-Aware TOPTW + ILS Itinerary Planner Modal */}
+      <ItineraryPlannerModal
         visible={smartTourVisible}
         userLocation={userLocation}
         selectedLanguage={selectedLanguage}

@@ -676,3 +676,152 @@ class MapHazardsResponse(BaseModel):
     geojson: dict[str, Any] = Field(default_factory=dict)
     sources_status: dict[str, str] = Field(default_factory=dict)
     last_synced_at: str = ""
+
+
+# ---------------------------------------------------------------------------
+# Multi-Day Context-Aware TOPTW + ILS Itinerary Planner & Mid-Trip Re-Plan
+# ---------------------------------------------------------------------------
+ItineraryPaceDTO = Literal["relaxed", "balanced", "packed"]
+ItineraryTransportDTO = Literal["walking", "motorbike", "car", "transit"]
+ItineraryWeatherDTO = Literal["clear", "cloudy", "rain", "storm", "extreme_heat"]
+
+
+class MultiDayItineraryRequest(BaseModel):
+    num_days: int = Field(default=1, ge=1, le=7)
+    zone_path: str = Field(default="hcm", max_length=64)
+    start_lat: float = Field(default=10.7769, ge=-90.0, le=90.0)
+    start_lng: float = Field(default=106.6953, ge=-180.0, le=180.0)
+    transport_mode: ItineraryTransportDTO = "motorbike"
+    pace: ItineraryPaceDTO = "balanced"
+    preferred_tags: list[str] = Field(default_factory=list)
+    day_start_time: str = Field(default="08:00", max_length=8)
+    day_end_time: str = Field(default="20:00", max_length=8)
+    budget_vnd: Optional[int] = Field(default=None, ge=0)
+    include_meals: bool = True
+    weather_by_day: list[ItineraryWeatherDTO] = Field(default_factory=list)
+    exclude_visited: bool = False
+    allow_island_transfer: bool = False
+    must_include_site_ids: list[str] = Field(default_factory=list)
+    excluded_site_ids: list[str] = Field(default_factory=list)
+    traffic_delay_factor: float = Field(default=1.0, ge=1.0, le=4.0)
+    live_hazard_sync: bool = False
+    language: SupportedLanguage = "vi"
+
+
+class ItineraryTimelineItemDTO(BaseModel):
+    order: int
+    item_type: Literal["site", "meal"]
+    site_id: Optional[str] = None
+    restaurant_id: Optional[str] = None
+    meal_slot: Optional[str] = None
+    title: str
+    subtitle: str = ""
+    zone_path: str = "hcm.core"
+    space_type: str = "outdoor"
+    lat: float
+    lng: float
+    arrival_time: str
+    departure_time: str
+    duration_minutes: int
+    travel_from_prev_minutes: int = 0
+    travel_from_prev_meters: float = 0.0
+    detour_meters: float = 0.0
+    estimated_cost_vnd: int = 0
+    score: float = 0.0
+    image_url: str = ""
+    reasons: list[str] = Field(default_factory=list)
+
+
+class ItineraryDayDTO(BaseModel):
+    day_index: int
+    theme_title: str
+    primary_zone_path: str
+    weather_condition: ItineraryWeatherDTO
+    total_distance_km: float
+    total_travel_minutes: int
+    total_visit_minutes: int
+    timeline: list[ItineraryTimelineItemDTO] = Field(default_factory=list)
+
+
+class ItinerarySummaryDTO(BaseModel):
+    total_sites: int
+    total_meals: int
+    total_distance_km: float
+    estimated_ticket_vnd: int
+    estimated_food_vnd: int
+    estimated_total_vnd: int
+    solver_runtime_ms: float
+    algorithm: str = "context-aware-toptw-ils-v1"
+
+
+class MultiDayItineraryResponse(BaseModel):
+    itinerary_id: str
+    zone_path: str
+    num_days: int
+    transport_mode: ItineraryTransportDTO
+    pace: ItineraryPaceDTO
+    summary: ItinerarySummaryDTO
+    warnings: list[str] = Field(default_factory=list)
+    days: list[ItineraryDayDTO] = Field(default_factory=list)
+
+
+class ItineraryReplanRequest(BaseModel):
+    itinerary_id: str = Field(..., min_length=2, max_length=128)
+    zone_path: str = Field(default="hcm", max_length=64)
+    num_days: int = Field(default=1, ge=1, le=7)
+    current_day_index: int = Field(default=1, ge=1, le=7)
+    current_time: str = Field(default="11:00", max_length=8)
+    current_lat: float = Field(default=10.7769, ge=-90.0, le=90.0)
+    current_lng: float = Field(default=106.6953, ge=-180.0, le=180.0)
+    transport_mode: ItineraryTransportDTO = "motorbike"
+    pace: ItineraryPaceDTO = "balanced"
+    preferred_tags: list[str] = Field(default_factory=list)
+    day_start_time: str = Field(default="08:00", max_length=8)
+    day_end_time: str = Field(default="20:00", max_length=8)
+    budget_vnd: Optional[int] = Field(default=None, ge=0)
+    include_meals: bool = True
+    completed_site_ids: list[str] = Field(default_factory=list)
+    locked_site_ids: list[str] = Field(default_factory=list)
+    dropped_site_ids: list[str] = Field(default_factory=list)
+    force_add_site_ids: list[str] = Field(default_factory=list)
+    planned_weather_by_day: list[ItineraryWeatherDTO] = Field(default_factory=list)
+    live_weather_by_day: list[ItineraryWeatherDTO] = Field(default_factory=list)
+    precipitation_prob: int = Field(default=0, ge=0, le=100)
+    wind_kmh: float = Field(default=0.0, ge=0.0)
+    feels_like_c: float = Field(default=30.0)
+    traffic_delay_factor: float = Field(default=1.0, ge=1.0, le=4.0)
+    original_remaining_site_ids: list[str] = Field(default_factory=list)
+    original_indoor_ratio: Optional[float] = Field(default=None, ge=0.0, le=1.0)
+    live_hazard_sync: bool = False
+    language: SupportedLanguage = "vi"
+
+
+class DisruptionTriggerDTO(BaseModel):
+    type: str
+    title: str
+    detail: str
+
+
+class ItineraryDiffSummaryDTO(BaseModel):
+    completed_frozen_ids: list[str] = Field(default_factory=list)
+    kept_site_ids: list[str] = Field(default_factory=list)
+    removed_site_ids: list[str] = Field(default_factory=list)
+    added_site_ids: list[str] = Field(default_factory=list)
+    indoor_ratio_before: float = 0.0
+    indoor_ratio_after: float = 0.0
+
+
+class ItineraryAlternativeDTO(BaseModel):
+    strategy_id: str
+    label: str
+    plan: MultiDayItineraryResponse
+
+
+class ItineraryReplanResponse(BaseModel):
+    itinerary_id: str
+    should_notify_user: bool
+    severity: Literal["info", "opportunity", "warning", "critical"]
+    triggers: list[DisruptionTriggerDTO] = Field(default_factory=list)
+    diff_summary: ItineraryDiffSummaryDTO
+    recommended_plan: MultiDayItineraryResponse
+    alternatives: list[ItineraryAlternativeDTO] = Field(default_factory=list)

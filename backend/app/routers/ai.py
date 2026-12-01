@@ -17,14 +17,19 @@ from typing import Any, Literal, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from fastapi.responses import StreamingResponse
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_db
 from app.core.security import get_optional_user
-from app.models.entities import Profile
+from app.models.entities import HeritageSite, Profile, Restaurant, VisitedJourney
 from app.schemas.dto import (
     AiChatRequest,
     AiChatResponse,
+    ItineraryReplanRequest,
+    ItineraryReplanResponse,
+    MultiDayItineraryRequest,
+    MultiDayItineraryResponse,
     RecommendationRequest,
     RecommendationResponse,
     TourPlanRequest,
@@ -34,6 +39,11 @@ from app.schemas.dto import (
     VisionIdentifyRequest,
     VisionIdentifyResponse,
 )
+from app.services.itinerary_planner import (
+    plan_multi_day_itinerary,
+    replan_multi_day_itinerary,
+)
+from app.services.map_hazards_service import list_active_hazards
 from app.services.rag_service import answer_heritage_question
 from app.services.recommendation_service import get_recommendations, plan_walking_tour
 from app.services.tts_service import (
@@ -71,6 +81,128 @@ async def ai_tour_plan(
 ) -> TourPlanResponse:
     """Build a time-constrained 2-Opt optimized walking itinerary with optional automatic meal stop."""
     return await plan_walking_tour(db, payload, user=current_user)
+
+
+@router.post(
+    "/itinerary/plan",
+    response_model=MultiDayItineraryResponse,
+    summary="Lập lịch trình thông minh 1 ngày hoặc nhiều ngày (Context-Aware TOPTW + ILS)",
+)
+async def ai_multi_day_itinerary_plan(
+    payload: MultiDayItineraryRequest,
+    db: AsyncSession = Depends(get_db),
+    current_user: Optional[Profile] = Depends(get_optional_user),
+) -> MultiDayItineraryResponse:
+    """Build a 1–7 day context-aware itinerary with hierarchical geo-zones, meal anchoring & hazard avoidance."""
+    sites = list((await db.execute(select(HeritageSite))).scalars().all())
+    restaurants = list((await db.execute(select(Restaurant))).scalars().all())
+
+    visited_ids: list[str] = []
+    if current_user is not None:
+        rows = (
+            await db.execute(
+                select(VisitedJourney.site_id).where(VisitedJourney.user_id == current_user.id)
+            )
+        ).scalars().all()
+        visited_ids = [str(sid) for sid in rows if sid]
+
+    day0_weather = payload.weather_by_day[0] if payload.weather_by_day else "clear"
+    hazards, _, _ = await list_active_hazards(
+        db,
+        zone_path=None if payload.zone_path == "auto" else payload.zone_path,
+        weather_condition=day0_weather if day0_weather in ("rain", "storm") else None,
+        live_sync=payload.live_hazard_sync,
+    )
+
+    result = plan_multi_day_itinerary(
+        sites,
+        restaurants,
+        num_days=payload.num_days,
+        zone_path=payload.zone_path,
+        start_lat=payload.start_lat,
+        start_lng=payload.start_lng,
+        transport_mode=payload.transport_mode,
+        pace=payload.pace,
+        preferred_tags=payload.preferred_tags,
+        day_start_time=payload.day_start_time,
+        day_end_time=payload.day_end_time,
+        budget_vnd=payload.budget_vnd,
+        include_meals=payload.include_meals,
+        weather_by_day=payload.weather_by_day,
+        exclude_visited=payload.exclude_visited,
+        visited_site_ids=visited_ids,
+        allow_island_transfer=payload.allow_island_transfer,
+        must_include_site_ids=payload.must_include_site_ids,
+        excluded_site_ids=payload.excluded_site_ids,
+        active_hazards=hazards,
+        traffic_delay_factor=payload.traffic_delay_factor,
+        language=payload.language,
+    )
+    return MultiDayItineraryResponse(**result)
+
+
+@router.post(
+    "/itinerary/replan",
+    response_model=ItineraryReplanResponse,
+    summary="Tái lập lịch trình giữa hành trình & ứng phó biến động realtime (Mưa/Nắng/Bão/Kẹt xe/Ngập)",
+)
+async def ai_multi_day_itinerary_replan(
+    payload: ItineraryReplanRequest,
+    db: AsyncSession = Depends(get_db),
+    current_user: Optional[Profile] = Depends(get_optional_user),
+) -> ItineraryReplanResponse:
+    """Re-optimize strictly the remaining horizon while preserving completed stops & proposing Before/After diffs."""
+    _ = current_user
+    sites = list((await db.execute(select(HeritageSite))).scalars().all())
+    restaurants = list((await db.execute(select(Restaurant))).scalars().all())
+
+    live_today = (
+        payload.live_weather_by_day[payload.current_day_index - 1]
+        if payload.current_day_index - 1 < len(payload.live_weather_by_day)
+        else "clear"
+    )
+    hazards, _, _ = await list_active_hazards(
+        db,
+        zone_path=None if payload.zone_path == "auto" else payload.zone_path,
+        weather_condition=live_today if live_today in ("rain", "storm") else None,
+        precipitation_prob=payload.precipitation_prob if payload.precipitation_prob >= 75 else None,
+        wind_kmh=payload.wind_kmh if payload.wind_kmh >= 45 else None,
+        live_sync=payload.live_hazard_sync,
+    )
+
+    result = replan_multi_day_itinerary(
+        sites,
+        restaurants,
+        itinerary_id=payload.itinerary_id,
+        zone_path=payload.zone_path,
+        num_days=payload.num_days,
+        current_day_index=payload.current_day_index,
+        current_time=payload.current_time,
+        current_lat=payload.current_lat,
+        current_lng=payload.current_lng,
+        transport_mode=payload.transport_mode,
+        pace=payload.pace,
+        preferred_tags=payload.preferred_tags,
+        day_start_time=payload.day_start_time,
+        day_end_time=payload.day_end_time,
+        budget_vnd=payload.budget_vnd,
+        include_meals=payload.include_meals,
+        completed_site_ids=payload.completed_site_ids,
+        locked_site_ids=payload.locked_site_ids,
+        dropped_site_ids=payload.dropped_site_ids,
+        force_add_site_ids=payload.force_add_site_ids,
+        planned_weather_by_day=payload.planned_weather_by_day,
+        live_weather_by_day=payload.live_weather_by_day,
+        precipitation_prob=payload.precipitation_prob,
+        wind_kmh=payload.wind_kmh,
+        feels_like_c=payload.feels_like_c,
+        traffic_delay_factor=payload.traffic_delay_factor,
+        active_hazards=hazards,
+        original_remaining_site_ids=payload.original_remaining_site_ids,
+        original_indoor_ratio=payload.original_indoor_ratio,
+        language=payload.language,
+    )
+    return ItineraryReplanResponse(**result)
 
 
 @router.post(
