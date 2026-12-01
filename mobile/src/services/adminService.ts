@@ -2,10 +2,16 @@ import {
   HeritageCategory,
   HeritageSite,
   LocalizedContent,
+  MealSlot,
   NearbyRestaurant,
   SUPPORTED_LANGUAGES,
+  SiteTourMeta,
   SupportedLanguage,
 } from '../types/heritage';
+import {
+  inferRestaurantMealSlots,
+  inferSiteTourMeta,
+} from '../constants/tourTaxonomy';
 import { ApiResult, apiRequest, getApiBaseUrl, shouldTryBackendProxy } from './apiClient';
 
 export interface BackendHealthStatus {
@@ -159,6 +165,7 @@ export interface AdminSiteFormInput {
   nationalSpecialMonument: boolean;
   unescoRecognized: boolean;
   translations: AdminTranslationsDraftMap;
+  tourMeta?: SiteTourMeta;
 }
 
 export type GeocodeMatchQuality = 'exact' | 'street' | 'place' | 'area';
@@ -681,6 +688,7 @@ export interface AdminRestaurantFormInput {
   address: string;
   openHours: string;
   imageUrl: string;
+  mealSlots?: MealSlot[];
 }
 
 export function slugifyVietnamese(input: string): string {
@@ -817,6 +825,19 @@ export function buildHeritageSiteFromForm(
 
   const nextGallery = [...builtImageMedia, ...existingVideos];
 
+  const computedTourMeta = inferSiteTourMeta({
+    siteId: safeId,
+    nameVi: viContent.name,
+    category: form.category,
+    city: form.city.trim() || 'Quận 1 · TP.HCM',
+    district: form.district.trim() || form.city.split('·')[0]?.trim() || 'Quận 1',
+    lat: form.lat,
+    lng: form.lng,
+    openingHours: viContent.openingHours,
+    ticketPrice: form.ticketPrice.trim() || 'Miễn phí tham quan',
+    explicit: form.tourMeta ?? existing?.tourMeta,
+  });
+
   return {
     id: safeId,
     city: form.city.trim() || 'Quận 1 · TP.HCM',
@@ -840,6 +861,7 @@ export function buildHeritageSiteFromForm(
     },
     mediaGallery: nextGallery,
     nearbyRestaurants: existing?.nearbyRestaurants ?? [],
+    tourMeta: computedTourMeta,
   };
 }
 
@@ -904,6 +926,12 @@ export function buildRestaurantFromForm(
     source: existing?.source ?? 'curated',
     overtureId: existing?.overtureId,
     confidence: existing?.confidence,
+    mealSlots:
+      form.mealSlots && form.mealSlots.length > 0
+        ? form.mealSlots
+        : existing?.mealSlots && existing.mealSlots.length > 0
+          ? existing.mealSlots
+          : inferRestaurantMealSlots(form.name, form.cuisine),
   };
 }
 
@@ -917,6 +945,25 @@ export async function fetchBackendHealth(): Promise<ApiResult<BackendHealthStatu
   return {
     ...res,
     data: normalizeBackendHealth(res.data || {}),
+  };
+}
+
+function serializeTourMetaForBackend(meta?: SiteTourMeta) {
+  if (!meta) return undefined;
+  return {
+    destination_id: meta.destinationId,
+    zone_id: meta.zoneId,
+    zone_path: meta.zonePath,
+    zone_label_vi: meta.zoneLabelVi,
+    access_type: meta.accessType,
+    space_type: meta.spaceType,
+    best_time_slots: meta.bestTimeSlots,
+    experience_tags: meta.experienceTags,
+    opening_preset: meta.openingPreset,
+    opening_windows: meta.openingWindows,
+    recommended_visit_minutes: meta.recommendedVisitMinutes,
+    ticket_vnd: meta.ticketVnd,
+    budget_tier: meta.budgetTier,
   };
 }
 
@@ -939,9 +986,10 @@ export async function adminCreateSite(
       ticket_price: site.ticketPrice,
       address: site.address ?? null,
       cover_image: site.coverImage,
-      recommended_visit_minutes: 45,
+      recommended_visit_minutes: site.tourMeta?.recommendedVisitMinutes ?? 50,
       translations: site.translations,
       media_gallery: site.mediaGallery,
+      tour_meta: serializeTourMetaForBackend(site.tourMeta),
     },
   });
 }
@@ -965,8 +1013,10 @@ export async function adminUpdateSite(
       ticket_price: site.ticketPrice,
       address: site.address ?? null,
       cover_image: site.coverImage,
+      recommended_visit_minutes: site.tourMeta?.recommendedVisitMinutes ?? 50,
       translations: site.translations,
       media_gallery: site.mediaGallery,
+      tour_meta: serializeTourMetaForBackend(site.tourMeta),
     },
   });
 }
@@ -996,7 +1046,10 @@ export async function adminCreateRestaurant(
       lng: restaurant.lng,
       address: restaurant.address,
       open_hours: restaurant.openHours,
-      meal_slots: ['lunch', 'dinner'],
+      meal_slots:
+        restaurant.mealSlots && restaurant.mealSlots.length > 0
+          ? restaurant.mealSlots
+          : inferRestaurantMealSlots(restaurant.name, restaurant.cuisine),
       image_url: restaurant.imageUrl,
     },
   });
@@ -1022,6 +1075,10 @@ export async function adminUpdateRestaurant(
         lng: restaurant.lng,
         address: restaurant.address,
         open_hours: restaurant.openHours,
+        meal_slots:
+          restaurant.mealSlots && restaurant.mealSlots.length > 0
+            ? restaurant.mealSlots
+            : inferRestaurantMealSlots(restaurant.name, restaurant.cuisine),
         image_url: restaurant.imageUrl,
       },
     }

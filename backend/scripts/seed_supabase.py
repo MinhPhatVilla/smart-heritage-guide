@@ -43,6 +43,30 @@ from app.models.entities import (
     UserBadge,
     VisitedJourney,
 )
+from app.services.tour_taxonomy import (
+    infer_restaurant_meal_slots,
+    infer_site_tour_meta,
+    merge_tour_meta_into_translations,
+)
+
+EXTENDED_CATALOG_PATH = Path(__file__).resolve().parent / "catalog_extended_sites.json"
+
+
+def load_all_seed_sites() -> list[dict[str, Any]]:
+    """Combine core 50 HCMC sites with extended Bình Dương / Vũng Tàu / Côn Đảo catalog (97 total)."""
+    merged: list[dict[str, Any]] = list(SEED_SITES_DATA)
+    seen_ids = {s["id"] for s in merged}
+    if EXTENDED_CATALOG_PATH.exists():
+        try:
+            extra_rows = json.loads(EXTENDED_CATALOG_PATH.read_text(encoding="utf-8"))
+            if isinstance(extra_rows, list):
+                for row in extra_rows:
+                    if isinstance(row, dict) and row.get("id") and row["id"] not in seen_ids:
+                        merged.append(row)
+                        seen_ids.add(row["id"])
+        except Exception as exc:  # pragma: no cover - defensive fallback
+            print(f"[seed_supabase] Could not load {EXTENDED_CATALOG_PATH.name}: {exc}")
+    return merged
 
 # ---------------------------------------------------------------------------
 # 6 Achievement Badges Definition
@@ -8720,10 +8744,12 @@ async def seed_database(
                 existing_badge.rule_config = b["rule_config"]
             stats["badges_upserted"] += 1
 
-        # 2. Upsert 50 Heritage Sites + 56 Nearby Restaurants + Multilingual Chunks
+        # 2. Upsert all Heritage Sites (core + Bình Dương / Vũng Tàu / Côn Đảo) + Restaurants + RAG Chunks
         all_new_chunks: list[HeritageKnowledgeChunk] = []
+        all_seed_sites = load_all_seed_sites()
+        seen_restaurant_ids: set[str] = set()
 
-        for raw in SEED_SITES_DATA:
+        for raw in all_seed_sites:
             site = await session.get(HeritageSite, raw["id"])
             if site is None:
                 site = HeritageSite(id=raw["id"])
@@ -8741,16 +8767,61 @@ async def seed_database(
             site.ticket_price = raw.get("ticketPrice", "Miễn phí tham quan")
             site.address = raw.get("address")
             site.cover_image = raw.get("coverImage", "")
-            site.recommended_visit_minutes = int(raw.get("recommendedVisitMinutes", 45))
-            site.translations = raw.get("translations", {})
+            raw_translations = raw.get("translations", {})
+            vi_tr = raw_translations.get("vi") if isinstance(raw_translations, dict) else {}
+            vi_tr = vi_tr if isinstance(vi_tr, dict) else {}
+            raw_tour_meta = raw.get("tourMeta") or raw.get("tour_meta")
+            tour_meta_override: dict[str, Any] = {}
+            if isinstance(raw_tour_meta, dict):
+                # Support both camelCase (from mobile JSON export) and snake_case overrides
+                camel_to_snake = {
+                    "destinationId": "destination_id",
+                    "zoneId": "zone_id",
+                    "zonePath": "zone_path",
+                    "zoneLabelVi": "zone_label_vi",
+                    "accessType": "access_type",
+                    "spaceType": "space_type",
+                    "bestTimeSlots": "best_time_slots",
+                    "experienceTags": "experience_tags",
+                    "openingPreset": "opening_preset",
+                    "openingWindows": "opening_windows",
+                    "recommendedVisitMinutes": "recommended_visit_minutes",
+                    "ticketVnd": "ticket_vnd",
+                    "budgetTier": "budget_tier",
+                }
+                for k, v in raw_tour_meta.items():
+                    if v is not None:
+                        tour_meta_override[camel_to_snake.get(k, k)] = v
+
+            enriched_meta = infer_site_tour_meta(
+                site_id=raw["id"],
+                name_vi=str(vi_tr.get("name", raw["id"])),
+                category=site.category,
+                city=site.city,
+                district=site.district or "",
+                lat=site.lat,
+                lng=site.lng,
+                opening_hours=str(vi_tr.get("openingHours", "07:30 – 17:00")),
+                ticket_price=site.ticket_price,
+                explicit_meta=tour_meta_override or None,
+            )
+            site.recommended_visit_minutes = int(
+                enriched_meta.get("recommended_visit_minutes")
+                or raw.get("recommendedVisitMinutes", 45)
+            )
+            site.translations = merge_tour_meta_into_translations(raw_translations, enriched_meta)
             site.media_gallery = raw.get("mediaGallery", [])
             stats["sites_upserted"] += 1
 
             site_restaurants: list[Restaurant] = []
             for raw_r in raw.get("nearbyRestaurants", []):
-                rest = await session.get(Restaurant, raw_r["id"])
+                rest_id = str(raw_r["id"])
+                if rest_id in seen_restaurant_ids:
+                    rest_id = f"{rest_id}-{site.id[:16]}"
+                seen_restaurant_ids.add(rest_id)
+                rest = await session.get(Restaurant, rest_id)
                 if rest is None:
-                    rest = Restaurant(id=raw_r["id"], site_id=site.id)
+                    rest = Restaurant(id=rest_id, site_id=site.id)
                     session.add(rest)
                 rest.site_id = site.id
                 rest.name = raw_r["name"]
@@ -8763,7 +8834,17 @@ async def seed_database(
                 rest.lng = float(raw_r["lng"])
                 rest.address = raw_r.get("address", "")
                 rest.open_hours = raw_r.get("openHours", "07:00 – 21:00")
-                rest.meal_slots = list(raw_r.get("mealSlots", ["lunch", "dinner"]))
+                explicit_slots = raw_r.get("mealSlots") or raw_r.get("meal_slots")
+                rest.meal_slots = (
+                    list(explicit_slots)
+                    if explicit_slots
+                    else infer_restaurant_meal_slots(
+                        name=rest.name,
+                        cuisine=rest.cuisine,
+                        specialty_dishes=rest.specialty_dishes,
+                        open_hours=rest.open_hours,
+                    )
+                )
                 rest.image_url = raw_r.get("imageUrl", "")
                 site_restaurants.append(rest)
                 stats["restaurants_upserted"] += 1
@@ -8802,7 +8883,8 @@ async def ensure_seeded_if_empty(session: Optional[AsyncSession] = None) -> dict
     try:
         site_count = (await session.execute(select(func.count(HeritageSite.id)))).scalar() or 0
         badge_count = (await session.execute(select(func.count(Badge.code)))).scalar() or 0
-        if site_count >= len(SEED_SITES_DATA) and badge_count >= 6:
+        expected_site_count = len(load_all_seed_sites())
+        if site_count >= expected_site_count and badge_count >= 6:
             return {"skipped": 1, "sites_existing": int(site_count), "badges_existing": int(badge_count)}
         return await seed_database(session=session, generate_embeddings=False, seed_demo_users=True)
     finally:

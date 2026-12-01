@@ -18,12 +18,19 @@ from app.schemas.dto import (
     SiteReviewOut,
     SiteReviewPhotoOut,
     SiteReviewsResponse,
+    SiteTourMetaDTO,
     SupportedLanguage,
 )
 from app.services.geo_service import (
     filter_and_sort_by_distance,
     haversine_meters,
     query_site_distances_postgis,
+)
+from app.services.tour_taxonomy import (
+    extract_tour_meta_from_site,
+    get_taxonomy_catalog,
+    strip_internal_keys_from_translations,
+    zone_path_matches,
 )
 
 router = APIRouter(prefix="/sites", tags=["Heritage Sites"])
@@ -65,6 +72,7 @@ def _serialize_site(
         for r in (site.restaurants or [])
     ]
     nearby.sort(key=lambda r: (-r.rating, r.distance_meters or 0.0))
+    tour_meta_dict = extract_tour_meta_from_site(site)
     return HeritageSiteOut(
         id=site.id,
         city=site.city,
@@ -79,10 +87,13 @@ def _serialize_site(
         ticket_price=site.ticket_price,
         address=site.address,
         cover_image=site.cover_image,
-        recommended_visit_minutes=int(site.recommended_visit_minutes),
-        translations=dict(site.translations or {}),
+        recommended_visit_minutes=int(
+            tour_meta_dict.get("recommended_visit_minutes") or site.recommended_visit_minutes
+        ),
+        translations=strip_internal_keys_from_translations(site.translations or {}),
         media_gallery=list(site.media_gallery or []),
         nearby_restaurants=nearby,
+        tour_meta=SiteTourMetaDTO(**tour_meta_dict),
         distance_meters=distance_meters,
         updated_at=site.updated_at,
     )
@@ -114,9 +125,18 @@ def _matches_query(site: HeritageSite, query_text: str, lang: str) -> bool:
 
 
 @router.get(
+    "/taxonomy",
+    summary="Danh mục chuẩn hóa Cây Vùng Địa Lý & Nhãn Lập Lộ Trình (cho Admin, Biên tập viên & Tour AI)",
+)
+async def get_sites_taxonomy() -> dict[str, object]:
+    """Return hierarchical Geo-Zones and controlled editorial label presets."""
+    return get_taxonomy_catalog()
+
+
+@router.get(
     "",
     response_model=HeritageSiteListResponse,
-    summary="Danh sách di tích TP.HCM hỗ trợ lọc không gian (PostGIS/Haversine), danh mục & tìm kiếm",
+    summary="Danh sách di tích TP.HCM hỗ trợ lọc không gian (PostGIS/Haversine), vùng phân cấp, danh mục & tìm kiếm",
 )
 async def list_sites(
     lat: Optional[float] = Query(default=None, ge=-90.0, le=90.0),
@@ -124,16 +144,27 @@ async def list_sites(
     radius_m: Optional[float] = Query(default=None, gt=0.0),
     category: Optional[str] = Query(default=None),
     district: Optional[str] = Query(default=None),
+    zone_path: Optional[str] = Query(
+        default=None,
+        description="Lọc theo cây vùng phân cấp (VD: 'hcm' bao hàm mọi vùng con, hoặc 'hcm.vung_tau')",
+    ),
     q: Optional[str] = Query(default=None, description="Từ khóa tìm kiếm tên, mô tả, quận"),
     lang: SupportedLanguage = Query(default="vi"),
     db: AsyncSession = Depends(get_db),
 ) -> HeritageSiteListResponse:
-    """List heritage sites with spatial filtering, category/district filtering, and keyword search."""
+    """List heritage sites with spatial filtering, hierarchical zone_path, category/district filtering, and keyword search."""
     stmt = select(HeritageSite).options(selectinload(HeritageSite.restaurants))
     if category:
         stmt = stmt.where(HeritageSite.category == category.strip())
 
     sites = list((await db.execute(stmt)).scalars().all())
+
+    if zone_path:
+        sites = [
+            s
+            for s in sites
+            if zone_path_matches(str(extract_tour_meta_from_site(s).get("zone_path") or ""), zone_path)
+        ]
 
     if district:
         dist_needle = district.strip().lower()

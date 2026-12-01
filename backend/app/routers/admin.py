@@ -25,6 +25,11 @@ from app.schemas.dto import (
     RestaurantUpdateRequest,
 )
 from app.services.rag_service import reindex_site_chunks
+from app.services.tour_taxonomy import (
+    infer_restaurant_meal_slots,
+    infer_site_tour_meta,
+    merge_tour_meta_into_translations,
+)
 from app.services.translation_service import translate_site_content
 
 router = APIRouter(
@@ -69,6 +74,25 @@ async def create_site(
             detail=f"Di tích với mã '{payload.id}' đã tồn tại.",
         )
 
+    raw_translations = dict(payload.translations or {})
+    vi_loc = raw_translations.get("vi") if isinstance(raw_translations.get("vi"), dict) else {}
+    resolved_tour_meta = infer_site_tour_meta(
+        site_id=payload.id.strip(),
+        name_vi=str(vi_loc.get("name") or payload.id.strip()),
+        category=payload.category,
+        city=payload.city.strip(),
+        district=payload.district.strip() if payload.district else "",
+        lat=payload.lat,
+        lng=payload.lng,
+        opening_hours=str(vi_loc.get("openingHours") or ""),
+        ticket_price=payload.ticket_price,
+        explicit_meta=payload.tour_meta,
+    )
+    enriched_translations = merge_tour_meta_into_translations(
+        raw_translations,
+        resolved_tour_meta,
+    )
+
     site = HeritageSite(
         id=payload.id.strip(),
         city=payload.city.strip(),
@@ -83,8 +107,10 @@ async def create_site(
         ticket_price=payload.ticket_price,
         address=payload.address,
         cover_image=payload.cover_image,
-        recommended_visit_minutes=payload.recommended_visit_minutes,
-        translations=dict(payload.translations or {}),
+        recommended_visit_minutes=int(
+            resolved_tour_meta.get("recommended_visit_minutes") or payload.recommended_visit_minutes
+        ),
+        translations=enriched_translations,
         media_gallery=list(payload.media_gallery or []),
         updated_at=datetime.now(timezone.utc),
     )
@@ -128,8 +154,39 @@ async def update_site(
         )
 
     update_data = payload.model_dump(exclude_unset=True)
+    incoming_tour_meta = update_data.pop("tour_meta", None)
     for field, value in update_data.items():
         setattr(site, field, value)
+
+    existing_translations = dict(site.translations or {})
+    existing_meta = (
+        existing_translations.get("_tour_meta")
+        if isinstance(existing_translations.get("_tour_meta"), dict)
+        else {}
+    )
+    merged_explicit_meta = dict(existing_meta)
+    if isinstance(incoming_tour_meta, dict):
+        merged_explicit_meta.update(incoming_tour_meta)
+    vi_loc = existing_translations.get("vi") if isinstance(existing_translations.get("vi"), dict) else {}
+    resolved_tour_meta = infer_site_tour_meta(
+        site_id=site.id,
+        name_vi=str(vi_loc.get("name") or site.id),
+        category=site.category,
+        city=site.city,
+        district=site.district or "",
+        lat=float(site.lat),
+        lng=float(site.lng),
+        opening_hours=str(vi_loc.get("openingHours") or ""),
+        ticket_price=site.ticket_price,
+        explicit_meta=merged_explicit_meta,
+    )
+    site.translations = merge_tour_meta_into_translations(
+        existing_translations,
+        resolved_tour_meta,
+    )
+    site.recommended_visit_minutes = int(
+        resolved_tour_meta.get("recommended_visit_minutes") or site.recommended_visit_minutes
+    )
     site.updated_at = datetime.now(timezone.utc)
 
     db.add(site)

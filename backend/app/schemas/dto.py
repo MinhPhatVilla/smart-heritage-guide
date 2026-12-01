@@ -132,6 +132,29 @@ class RestaurantUpdateRequest(BaseModel):
     image_url: Optional[str] = None
 
 
+class SiteTourMetaDTO(BaseModel):
+    destination_id: str = "hcm"
+    zone_id: str = "hcm.core"
+    zone_path: str = "hcm.core"
+    zone_label_vi: str = "Nội thành TP.HCM & TP. Thủ Đức"
+    access_type: Literal["mainland", "island", "mountain"] = "mainland"
+    space_type: Literal["indoor", "semi_indoor", "outdoor"] = "outdoor"
+    best_time_slots: list[str] = Field(default_factory=lambda: ["morning", "afternoon"])
+    experience_tags: list[str] = Field(default_factory=lambda: ["history"])
+    opening_preset: Literal[
+        "museum_split",
+        "daytime",
+        "temple",
+        "always_open",
+        "evening_only",
+        "custom",
+    ] = "daytime"
+    opening_windows: list[list[int]] = Field(default_factory=lambda: [[450, 1050]])
+    recommended_visit_minutes: int = Field(default=50, ge=15, le=360)
+    ticket_vnd: int = Field(default=0, ge=0)
+    budget_tier: Literal["free", "low", "medium", "high"] = "free"
+
+
 class HeritageSiteOut(ORMBase):
     id: str
     city: str
@@ -150,6 +173,7 @@ class HeritageSiteOut(ORMBase):
     translations: dict[str, Any] = Field(default_factory=dict)
     media_gallery: list[dict[str, Any]] = Field(default_factory=list)
     nearby_restaurants: list[RestaurantOut] = Field(default_factory=list)
+    tour_meta: Optional[SiteTourMetaDTO] = None
     distance_meters: Optional[float] = None
     updated_at: Optional[datetime] = None
 
@@ -203,6 +227,7 @@ class HeritageSiteCreateRequest(BaseModel):
     recommended_visit_minutes: int = Field(default=45, ge=10, le=300)
     translations: dict[str, Any] = Field(default_factory=dict)
     media_gallery: list[dict[str, Any]] = Field(default_factory=list)
+    tour_meta: Optional[dict[str, Any]] = None
 
 
 class HeritageSiteUpdateRequest(BaseModel):
@@ -221,6 +246,7 @@ class HeritageSiteUpdateRequest(BaseModel):
     recommended_visit_minutes: Optional[int] = Field(default=None, ge=10, le=300)
     translations: Optional[dict[str, Any]] = None
     media_gallery: Optional[list[dict[str, Any]]] = None
+    tour_meta: Optional[dict[str, Any]] = None
 
 
 class LocalizedSiteContentDTO(BaseModel):

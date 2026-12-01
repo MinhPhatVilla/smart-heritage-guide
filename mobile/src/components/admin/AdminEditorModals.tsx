@@ -22,6 +22,7 @@ import {
   Check,
   ChevronDown,
   ChevronUp,
+  Compass,
   Copy,
   Globe2,
   ImagePlus,
@@ -37,11 +38,32 @@ import {
   X,
 } from 'lucide-react-native';
 import {
+  BestTimeSlot,
+  BudgetTier,
+  ExperienceTag,
   HeritageSite,
+  MealSlot,
   NearbyRestaurant,
+  OpeningPreset,
   SUPPORTED_LANGUAGES,
+  SiteTourMeta,
+  SpaceType,
   SupportedLanguage,
 } from '../../types/heritage';
+import {
+  BEST_TIME_SLOT_OPTIONS,
+  BUDGET_TIER_OPTIONS,
+  EXPERIENCE_TAG_OPTIONS,
+  GEO_ZONES,
+  LEAF_GEO_ZONES,
+  MEAL_SLOT_OPTIONS,
+  OPENING_PRESET_OPTIONS,
+  SPACE_TYPE_OPTIONS,
+  VISIT_DURATION_PRESETS,
+  inferRestaurantMealSlots,
+  inferSiteTourMeta,
+  resolveGeoZoneFromCoords,
+} from '../../constants/tourTaxonomy';
 import {
   AdminLocalizedTextDraft,
   AdminRestaurantFormInput,
@@ -346,6 +368,22 @@ export const AdminEditorModals: React.FC<AdminEditorModalsProps> = ({
         nationalSpecialMonument: Boolean(editingSite.nationalSpecialMonument),
         unescoRecognized: Boolean(editingSite.unescoRecognized),
         translations: extractLocalizedDraftsFromSite(editingSite),
+        tourMeta: editingSite.tourMeta
+          ? { ...editingSite.tourMeta }
+          : inferSiteTourMeta({
+              siteId: editingSite.id,
+              nameVi: editingSite.translations.vi.name,
+              category: editingSite.category,
+              city: editingSite.city,
+              district:
+                editingSite.district ||
+                editingSite.city.split('·')[0]?.trim() ||
+                'Quận 1',
+              lat: editingSite.lat,
+              lng: editingSite.lng,
+              openingHours: editingSite.translations.vi.openingHours,
+              ticketPrice: editingSite.ticketPrice,
+            }),
       });
       return;
     }
@@ -360,6 +398,8 @@ export const AdminEditorModals: React.FC<AdminEditorModalsProps> = ({
     }
 
     const loc = latestUserLocationRef.current;
+    const initLat = Number(loc[0].toFixed(5));
+    const initLng = Number(loc[1].toFixed(5));
     setActiveLang('vi');
     setAddressLookupQuery('');
     setSitePinnedAddress('');
@@ -368,8 +408,8 @@ export const AdminEditorModals: React.FC<AdminEditorModalsProps> = ({
       city: 'Quận 1 · TP.HCM',
       district: 'Quận 1',
       address: '',
-      lat: Number(loc[0].toFixed(5)),
-      lng: Number(loc[1].toFixed(5)),
+      lat: initLat,
+      lng: initLng,
       category: 'monument',
       ticketPrice: 'Miễn phí tham quan',
       coverImage: '',
@@ -378,6 +418,17 @@ export const AdminEditorModals: React.FC<AdminEditorModalsProps> = ({
       nationalSpecialMonument: false,
       unescoRecognized: false,
       translations: createEmptyLocalizedDrafts(),
+      tourMeta: inferSiteTourMeta({
+        siteId: 'new-site',
+        nameVi: '',
+        category: 'monument',
+        city: 'Quận 1 · TP.HCM',
+        district: 'Quận 1',
+        lat: initLat,
+        lng: initLng,
+        openingHours: '07:30 – 17:00',
+        ticketPrice: 'Miễn phí tham quan',
+      }),
     });
 
     // Also hydrate persisted draft from AsyncStorage if memory was cleared (e.g. reload)
@@ -561,18 +612,146 @@ export const AdminEditorModals: React.FC<AdminEditorModalsProps> = ({
     };
   }, [restAddressQuery, restPinnedAddress, restModalOpen]);
 
-  const applyGeocodedLocationToSite = (item: GeocodedAddressResult) => {
-    Keyboard.dismiss();
+  const resolveCurrentTourMeta = (form: AdminSiteFormInput): SiteTourMeta => {
+    if (form.tourMeta) return form.tourMeta;
+    return inferSiteTourMeta({
+      siteId: form.id || 'new-site',
+      nameVi: form.translations.vi.name || '',
+      category: form.category,
+      city: form.city,
+      district: form.district,
+      lat: Number(form.lat) || 10.7769,
+      lng: Number(form.lng) || 106.6953,
+      openingHours: form.translations.vi.openingHours,
+      ticketPrice: form.ticketPrice,
+    });
+  };
+
+  const activeTourMeta = useMemo(
+    () => resolveCurrentTourMeta(siteForm),
+    [siteForm]
+  );
+
+  const activeDestinationLabel = useMemo(() => {
+    const dest = GEO_ZONES.find((z) => z.id === activeTourMeta.destinationId);
+    return dest?.labelVi || 'TP. Hồ Chí Minh';
+  }, [activeTourMeta.destinationId]);
+
+  const updateTourMeta = (updater: (cur: SiteTourMeta) => SiteTourMeta) => {
     setSiteForm((prev) => ({
       ...prev,
-      lat: item.lat,
-      lng: item.lng,
-      address: item.shortAddress || prev.address,
-      city: item.districtCity || prev.city,
-      district: item.districtCity
-        ? item.districtCity.split('·')[0].trim()
-        : prev.district,
+      tourMeta: updater(resolveCurrentTourMeta(prev)),
     }));
+  };
+
+  const applyAutoGeoZone = (
+    prev: AdminSiteFormInput,
+    lat: number,
+    lng: number,
+    city: string,
+    district: string
+  ): SiteTourMeta => {
+    const cur = resolveCurrentTourMeta(prev);
+    const geo = resolveGeoZoneFromCoords(lat, lng, city, district);
+    return {
+      ...cur,
+      destinationId: geo.destinationId,
+      zoneId: geo.zoneId,
+      zonePath: geo.zonePath,
+      zoneLabelVi: geo.zoneLabelVi,
+      accessType: geo.accessType,
+    };
+  };
+
+  const handleSelectGeoZone = (zonePath: string) => {
+    const node = GEO_ZONES.find((z) => z.path === zonePath || z.id === zonePath);
+    if (!node) return;
+    const destId =
+      node.parentId || (node.level === 'destination' ? node.id : 'hcm');
+    updateTourMeta((cur) => ({
+      ...cur,
+      destinationId: destId,
+      zoneId: node.id,
+      zonePath: node.path,
+      zoneLabelVi: node.labelVi,
+      accessType: node.accessType,
+    }));
+  };
+
+  const handleToggleBestTimeSlot = (slot: BestTimeSlot) => {
+    updateTourMeta((cur) => {
+      const exists = cur.bestTimeSlots.includes(slot);
+      const next = exists
+        ? cur.bestTimeSlots.filter((s) => s !== slot)
+        : [...cur.bestTimeSlots, slot];
+      return {
+        ...cur,
+        bestTimeSlots: next.length > 0 ? next : [slot],
+      };
+    });
+  };
+
+  const handleToggleExperienceTag = (tag: ExperienceTag) => {
+    updateTourMeta((cur) => {
+      const exists = cur.experienceTags.includes(tag);
+      const next = exists
+        ? cur.experienceTags.filter((t) => t !== tag)
+        : [...cur.experienceTags, tag];
+      return {
+        ...cur,
+        experienceTags: next.length > 0 ? next : [tag],
+      };
+    });
+  };
+
+  const handleSelectOpeningPreset = (preset: OpeningPreset) => {
+    const presetObj =
+      OPENING_PRESET_OPTIONS.find((p) => p.id === preset) ||
+      OPENING_PRESET_OPTIONS[0];
+    updateTourMeta((cur) => ({
+      ...cur,
+      openingPreset: preset,
+      openingWindows: presetObj.windows,
+    }));
+  };
+
+  const handleToggleRestMealSlot = (slot: MealSlot) => {
+    setRestForm((prev) => {
+      const current = prev.mealSlots || ['lunch', 'dinner'];
+      const exists = current.includes(slot);
+      const next = exists
+        ? current.filter((s) => s !== slot)
+        : [...current, slot];
+      return {
+        ...prev,
+        mealSlots: next.length > 0 ? next : [slot],
+      };
+    });
+  };
+
+  const applyGeocodedLocationToSite = (item: GeocodedAddressResult) => {
+    Keyboard.dismiss();
+    setSiteForm((prev) => {
+      const nextCity = item.districtCity || prev.city;
+      const nextDistrict = item.districtCity
+        ? item.districtCity.split('·')[0].trim()
+        : prev.district;
+      return {
+        ...prev,
+        lat: item.lat,
+        lng: item.lng,
+        address: item.shortAddress || prev.address,
+        city: nextCity,
+        district: nextDistrict,
+        tourMeta: applyAutoGeoZone(
+          prev,
+          item.lat,
+          item.lng,
+          nextCity,
+          nextDistrict
+        ),
+      };
+    });
     setSitePinnedAddress(item.shortAddress);
     setAddressLookupQuery(item.shortAddress);
     setGeocodeCandidates([]);
@@ -895,6 +1074,14 @@ export const AdminEditorModals: React.FC<AdminEditorModalsProps> = ({
 
     setParentSiteQuery('');
     if (editingRestaurant) {
+      const inferredSlots =
+        editingRestaurant.restaurant.mealSlots &&
+        editingRestaurant.restaurant.mealSlots.length > 0
+          ? editingRestaurant.restaurant.mealSlots
+          : inferRestaurantMealSlots(
+              editingRestaurant.restaurant.name,
+              editingRestaurant.restaurant.cuisine
+            );
       setRestForm({
         id: editingRestaurant.restaurant.id,
         siteId: editingRestaurant.siteId,
@@ -909,6 +1096,7 @@ export const AdminEditorModals: React.FC<AdminEditorModalsProps> = ({
         address: editingRestaurant.restaurant.address,
         openHours: editingRestaurant.restaurant.openHours,
         imageUrl: editingRestaurant.restaurant.imageUrl,
+        mealSlots: inferredSlots,
       });
       setRestAddressQuery(editingRestaurant.restaurant.address || '');
       setRestPinnedAddress(editingRestaurant.restaurant.address || '');
@@ -934,6 +1122,7 @@ export const AdminEditorModals: React.FC<AdminEditorModalsProps> = ({
         address: defaultRestAddress,
         openHours: '07:00 – 21:30',
         imageUrl: DEFAULT_DINING_COVER,
+        mealSlots: ['breakfast', 'lunch', 'dinner'],
       });
       setRestAddressQuery('');
       setRestPinnedAddress('');
@@ -976,16 +1165,21 @@ export const AdminEditorModals: React.FC<AdminEditorModalsProps> = ({
     const lat = Number(picked.lat.toFixed(6));
     const lng = Number(picked.lng.toFixed(6));
     if (mapPickerTarget === 'site') {
-      setSiteForm((prev) => ({
-        ...prev,
-        lat,
-        lng,
-        address: picked.suggestedPlaceName || prev.address,
-        city: picked.suggestedCity || prev.city,
-        district: picked.suggestedCity
+      setSiteForm((prev) => {
+        const nextCity = picked.suggestedCity || prev.city;
+        const nextDistrict = picked.suggestedCity
           ? picked.suggestedCity.split('·')[0].trim()
-          : prev.district,
-      }));
+          : prev.district;
+        return {
+          ...prev,
+          lat,
+          lng,
+          address: picked.suggestedPlaceName || prev.address,
+          city: nextCity,
+          district: nextDistrict,
+          tourMeta: applyAutoGeoZone(prev, lat, lng, nextCity, nextDistrict),
+        };
+      });
       if (picked.suggestedPlaceName) {
         setSitePinnedAddress(picked.suggestedPlaceName);
         setAddressLookupQuery(picked.suggestedPlaceName);
@@ -1535,10 +1729,19 @@ export const AdminEditorModals: React.FC<AdminEditorModalsProps> = ({
                   <Text style={styles.fieldLabel}>Địa chỉ &amp; Vị trí</Text>
                   <TouchableOpacity
                     onPress={() => {
+                      const gpsLat = Number(userLocation[0].toFixed(5));
+                      const gpsLng = Number(userLocation[1].toFixed(5));
                       setSiteForm((prev) => ({
                         ...prev,
-                        lat: Number(userLocation[0].toFixed(5)),
-                        lng: Number(userLocation[1].toFixed(5)),
+                        lat: gpsLat,
+                        lng: gpsLng,
+                        tourMeta: applyAutoGeoZone(
+                          prev,
+                          gpsLat,
+                          gpsLng,
+                          prev.city,
+                          prev.district
+                        ),
                       }));
                       setGeocodeNotice('Đã lấy theo vị trí hiện tại của bạn.');
                     }}
@@ -1671,6 +1874,302 @@ export const AdminEditorModals: React.FC<AdminEditorModalsProps> = ({
                   </View>
                   <MapPin size={16} color={COLORS.accent} />
                 </TouchableOpacity>
+              </View>
+
+              {/* STANDARDIZED AI ITINERARY TAXONOMY & HIERARCHICAL GEO-ZONE CARD */}
+              <View style={styles.tourMetaCard}>
+                <View style={styles.tourMetaHeader}>
+                  <View style={styles.langStudioTitleRow}>
+                    <Compass size={15} color={COLORS.accent} />
+                    <Text style={styles.langStudioTitle}>
+                      Nhãn Lập Lộ Trình AI (Chuẩn hóa)
+                    </Text>
+                  </View>
+                  <View
+                    style={[
+                      styles.tourMetaZoneBadge,
+                      activeTourMeta.accessType === 'island' &&
+                        styles.tourMetaZoneBadgeIsland,
+                    ]}
+                  >
+                    <Text
+                      style={[
+                        styles.tourMetaZoneBadgeText,
+                        activeTourMeta.accessType === 'island' &&
+                          styles.tourMetaZoneBadgeTextIsland,
+                      ]}
+                      numberOfLines={1}
+                    >
+                      {activeDestinationLabel} →{' '}
+                      {activeTourMeta.zoneLabelVi}
+                      {activeTourMeta.accessType === 'island' ? ' (Đảo)' : ''}
+                    </Text>
+                  </View>
+                </View>
+
+                <Text style={styles.tourMetaSubtitle}>
+                  Chọn sẵn nhãn chuẩn để Biên tập viên không nhập sai tên và thuật
+                  toán AI tự gộp vùng cha (TP.HCM) hoặc lọc vùng con chính xác.
+                </Text>
+
+                {/* 1. Hierarchical Geo-Zone (Auto-detected from coords, manual override supported) */}
+                <View style={styles.tourMetaBlock}>
+                  <View style={styles.fieldLabelRow}>
+                    <Text style={styles.tourMetaSectionLabel}>
+                      Vùng địa lý phân cấp ({activeTourMeta.zonePath})
+                    </Text>
+                    <TouchableOpacity
+                      onPress={() =>
+                        setSiteForm((prev) => ({
+                          ...prev,
+                          tourMeta: applyAutoGeoZone(
+                            prev,
+                            Number(prev.lat) || 10.7769,
+                            Number(prev.lng) || 106.6953,
+                            prev.city,
+                            prev.district
+                          ),
+                        }))
+                      }
+                      style={styles.gpsFillBtn}
+                    >
+                      <LocateFixed size={11} color={COLORS.accentDeep} />
+                      <Text style={styles.gpsFillBtnText}>
+                        Tự nhận từ tọa độ
+                      </Text>
+                    </TouchableOpacity>
+                  </View>
+                  <View style={styles.chipWrap}>
+                    {LEAF_GEO_ZONES.map((z) => {
+                      const active = activeTourMeta.zonePath === z.path;
+                      return (
+                        <TouchableOpacity
+                          key={z.path}
+                          onPress={() => handleSelectGeoZone(z.path)}
+                          style={[
+                            styles.filterChip,
+                            active && styles.filterChipActive,
+                          ]}
+                        >
+                          <Text
+                            style={[
+                              styles.filterChipText,
+                              active && styles.filterChipTextActive,
+                            ]}
+                          >
+                            {z.labelVi}
+                            {z.accessType === 'island' ? ' · Đảo' : ''}
+                          </Text>
+                        </TouchableOpacity>
+                      );
+                    })}
+                  </View>
+                </View>
+
+                {/* 2. Space Type */}
+                <View style={styles.tourMetaBlock}>
+                  <Text style={styles.tourMetaSectionLabel}>
+                    Không gian tham quan
+                  </Text>
+                  <View style={styles.chipWrap}>
+                    {SPACE_TYPE_OPTIONS.map((opt) => {
+                      const active = activeTourMeta.spaceType === opt.id;
+                      return (
+                        <TouchableOpacity
+                          key={opt.id}
+                          onPress={() =>
+                            updateTourMeta((cur) => ({
+                              ...cur,
+                              spaceType: opt.id as SpaceType,
+                            }))
+                          }
+                          style={[
+                            styles.filterChip,
+                            active && styles.filterChipActive,
+                          ]}
+                        >
+                          <Text
+                            style={[
+                              styles.filterChipText,
+                              active && styles.filterChipTextActive,
+                            ]}
+                          >
+                            {opt.label}
+                          </Text>
+                        </TouchableOpacity>
+                      );
+                    })}
+                  </View>
+                </View>
+
+                {/* 3. Best Time Slots (multi-select) */}
+                <View style={styles.tourMetaBlock}>
+                  <Text style={styles.tourMetaSectionLabel}>
+                    Khung giờ trải nghiệm đẹp nhất (chọn nhiều)
+                  </Text>
+                  <View style={styles.chipWrap}>
+                    {BEST_TIME_SLOT_OPTIONS.map((opt) => {
+                      const active = activeTourMeta.bestTimeSlots.includes(
+                        opt.id
+                      );
+                      return (
+                        <TouchableOpacity
+                          key={opt.id}
+                          onPress={() => handleToggleBestTimeSlot(opt.id)}
+                          style={[
+                            styles.filterChip,
+                            active && styles.filterChipActive,
+                          ]}
+                        >
+                          <Text
+                            style={[
+                              styles.filterChipText,
+                              active && styles.filterChipTextActive,
+                            ]}
+                          >
+                            {opt.label}
+                          </Text>
+                        </TouchableOpacity>
+                      );
+                    })}
+                  </View>
+                </View>
+
+                {/* 4. Experience Tags (multi-select) */}
+                <View style={styles.tourMetaBlock}>
+                  <Text style={styles.tourMetaSectionLabel}>
+                    Chủ đề trải nghiệm (chọn nhiều)
+                  </Text>
+                  <View style={styles.chipWrap}>
+                    {EXPERIENCE_TAG_OPTIONS.map((opt) => {
+                      const active = activeTourMeta.experienceTags.includes(
+                        opt.id
+                      );
+                      return (
+                        <TouchableOpacity
+                          key={opt.id}
+                          onPress={() => handleToggleExperienceTag(opt.id)}
+                          style={[
+                            styles.filterChip,
+                            active && styles.filterChipActive,
+                          ]}
+                        >
+                          <Text
+                            style={[
+                              styles.filterChipText,
+                              active && styles.filterChipTextActive,
+                            ]}
+                          >
+                            {opt.label}
+                          </Text>
+                        </TouchableOpacity>
+                      );
+                    })}
+                  </View>
+                </View>
+
+                {/* 5. Opening Hours Preset */}
+                <View style={styles.tourMetaBlock}>
+                  <Text style={styles.tourMetaSectionLabel}>
+                    Mẫu giờ mở cửa chuẩn hóa
+                  </Text>
+                  <View style={styles.chipWrap}>
+                    {OPENING_PRESET_OPTIONS.map((opt) => {
+                      const active = activeTourMeta.openingPreset === opt.id;
+                      return (
+                        <TouchableOpacity
+                          key={opt.id}
+                          onPress={() => handleSelectOpeningPreset(opt.id)}
+                          style={[
+                            styles.filterChip,
+                            active && styles.filterChipActive,
+                          ]}
+                        >
+                          <Text
+                            style={[
+                              styles.filterChipText,
+                              active && styles.filterChipTextActive,
+                            ]}
+                          >
+                            {opt.label}
+                          </Text>
+                        </TouchableOpacity>
+                      );
+                    })}
+                  </View>
+                </View>
+
+                {/* 6. Recommended Visit Duration & Budget Tier */}
+                <View style={styles.tourMetaBlock}>
+                  <Text style={styles.tourMetaSectionLabel}>
+                    Thời lượng tham quan gợi ý
+                  </Text>
+                  <View style={styles.chipWrap}>
+                    {VISIT_DURATION_PRESETS.map((mins) => {
+                      const active =
+                        activeTourMeta.recommendedVisitMinutes === mins;
+                      return (
+                        <TouchableOpacity
+                          key={mins}
+                          onPress={() =>
+                            updateTourMeta((cur) => ({
+                              ...cur,
+                              recommendedVisitMinutes: mins,
+                            }))
+                          }
+                          style={[
+                            styles.filterChip,
+                            active && styles.filterChipActive,
+                          ]}
+                        >
+                          <Text
+                            style={[
+                              styles.filterChipText,
+                              active && styles.filterChipTextActive,
+                            ]}
+                          >
+                            {mins} phút
+                          </Text>
+                        </TouchableOpacity>
+                      );
+                    })}
+                  </View>
+                </View>
+
+                <View style={styles.tourMetaBlock}>
+                  <Text style={styles.tourMetaSectionLabel}>
+                    Mức vé chuẩn hóa
+                  </Text>
+                  <View style={styles.chipWrap}>
+                    {BUDGET_TIER_OPTIONS.map((opt) => {
+                      const active = activeTourMeta.budgetTier === opt.id;
+                      return (
+                        <TouchableOpacity
+                          key={opt.id}
+                          onPress={() =>
+                            updateTourMeta((cur) => ({
+                              ...cur,
+                              budgetTier: opt.id as BudgetTier,
+                            }))
+                          }
+                          style={[
+                            styles.filterChip,
+                            active && styles.filterChipActive,
+                          ]}
+                        >
+                          <Text
+                            style={[
+                              styles.filterChipText,
+                              active && styles.filterChipTextActive,
+                            ]}
+                          >
+                            {opt.label}
+                          </Text>
+                        </TouchableOpacity>
+                      );
+                    })}
+                  </View>
+                </View>
               </View>
 
               {/* Multi-Photo Gallery & Primary Cover Picker */}
@@ -1976,6 +2475,36 @@ export const AdminEditorModals: React.FC<AdminEditorModalsProps> = ({
               </View>
 
               <View style={styles.fieldGroup}>
+                <Text style={styles.fieldLabel}>
+                  Khung bữa ăn phục vụ (chuẩn hóa cho lịch trình AI)
+                </Text>
+                <View style={styles.chipWrap}>
+                  {MEAL_SLOT_OPTIONS.map((opt) => {
+                    const active = (restForm.mealSlots || []).includes(opt.id);
+                    return (
+                      <TouchableOpacity
+                        key={opt.id}
+                        onPress={() => handleToggleRestMealSlot(opt.id)}
+                        style={[
+                          styles.filterChip,
+                          active && styles.filterChipActive,
+                        ]}
+                      >
+                        <Text
+                          style={[
+                            styles.filterChipText,
+                            active && styles.filterChipTextActive,
+                          ]}
+                        >
+                          {opt.label}
+                        </Text>
+                      </TouchableOpacity>
+                    );
+                  })}
+                </View>
+              </View>
+
+              <View style={styles.fieldGroup}>
                 <Text style={styles.fieldLabel}>Địa chỉ &amp; Vị trí</Text>
                 <View style={styles.addressSearchRow}>
                   <Search size={15} color={COLORS.inkMuted} />
@@ -2248,6 +2777,59 @@ const styles = StyleSheet.create({
     padding: 14,
     gap: 12,
     ...SHADOWS.card,
+  },
+  tourMetaCard: {
+    backgroundColor: COLORS.surface,
+    borderRadius: RADII.lg,
+    borderWidth: 1,
+    borderColor: COLORS.accentBorder,
+    padding: 14,
+    gap: 12,
+    ...SHADOWS.card,
+  },
+  tourMetaHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    flexWrap: 'wrap',
+    gap: 8,
+  },
+  tourMetaZoneBadge: {
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: RADII.pill,
+    backgroundColor: COLORS.accentSoft,
+    borderWidth: 1,
+    borderColor: COLORS.accentBorder,
+    maxWidth: '100%',
+  },
+  tourMetaZoneBadgeIsland: {
+    backgroundColor: '#FEF3C7',
+    borderColor: '#F59E0B',
+  },
+  tourMetaZoneBadgeText: {
+    fontFamily: ADMIN_SANS_FONT,
+    fontSize: 11.5,
+    fontWeight: '700',
+    color: COLORS.accentDeep,
+  },
+  tourMetaZoneBadgeTextIsland: {
+    color: '#92400E',
+  },
+  tourMetaSubtitle: {
+    fontFamily: ADMIN_SANS_FONT,
+    fontSize: 12,
+    lineHeight: 17,
+    color: COLORS.inkSecondary,
+  },
+  tourMetaBlock: {
+    gap: 6,
+  },
+  tourMetaSectionLabel: {
+    fontFamily: ADMIN_SANS_FONT,
+    fontSize: 12,
+    fontWeight: '700',
+    color: COLORS.ink,
   },
   langStudioHeader: {
     flexDirection: 'row',
