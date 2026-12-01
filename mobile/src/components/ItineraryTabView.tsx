@@ -13,6 +13,7 @@ import {
 import {
   AlertTriangle,
   ArrowLeft,
+  Award,
   Bike,
   Bookmark,
   BookmarkCheck,
@@ -54,6 +55,7 @@ import {
   ItineraryWeather,
   MultiDayItineraryResponse,
   SavedItineraryRecord,
+  SavedItineraryStatus,
 } from '../types/itinerary';
 import {
   extractWeatherHazardContext,
@@ -64,10 +66,12 @@ import {
   requestMultiDayItinerary,
 } from '../services/itineraryPlanner';
 import {
-  CURATED_ITINERARY_PRESETS,
+  buildDynamicItinerarySuggestions,
   deleteSavedItineraryRecord,
   generatePlanFromPreset,
   listSavedItineraries,
+  pickNextDynamicSuggestion,
+  resolvePlanCoverImage,
   saveItineraryRecord,
   updateSavedItineraryRecord,
 } from '../services/savedItineraryService';
@@ -86,7 +90,8 @@ export interface ItineraryTabViewProps {
   onSavedCountChange?: (count: number) => void;
 }
 
-type SubTab = 'saved' | 'presets' | 'create';
+type SubTab = 'saved' | 'suggestions' | 'create';
+type SavedFilter = 'all' | 'in_progress' | 'completed';
 
 const DAY_OPTIONS = [1, 2, 3, 4, 5] as const;
 
@@ -133,11 +138,17 @@ export const ItineraryTabView: React.FC<ItineraryTabViewProps> = ({
   onSelectSite,
   onSavedCountChange,
 }) => {
-  const [subTab, setSubTab] = useState<SubTab>('presets');
+  const [subTab, setSubTab] = useState<SubTab>('suggestions');
+  const [savedFilter, setSavedFilter] = useState<SavedFilter>('all');
   const [savedList, setSavedList] = useState<SavedItineraryRecord[]>([]);
   const [loadingSaved, setLoadingSaved] = useState<boolean>(true);
-  const [busyPresetId, setBusyPresetId] = useState<string | null>(null);
+  const [busySuggestionId, setBusySuggestionId] = useState<string | null>(null);
   const [toastMsg, setToastMsg] = useState<string | null>(null);
+
+  // Dynamic AI Suggestions seed & next-trip recommendation after Save/Complete
+  const [suggestionSeed, setSuggestionSeed] = useState<number>(0);
+  const [nextTripSuggestion, setNextTripSuggestion] =
+    useState<CuratedItineraryPreset | null>(null);
 
   // Builder form state
   const [customTitle, setCustomTitle] = useState<string>('');
@@ -159,10 +170,12 @@ export const ItineraryTabView: React.FC<ItineraryTabViewProps> = ({
   const [excludeVisited, setExcludeVisited] = useState<boolean>(false);
   const [isPlanning, setIsPlanning] = useState<boolean>(false);
 
-  // Active detail workspace (opened from Saved, Preset, or Newly Generated)
+  // Active detail workspace
   const [activeRecordId, setActiveRecordId] = useState<string | null>(null);
   const [activePresetId, setActivePresetId] = useState<string | null>(null);
   const [activeTitle, setActiveTitle] = useState<string>('');
+  const [activeStatus, setActiveStatus] =
+    useState<SavedItineraryStatus>('in_progress');
   const [activePlan, setActivePlan] =
     useState<MultiDayItineraryResponse | null>(null);
   const [plannedWeatherByDay, setPlannedWeatherByDay] = useState<
@@ -178,6 +191,12 @@ export const ItineraryTabView: React.FC<ItineraryTabViewProps> = ({
   const [isReplanning, setIsReplanning] = useState<boolean>(false);
   const [isSaving, setIsSaving] = useState<boolean>(false);
 
+  const siteById = useMemo(() => {
+    const m = new Map<string, HeritageSite>();
+    allSites.forEach((s) => m.set(s.id, s));
+    return m;
+  }, [allSites]);
+
   const liveWeatherCondition = useMemo<ItineraryWeather>(() => {
     const ctx = extractWeatherHazardContext(weather);
     if (ctx.weatherCondition === 'storm') return 'storm';
@@ -186,6 +205,27 @@ export const ItineraryTabView: React.FC<ItineraryTabViewProps> = ({
     return ctx.weatherCondition === 'cloudy' ? 'cloudy' : 'clear';
   }, [weather]);
 
+  // Used suggestion IDs (already saved or completed -> auto-excluded so feed always brings fresh trips!)
+  const usedSuggestionIds = useMemo(
+    () =>
+      savedList
+        .map((r) => r.presetId)
+        .filter((id): id is string => Boolean(id)),
+    [savedList]
+  );
+
+  // Dynamic personalized AI itinerary suggestions with verified real photos from `allSites`
+  const dynamicSuggestions = useMemo(
+    () =>
+      buildDynamicItinerarySuggestions(allSites, {
+        excludeIds: usedSuggestionIds,
+        liveWeather: liveWeatherCondition,
+        count: 6,
+        seed: suggestionSeed,
+      }),
+    [allSites, usedSuggestionIds, liveWeatherCondition, suggestionSeed]
+  );
+
   const reloadSavedList = useCallback(async () => {
     setLoadingSaved(true);
     try {
@@ -193,7 +233,7 @@ export const ItineraryTabView: React.FC<ItineraryTabViewProps> = ({
       setSavedList(items);
       onSavedCountChange?.(items.length);
       if (items.length > 0) {
-        setSubTab((prev) => (prev === 'presets' ? 'saved' : prev));
+        setSubTab((prev) => (prev === 'suggestions' ? 'saved' : prev));
       }
     } finally {
       setLoadingSaved(false);
@@ -210,14 +250,29 @@ export const ItineraryTabView: React.FC<ItineraryTabViewProps> = ({
 
   useEffect(() => {
     if (!toastMsg) return;
-    const t = setTimeout(() => setToastMsg(null), 2800);
+    const t = setTimeout(() => setToastMsg(null), 3200);
     return () => clearTimeout(t);
   }, [toastMsg]);
+
+  const triggerNextTripSuggestion = useCallback(
+    (extraExcludedIds: string[] = []) => {
+      const nextSeed = suggestionSeed + 1;
+      setSuggestionSeed(nextSeed);
+      const fresh = pickNextDynamicSuggestion(allSites, {
+        excludeIds: [...usedSuggestionIds, ...extraExcludedIds],
+        liveWeather: liveWeatherCondition,
+        seed: nextSeed + Math.floor(Date.now() / 1000) % 17,
+      });
+      setNextTripSuggestion(fresh);
+    },
+    [allSites, liveWeatherCondition, suggestionSeed, usedSuggestionIds]
+  );
 
   const openSavedRecord = (rec: SavedItineraryRecord) => {
     setActiveRecordId(rec.id);
     setActivePresetId(rec.presetId ?? null);
     setActiveTitle(rec.title);
+    setActiveStatus(rec.status);
     setActivePlan(rec.plan);
     setPlannedWeatherByDay(
       rec.plannedWeatherByDay.length > 0
@@ -229,56 +284,65 @@ export const ItineraryTabView: React.FC<ItineraryTabViewProps> = ({
     setDroppedSiteIds(rec.droppedSiteIds);
     setActiveDayIndex(1);
     setReplanProposal(null);
+    setNextTripSuggestion(null);
   };
 
-  const handleLaunchPreset = async (
-    preset: CuratedItineraryPreset,
+  const handleLaunchSuggestion = async (
+    suggestion: CuratedItineraryPreset,
     saveImmediately: boolean
   ) => {
-    setBusyPresetId(preset.id);
+    setBusySuggestionId(suggestion.id);
     try {
       const hazardsNow = await fetchActiveHazards({
         weather,
-        zonePath: preset.zonePath,
+        zonePath: suggestion.zonePath,
       });
       setActiveHazards(hazardsNow);
       const { plan } = await generatePlanFromPreset(
-        preset,
+        suggestion,
         allSites,
         hazardsNow,
         selectedLanguage
       );
       if (saveImmediately) {
+        const cover =
+          suggestion.coverImage || resolvePlanCoverImage(plan, allSites);
         const { record, syncedCloud } = await saveItineraryRecord({
-          title: preset.title,
+          title: suggestion.title,
           plan,
-          presetId: preset.id,
-          plannedWeatherByDay: preset.weatherByDay,
+          presetId: suggestion.id,
+          coverImage: cover,
+          plannedWeatherByDay: suggestion.weatherByDay,
           isActive: true,
+          status: 'in_progress',
         });
         const nextList = await listSavedItineraries();
         setSavedList(nextList);
         onSavedCountChange?.(nextList.length);
         openSavedRecord(record);
+        // Automatically generate a fresh replacement suggestion!
+        triggerNextTripSuggestion([suggestion.id]);
         setToastMsg(
           syncedCloud
-            ? `Đã lưu "${preset.title}" & đồng bộ Cloud!`
-            : `Đã lưu "${preset.title}" vào Lịch trình của tôi!`
+            ? `Đã lưu "${suggestion.title}" & tự đề xuất thêm hành trình mới!`
+            : `Đã lưu "${suggestion.title}" · Đã tự đề xuất thêm hành trình mới!`
         );
       } else {
         setActiveRecordId(null);
-        setActivePresetId(preset.id);
-        setActiveTitle(preset.title);
+        setActivePresetId(suggestion.id);
+        setActiveTitle(suggestion.title);
+        setActiveStatus('planned');
         setActivePlan(plan);
-        setPlannedWeatherByDay(preset.weatherByDay);
+        setPlannedWeatherByDay(suggestion.weatherByDay);
         setCompletedSiteIds([]);
         setLockedSiteIds([]);
         setDroppedSiteIds([]);
         setActiveDayIndex(1);
         setReplanProposal(null);
+        setNextTripSuggestion(null);
       }
     } finally {
-      setBusyPresetId(null);
+      setBusySuggestionId(null);
     }
   };
 
@@ -316,6 +380,7 @@ export const ItineraryTabView: React.FC<ItineraryTabViewProps> = ({
       setActiveTitle(
         customTitle.trim() || `Lịch trình ${numDays} ngày · ${zoneLabel}`
       );
+      setActiveStatus('planned');
       setActivePlan(plan);
       setPlannedWeatherByDay(wVec);
       setCompletedSiteIds([]);
@@ -323,6 +388,7 @@ export const ItineraryTabView: React.FC<ItineraryTabViewProps> = ({
       setDroppedSiteIds([]);
       setActiveDayIndex(1);
       setReplanProposal(null);
+      setNextTripSuggestion(null);
     } finally {
       setIsPlanning(false);
     }
@@ -332,30 +398,85 @@ export const ItineraryTabView: React.FC<ItineraryTabViewProps> = ({
     if (!activePlan) return;
     setIsSaving(true);
     try {
+      const isNewSave = !activeRecordId;
+      const cover = resolvePlanCoverImage(activePlan, allSites);
       const { record, syncedCloud } = await saveItineraryRecord({
         id: activeRecordId || undefined,
         title:
           activeTitle.trim() || `Lịch trình ${activePlan.numDays} ngày TP.HCM`,
         plan: activePlan,
         presetId: activePresetId,
+        coverImage: cover,
         completedSiteIds,
         lockedSiteIds,
         droppedSiteIds,
         plannedWeatherByDay,
-        isActive: true,
+        isActive: activeStatus !== 'completed',
+        status: activeStatus === 'completed' ? 'completed' : 'in_progress',
       });
       setActiveRecordId(record.id);
+      setActiveStatus(record.status);
       const nextList = await listSavedItineraries();
       setSavedList(nextList);
       onSavedCountChange?.(nextList.length);
+      if (isNewSave) {
+        triggerNextTripSuggestion(activePresetId ? [activePresetId] : []);
+      }
       setToastMsg(
         syncedCloud
-          ? 'Đã lưu lịch trình & đồng bộ lên Cloud!'
-          : 'Đã lưu lịch trình trên thiết bị!'
+          ? 'Đã lưu lịch trình & tự đề xuất thêm hành trình mới cho bạn!'
+          : 'Đã lưu lịch trình · Đã đề xuất thêm hành trình mới!'
       );
     } finally {
       setIsSaving(false);
     }
+  };
+
+  const handleMarkJourneyCompleted = async () => {
+    if (!activePlan) return;
+    const allStopIds = activePlan.days
+      .flatMap((d) => d.timeline)
+      .filter((it) => it.itemType === 'site' && it.siteId)
+      .map((it) => it.siteId!);
+    const mergedCompleted = Array.from(
+      new Set([...completedSiteIds, ...allStopIds])
+    );
+    setCompletedSiteIds(mergedCompleted);
+    setActiveStatus('completed');
+
+    if (activeRecordId) {
+      await updateSavedItineraryRecord(activeRecordId, {
+        status: 'completed',
+        isActive: false,
+        completedSiteIds: mergedCompleted,
+        completedAt: new Date().toISOString(),
+      });
+    } else {
+      const cover = resolvePlanCoverImage(activePlan, allSites);
+      const { record } = await saveItineraryRecord({
+        title:
+          activeTitle.trim() || `Lịch trình ${activePlan.numDays} ngày TP.HCM`,
+        plan: activePlan,
+        presetId: activePresetId,
+        coverImage: cover,
+        completedSiteIds: mergedCompleted,
+        lockedSiteIds,
+        droppedSiteIds,
+        plannedWeatherByDay,
+        isActive: false,
+        status: 'completed',
+        completedAt: new Date().toISOString(),
+      });
+      setActiveRecordId(record.id);
+    }
+
+    const nextList = await listSavedItineraries();
+    setSavedList(nextList);
+    onSavedCountChange?.(nextList.length);
+    triggerNextTripSuggestion(activePresetId ? [activePresetId] : []);
+    setToastMsg(
+      'Chúc mừng bạn đã hoàn thành hành trình! Đã gợi ý chuyến đi mới bên dưới.'
+    );
   };
 
   const persistProgressIfSaved = useCallback(
@@ -365,9 +486,12 @@ export const ItineraryTabView: React.FC<ItineraryTabViewProps> = ({
       lockedSiteIds?: string[];
       droppedSiteIds?: string[];
       plannedWeatherByDay?: ItineraryWeather[];
+      status?: SavedItineraryStatus;
+      isActive?: boolean;
     }) => {
       if (!activeRecordId) return;
-      await updateSavedItineraryRecord(activeRecordId, patch);
+      const updated = await updateSavedItineraryRecord(activeRecordId, patch);
+      if (updated) setActiveStatus(updated.status);
       const nextList = await listSavedItineraries();
       setSavedList(nextList);
       onSavedCountChange?.(nextList.length);
@@ -376,7 +500,10 @@ export const ItineraryTabView: React.FC<ItineraryTabViewProps> = ({
   );
 
   const handleSetActiveSaved = async (id: string) => {
-    await updateSavedItineraryRecord(id, { isActive: true });
+    await updateSavedItineraryRecord(id, {
+      isActive: true,
+      status: 'in_progress',
+    });
     const nextList = await listSavedItineraries();
     setSavedList(nextList);
     onSavedCountChange?.(nextList.length);
@@ -392,7 +519,7 @@ export const ItineraryTabView: React.FC<ItineraryTabViewProps> = ({
     const nextList = await listSavedItineraries();
     setSavedList(nextList);
     onSavedCountChange?.(nextList.length);
-    setToastMsg('Đã xóa lịch trình đã lưu.');
+    setToastMsg('Đã xóa lịch trình.');
   };
 
   const applyReplanPlan = (
@@ -561,7 +688,35 @@ export const ItineraryTabView: React.FC<ItineraryTabViewProps> = ({
       ? completedSiteIds.filter((id) => id !== siteId)
       : [...completedSiteIds, siteId];
     setCompletedSiteIds(next);
-    void persistProgressIfSaved({ completedSiteIds: next });
+
+    // Auto-transition itinerary to `completed` once ALL heritage stops are checked off!
+    const allStopIds = (activePlan?.days || [])
+      .flatMap((d) => d.timeline)
+      .filter((it) => it.itemType === 'site' && it.siteId)
+      .map((it) => it.siteId!);
+    const justFinishedAll =
+      allStopIds.length > 0 && allStopIds.every((id) => next.includes(id));
+
+    if (justFinishedAll) {
+      setActiveStatus('completed');
+      void persistProgressIfSaved({
+        completedSiteIds: next,
+        status: 'completed',
+        isActive: false,
+      });
+      triggerNextTripSuggestion(activePresetId ? [activePresetId] : []);
+      setToastMsg(
+        'Tuyệt vời! Hành trình đã chuyển sang Hoàn thành · Đã gợi ý chuyến tiếp theo!'
+      );
+    } else {
+      const nextSt: SavedItineraryStatus =
+        activeStatus === 'completed' ? 'in_progress' : activeStatus;
+      setActiveStatus(nextSt);
+      void persistProgressIfSaved({
+        completedSiteIds: next,
+        status: nextSt,
+      });
+    }
   };
 
   const handleToggleLocked = (siteId: string) => {
@@ -581,7 +736,7 @@ export const ItineraryTabView: React.FC<ItineraryTabViewProps> = ({
 
   const handleNavigateStop = (item: ItineraryTimelineItem) => {
     if (!item.siteId) return;
-    const site = allSites.find((s) => s.id === item.siteId);
+    const site = siteById.get(item.siteId);
     if (!site) return;
     const tm: TravelMode =
       activePlan?.transportMode === 'walking'
@@ -592,6 +747,12 @@ export const ItineraryTabView: React.FC<ItineraryTabViewProps> = ({
     onStartNavigateStop(site, tm);
   };
 
+  const resolveItemThumb = (item: ItineraryTimelineItem): string => {
+    if (item.imageUrl) return item.imageUrl;
+    if (item.siteId) return siteById.get(item.siteId)?.coverImage || '';
+    return '';
+  };
+
   const currentDay = useMemo(
     () =>
       activePlan?.days.find((d) => d.dayIndex === activeDayIndex) ||
@@ -600,10 +761,27 @@ export const ItineraryTabView: React.FC<ItineraryTabViewProps> = ({
     [activePlan, activeDayIndex]
   );
 
+  const filteredSavedList = useMemo(() => {
+    if (savedFilter === 'completed') {
+      return savedList.filter((r) => r.status === 'completed');
+    }
+    if (savedFilter === 'in_progress') {
+      return savedList.filter((r) => r.status !== 'completed');
+    }
+    return savedList;
+  }, [savedList, savedFilter]);
+
+  const completedCount = useMemo(
+    () => savedList.filter((r) => r.status === 'completed').length,
+    [savedList]
+  );
+
   // =========================================================================
-  // VIEW B: ACTIVE PLAN DETAIL (Saved / Preset Preview / Newly Generated)
+  // VIEW B: ACTIVE PLAN DETAIL (Saved / AI Suggestion / Newly Generated)
   // =========================================================================
   if (activePlan) {
+    const isCompletedTrip = activeStatus === 'completed';
+    const totalStopsAll = activePlan.summary.totalSites || 0;
     return (
       <View style={styles.root}>
         <View style={styles.detailTopBar}>
@@ -618,26 +796,35 @@ export const ItineraryTabView: React.FC<ItineraryTabViewProps> = ({
             <Text style={styles.backBtnText}>Lịch trình</Text>
           </TouchableOpacity>
 
-          <TouchableOpacity
-            activeOpacity={0.85}
-            disabled={isSaving}
-            onPress={() => void handleSaveActivePlan()}
-            style={[
-              styles.saveHeaderBtn,
-              activeRecordId ? styles.saveHeaderBtnSaved : null,
-            ]}
-          >
-            {isSaving ? (
-              <ActivityIndicator size="small" color={COLORS.white} />
-            ) : activeRecordId ? (
-              <BookmarkCheck size={14} color={COLORS.white} />
+          <View style={styles.detailTopRight}>
+            {isCompletedTrip ? (
+              <View style={styles.completedTopBadge}>
+                <Award size={14} color={COLORS.visited} />
+                <Text style={styles.completedTopBadgeText}>Hoàn thành</Text>
+              </View>
             ) : (
-              <Bookmark size={14} color={COLORS.white} />
+              <TouchableOpacity
+                activeOpacity={0.85}
+                disabled={isSaving}
+                onPress={() => void handleSaveActivePlan()}
+                style={[
+                  styles.saveHeaderBtn,
+                  activeRecordId ? styles.saveHeaderBtnSaved : null,
+                ]}
+              >
+                {isSaving ? (
+                  <ActivityIndicator size="small" color={COLORS.white} />
+                ) : activeRecordId ? (
+                  <BookmarkCheck size={14} color={COLORS.white} />
+                ) : (
+                  <Bookmark size={14} color={COLORS.white} />
+                )}
+                <Text style={styles.saveHeaderBtnText}>
+                  {activeRecordId ? 'Lưu cập nhật' : 'Lưu lịch trình'}
+                </Text>
+              </TouchableOpacity>
             )}
-            <Text style={styles.saveHeaderBtnText}>
-              {activeRecordId ? 'Lưu cập nhật' : 'Lưu lịch trình'}
-            </Text>
-          </TouchableOpacity>
+          </View>
         </View>
 
         {toastMsg && (
@@ -651,8 +838,94 @@ export const ItineraryTabView: React.FC<ItineraryTabViewProps> = ({
           contentContainerStyle={styles.scrollBody}
           showsVerticalScrollIndicator={false}
         >
+          {/* Auto-Suggested Next Trip Banner (shown right after Saving or Completing!) */}
+          {nextTripSuggestion && (
+            <View style={styles.nextSuggestCard}>
+              <View style={styles.nextSuggestHeader}>
+                <Sparkles size={14} color={COLORS.accentDeep} />
+                <Text style={styles.nextSuggestHeaderText}>
+                  {isCompletedTrip
+                    ? 'Chúc mừng hoàn thành! Đề xuất hành trình tiếp theo cho bạn'
+                    : 'Đề xuất thêm hành trình mới dành cho bạn'}
+                </Text>
+                <TouchableOpacity onPress={() => setNextTripSuggestion(null)}>
+                  <X size={15} color={COLORS.inkMuted} />
+                </TouchableOpacity>
+              </View>
+              <View style={styles.nextSuggestBody}>
+                {Boolean(nextTripSuggestion.coverImage) && (
+                  <Image
+                    source={{ uri: nextTripSuggestion.coverImage }}
+                    style={styles.nextSuggestThumb}
+                    resizeMode="cover"
+                  />
+                )}
+                <View style={{ flex: 1, gap: 3 }}>
+                  <Text style={styles.nextSuggestTitle} numberOfLines={2}>
+                    {nextTripSuggestion.title}
+                  </Text>
+                  <Text style={styles.nextSuggestSub} numberOfLines={2}>
+                    {nextTripSuggestion.numDays} ngày ·{' '}
+                    {nextTripSuggestion.zoneLabel}
+                  </Text>
+                  <View style={styles.nextSuggestBtns}>
+                    <TouchableOpacity
+                      onPress={() =>
+                        void handleLaunchSuggestion(nextTripSuggestion, false)
+                      }
+                      style={styles.nextSuggestBtnOutline}
+                    >
+                      <Text style={styles.nextSuggestBtnOutlineText}>
+                        Xem thử
+                      </Text>
+                    </TouchableOpacity>
+                    <TouchableOpacity
+                      onPress={() =>
+                        void handleLaunchSuggestion(nextTripSuggestion, true)
+                      }
+                      style={styles.nextSuggestBtnPrimary}
+                    >
+                      <Text style={styles.nextSuggestBtnPrimaryText}>
+                        Lưu chuyến này
+                      </Text>
+                    </TouchableOpacity>
+                  </View>
+                </View>
+              </View>
+            </View>
+          )}
+
           <View style={styles.titleEditCard}>
-            <Text style={styles.tinyLabel}>Tên lịch trình</Text>
+            <View style={styles.titleEditHeader}>
+              <Text style={styles.tinyLabel}>Tên lịch trình</Text>
+              <View
+                style={[
+                  styles.statusChip,
+                  isCompletedTrip
+                    ? styles.statusChipCompleted
+                    : activeRecordId
+                      ? styles.statusChipActive
+                      : styles.statusChipDraft,
+                ]}
+              >
+                <Text
+                  style={[
+                    styles.statusChipText,
+                    isCompletedTrip
+                      ? styles.statusChipTextCompleted
+                      : activeRecordId
+                        ? styles.statusChipTextActive
+                        : styles.statusChipTextDraft,
+                  ]}
+                >
+                  {isCompletedTrip
+                    ? 'Đã hoàn thành ✓'
+                    : activeRecordId
+                      ? `Đang đi (${completedSiteIds.length}/${totalStopsAll})`
+                      : 'Chưa lưu'}
+                </Text>
+              </View>
+            </View>
             <TextInput
               value={activeTitle}
               onChangeText={setActiveTitle}
@@ -737,58 +1010,59 @@ export const ItineraryTabView: React.FC<ItineraryTabViewProps> = ({
             })}
           </ScrollView>
 
-          {/* Real-Time Disruption Re-Plan Bar */}
-          <View style={styles.replanBar}>
-            <View style={styles.replanBarHeader}>
-              <ShieldAlert size={14} color={COLORS.accentDeep} />
-              <Text style={styles.replanBarTitle}>
-                Ứng phó biến động thực tế (Ngày {activeDayIndex})
-              </Text>
-              {isReplanning && (
-                <ActivityIndicator size="small" color={COLORS.accent} />
-              )}
+          {!isCompletedTrip && (
+            <View style={styles.replanBar}>
+              <View style={styles.replanBarHeader}>
+                <ShieldAlert size={14} color={COLORS.accentDeep} />
+                <Text style={styles.replanBarTitle}>
+                  Ứng phó biến động thực tế (Ngày {activeDayIndex})
+                </Text>
+                {isReplanning && (
+                  <ActivityIndicator size="small" color={COLORS.accent} />
+                )}
+              </View>
+              <ScrollView
+                horizontal
+                showsHorizontalScrollIndicator={false}
+                contentContainerStyle={styles.replanChipRow}
+              >
+                <TouchableOpacity
+                  onPress={() => void triggerReplan({ liveToday: 'rain' })}
+                  style={styles.replanActionChip}
+                >
+                  <CloudRain size={12} color="#0284C7" />
+                  <Text style={styles.replanActionText}>Bất ngờ mưa</Text>
+                </TouchableOpacity>
+                <TouchableOpacity
+                  onPress={() => void triggerReplan({ liveToday: 'clear' })}
+                  style={styles.replanActionChip}
+                >
+                  <Sun size={12} color="#D97706" />
+                  <Text style={styles.replanActionText}>Trời hửng nắng</Text>
+                </TouchableOpacity>
+                <TouchableOpacity
+                  onPress={() => void triggerReplan({ liveToday: 'storm' })}
+                  style={styles.replanActionChip}
+                >
+                  <AlertTriangle size={12} color="#7C3AED" />
+                  <Text style={styles.replanActionText}>Cảnh báo bão</Text>
+                </TouchableOpacity>
+                <TouchableOpacity
+                  onPress={() =>
+                    void triggerReplan({
+                      liveToday: 'rain',
+                      trafficFactor: 2.0,
+                      includeFloodHazards: true,
+                    })
+                  }
+                  style={styles.replanActionChip}
+                >
+                  <RefreshCw size={12} color="#DC2626" />
+                  <Text style={styles.replanActionText}>Kẹt xe + Ngập lụt</Text>
+                </TouchableOpacity>
+              </ScrollView>
             </View>
-            <ScrollView
-              horizontal
-              showsHorizontalScrollIndicator={false}
-              contentContainerStyle={styles.replanChipRow}
-            >
-              <TouchableOpacity
-                onPress={() => void triggerReplan({ liveToday: 'rain' })}
-                style={styles.replanActionChip}
-              >
-                <CloudRain size={12} color="#0284C7" />
-                <Text style={styles.replanActionText}>Bất ngờ mưa</Text>
-              </TouchableOpacity>
-              <TouchableOpacity
-                onPress={() => void triggerReplan({ liveToday: 'clear' })}
-                style={styles.replanActionChip}
-              >
-                <Sun size={12} color="#D97706" />
-                <Text style={styles.replanActionText}>Trời hửng nắng</Text>
-              </TouchableOpacity>
-              <TouchableOpacity
-                onPress={() => void triggerReplan({ liveToday: 'storm' })}
-                style={styles.replanActionChip}
-              >
-                <AlertTriangle size={12} color="#7C3AED" />
-                <Text style={styles.replanActionText}>Cảnh báo bão</Text>
-              </TouchableOpacity>
-              <TouchableOpacity
-                onPress={() =>
-                  void triggerReplan({
-                    liveToday: 'rain',
-                    trafficFactor: 2.0,
-                    includeFloodHazards: true,
-                  })
-                }
-                style={styles.replanActionChip}
-              >
-                <RefreshCw size={12} color="#DC2626" />
-                <Text style={styles.replanActionText}>Kẹt xe + Ngập lụt</Text>
-              </TouchableOpacity>
-            </ScrollView>
-          </View>
+          )}
 
           {replanProposal && (
             <View
@@ -864,6 +1138,7 @@ export const ItineraryTabView: React.FC<ItineraryTabViewProps> = ({
                 const isLocked = Boolean(
                   item.siteId && lockedSiteIds.includes(item.siteId)
                 );
+                const thumb = resolveItemThumb(item);
                 return (
                   <View
                     key={`${currentDay.dayIndex}-${item.order}-${item.siteId || item.restaurantId}`}
@@ -873,56 +1148,68 @@ export const ItineraryTabView: React.FC<ItineraryTabViewProps> = ({
                       isDone && styles.timelineCardDone,
                     ]}
                   >
-                    <View style={styles.timelineTopRow}>
-                      <View style={styles.timeBadge}>
-                        <Clock
-                          size={11}
-                          color={isMeal ? '#B45309' : COLORS.accentDeep}
+                    <View style={styles.timelineMainRow}>
+                      {Boolean(thumb) && (
+                        <Image
+                          source={{ uri: thumb }}
+                          style={styles.timelineThumb}
+                          resizeMode="cover"
                         />
-                        <Text
-                          style={[
-                            styles.timeBadgeText,
-                            isMeal && { color: '#B45309' },
-                          ]}
+                      )}
+                      <View style={{ flex: 1, gap: 4 }}>
+                        <View style={styles.timelineTopRow}>
+                          <View style={styles.timeBadge}>
+                            <Clock
+                              size={11}
+                              color={isMeal ? '#B45309' : COLORS.accentDeep}
+                            />
+                            <Text
+                              style={[
+                                styles.timeBadgeText,
+                                isMeal && { color: '#B45309' },
+                              ]}
+                            >
+                              {item.arrivalTime} – {item.departureTime}
+                            </Text>
+                          </View>
+                          <Text style={styles.costPill} numberOfLines={1}>
+                            {isMeal
+                              ? MEAL_SLOT_LABELS[item.mealSlot || 'lunch'] ||
+                                'Ẩm thực'
+                              : item.spaceType === 'indoor'
+                                ? 'Trong nhà'
+                                : item.spaceType === 'semi_indoor'
+                                  ? 'Bán ngoài trời'
+                                  : 'Ngoài trời'}{' '}
+                            · {formatVnd(item.estimatedCostVnd)}
+                          </Text>
+                        </View>
+
+                        <TouchableOpacity
+                          activeOpacity={isMeal ? 1 : 0.8}
+                          onPress={() => {
+                            if (!item.siteId) return;
+                            const found = siteById.get(item.siteId);
+                            if (found) onSelectSite(found);
+                          }}
                         >
-                          {item.arrivalTime} – {item.departureTime}
-                        </Text>
+                          <View style={styles.itemTitleRow}>
+                            {isMeal && <Utensils size={14} color="#B45309" />}
+                            <Text style={styles.itemTitle} numberOfLines={2}>
+                              {item.order}. {item.title}
+                            </Text>
+                          </View>
+                        </TouchableOpacity>
+
+                        {item.travelFromPrevMinutes > 0 && (
+                          <Text style={styles.travelHint}>
+                            Di chuyển từ điểm trước: ~
+                            {item.travelFromPrevMinutes} phút (
+                            {Math.round(item.travelFromPrevMeters)}m)
+                          </Text>
+                        )}
                       </View>
-                      <Text style={styles.costPill}>
-                        {isMeal
-                          ? MEAL_SLOT_LABELS[item.mealSlot || 'lunch'] ||
-                            'Ẩm thực'
-                          : item.spaceType === 'indoor'
-                            ? 'Trong nhà'
-                            : item.spaceType === 'semi_indoor'
-                              ? 'Bán ngoài trời'
-                              : 'Ngoài trời'}{' '}
-                        · {formatVnd(item.estimatedCostVnd)}
-                      </Text>
                     </View>
-
-                    <TouchableOpacity
-                      activeOpacity={isMeal ? 1 : 0.8}
-                      onPress={() => {
-                        if (!item.siteId) return;
-                        const found = allSites.find((s) => s.id === item.siteId);
-                        if (found) onSelectSite(found);
-                      }}
-                    >
-                      <View style={styles.itemTitleRow}>
-                        {isMeal && <Utensils size={14} color="#B45309" />}
-                        <Text style={styles.itemTitle} numberOfLines={2}>
-                          {item.order}. {item.title}
-                        </Text>
-                      </View>
-                    </TouchableOpacity>
-
-                    {item.travelFromPrevMinutes > 0 && (
-                      <Text style={styles.travelHint}>
-                        Di chuyển từ điểm trước: ~{item.travelFromPrevMinutes}{' '}
-                        phút ({Math.round(item.travelFromPrevMeters)}m)
-                      </Text>
-                    )}
 
                     {item.reasons.map((r, ri) => (
                       <Text key={ri} style={styles.reasonLine}>
@@ -949,31 +1236,33 @@ export const ItineraryTabView: React.FC<ItineraryTabViewProps> = ({
                               isDone && styles.itemActionTextActive,
                             ]}
                           >
-                            {isDone ? 'Đã đi' : 'Đã đi'}
+                            {isDone ? 'Đã đi ✓' : 'Đánh dấu đã đi'}
                           </Text>
                         </TouchableOpacity>
-                        <TouchableOpacity
-                          onPress={() => handleToggleLocked(item.siteId!)}
-                          style={[
-                            styles.itemActionBtn,
-                            isLocked && styles.itemActionBtnLock,
-                          ]}
-                        >
-                          {isLocked ? (
-                            <Lock size={12} color={COLORS.white} />
-                          ) : (
-                            <Unlock size={12} color={COLORS.inkSecondary} />
-                          )}
-                          <Text
+                        {!isCompletedTrip && (
+                          <TouchableOpacity
+                            onPress={() => handleToggleLocked(item.siteId!)}
                             style={[
-                              styles.itemActionText,
-                              isLocked && styles.itemActionTextActive,
+                              styles.itemActionBtn,
+                              isLocked && styles.itemActionBtnLock,
                             ]}
                           >
-                            {isLocked ? 'Đã khóa' : 'Khóa'}
-                          </Text>
-                        </TouchableOpacity>
-                        {!isDone && (
+                            {isLocked ? (
+                              <Lock size={12} color={COLORS.white} />
+                            ) : (
+                              <Unlock size={12} color={COLORS.inkSecondary} />
+                            )}
+                            <Text
+                              style={[
+                                styles.itemActionText,
+                                isLocked && styles.itemActionTextActive,
+                              ]}
+                            >
+                              {isLocked ? 'Đã khóa' : 'Khóa'}
+                            </Text>
+                          </TouchableOpacity>
+                        )}
+                        {!isDone && !isCompletedTrip && (
                           <TouchableOpacity
                             onPress={() => handleDropAndSwap(item.siteId!)}
                             style={styles.itemActionBtn}
@@ -994,6 +1283,20 @@ export const ItineraryTabView: React.FC<ItineraryTabViewProps> = ({
                   </View>
                 );
               })}
+
+              {/* Explicit Complete Journey CTA */}
+              {!isCompletedTrip && (
+                <TouchableOpacity
+                  activeOpacity={0.86}
+                  onPress={() => void handleMarkJourneyCompleted()}
+                  style={styles.completeTripBtn}
+                >
+                  <Award size={16} color={COLORS.white} />
+                  <Text style={styles.completeTripBtnText}>
+                    Hoàn thành hành trình này &amp; Nhận đề xuất mới
+                  </Text>
+                </TouchableOpacity>
+              )}
             </View>
           )}
         </ScrollView>
@@ -1002,18 +1305,17 @@ export const ItineraryTabView: React.FC<ItineraryTabViewProps> = ({
   }
 
   // =========================================================================
-  // VIEW A: 3-SECTION ITINERARY HUB (Đã lưu · Mẫu có sẵn · Tạo mới AI)
+  // VIEW A: 3-SECTION ITINERARY HUB (Đã lưu · Đề xuất AI · Tạo mới AI)
   // =========================================================================
   return (
     <View style={styles.root}>
-      {/* Clean Segmented Sub-Tab Header */}
       <View style={styles.hubHeader}>
         <View style={styles.hubTitleRow}>
           <Compass size={18} color={COLORS.accent} />
           <View style={{ flex: 1 }}>
             <Text style={styles.hubTitle}>Lịch trình thông minh</Text>
             <Text style={styles.hubSubtitle}>
-              Lưu chuyến đi của bạn, chọn 6 mẫu có sẵn hoặc tự tạo bằng TOPTW+ILS
+              Đề xuất tự động từ AI · Lưu tiến độ · Chuyển trạng thái Hoàn thành
             </Text>
           </View>
         </View>
@@ -1036,19 +1338,19 @@ export const ItineraryTabView: React.FC<ItineraryTabViewProps> = ({
             </Text>
           </TouchableOpacity>
           <TouchableOpacity
-            onPress={() => setSubTab('presets')}
+            onPress={() => setSubTab('suggestions')}
             style={[
               styles.segmentBtn,
-              subTab === 'presets' && styles.segmentBtnActive,
+              subTab === 'suggestions' && styles.segmentBtnActive,
             ]}
           >
             <Text
               style={[
                 styles.segmentText,
-                subTab === 'presets' && styles.segmentTextActive,
+                subTab === 'suggestions' && styles.segmentTextActive,
               ]}
             >
-              Mẫu sẵn ({CURATED_ITINERARY_PRESETS.length})
+              Đề xuất AI ({dynamicSuggestions.length})
             </Text>
           </TouchableOpacity>
           <TouchableOpacity
@@ -1081,32 +1383,68 @@ export const ItineraryTabView: React.FC<ItineraryTabViewProps> = ({
         contentContainerStyle={styles.scrollBody}
         showsVerticalScrollIndicator={false}
       >
-        {/* SUB-TAB 1: SAVED ITINERARIES */}
+        {/* SUB-TAB 1: SAVED ITINERARIES (with Đang đi / Hoàn thành status filters & cover photos!) */}
         {subTab === 'saved' && (
           <>
+            {savedList.length > 0 && (
+              <View style={styles.filterRow}>
+                {(
+                  [
+                    { id: 'all', label: `Tất cả (${savedList.length})` },
+                    {
+                      id: 'in_progress',
+                      label: `Đang đi (${savedList.length - completedCount})`,
+                    },
+                    { id: 'completed', label: `Hoàn thành (${completedCount})` },
+                  ] as Array<{ id: SavedFilter; label: string }>
+                ).map((f) => {
+                  const active = savedFilter === f.id;
+                  return (
+                    <TouchableOpacity
+                      key={f.id}
+                      onPress={() => setSavedFilter(f.id)}
+                      style={[styles.chip, active && styles.chipActive]}
+                    >
+                      <Text
+                        style={[
+                          styles.chipText,
+                          active && styles.chipTextActive,
+                        ]}
+                      >
+                        {f.label}
+                      </Text>
+                    </TouchableOpacity>
+                  );
+                })}
+              </View>
+            )}
+
             {loadingSaved ? (
               <ActivityIndicator
                 size="small"
                 color={COLORS.accent}
                 style={{ marginTop: 24 }}
               />
-            ) : savedList.length === 0 ? (
+            ) : filteredSavedList.length === 0 ? (
               <View style={styles.emptyCard}>
                 <Bookmark size={28} color={COLORS.accent} />
                 <Text style={styles.emptyTitle}>
-                  Chưa có lịch trình nào được lưu
+                  {savedList.length === 0
+                    ? 'Chưa có lịch trình nào được lưu'
+                    : 'Chưa có lịch trình ở trạng thái này'}
                 </Text>
                 <Text style={styles.emptyDesc}>
-                  Chọn nhanh một lịch trình mẫu có sẵn hoặc tự tạo lộ trình 1–5
-                  ngày rồi bấm Lưu để theo dõi tiến độ từng chặng.
+                  Chọn một hành trình trong mục Đề xuất AI hoặc tự tạo lộ trình
+                  1–5 ngày; sau khi lưu hoặc hoàn thành, hệ thống sẽ tự đề xuất
+                  thêm hành trình mới.
                 </Text>
                 <View style={styles.emptyActions}>
                   <TouchableOpacity
-                    onPress={() => setSubTab('presets')}
+                    onPress={() => setSubTab('suggestions')}
                     style={styles.emptyPrimaryBtn}
                   >
                     <Text style={styles.emptyPrimaryBtnText}>
-                      Xem 6 mẫu có sẵn
+                      Xem Đề xuất AI
                     </Text>
                   </TouchableOpacity>
                   <TouchableOpacity
@@ -1120,30 +1458,55 @@ export const ItineraryTabView: React.FC<ItineraryTabViewProps> = ({
                 </View>
               </View>
             ) : (
-              savedList.map((rec) => {
+              filteredSavedList.map((rec) => {
                 const totalStops = rec.plan.summary?.totalSites || 0;
                 const doneCount = rec.completedSiteIds.length;
                 const pct =
-                  totalStops > 0
-                    ? Math.min(100, Math.round((doneCount / totalStops) * 100))
-                    : 0;
+                  rec.status === 'completed'
+                    ? 100
+                    : totalStops > 0
+                      ? Math.min(100, Math.round((doneCount / totalStops) * 100))
+                      : 0;
+                const cover =
+                  rec.coverImage || resolvePlanCoverImage(rec.plan, allSites);
+                const isDone = rec.status === 'completed';
+
                 return (
                   <View
                     key={rec.id}
                     style={[
                       styles.savedCard,
-                      rec.isActive && styles.savedCardActive,
+                      rec.isActive && !isDone && styles.savedCardActive,
+                      isDone && styles.savedCardCompleted,
                     ]}
                   >
                     <View style={styles.savedCardTop}>
-                      <View style={{ flex: 1 }}>
+                      {Boolean(cover) && (
+                        <Image
+                          source={{ uri: cover }}
+                          style={styles.savedThumb}
+                          resizeMode="cover"
+                        />
+                      )}
+                      <View style={{ flex: 1, gap: 3 }}>
                         <View style={styles.savedTitleRow}>
-                          <Text style={styles.savedTitle} numberOfLines={1}>
+                          <Text style={styles.savedTitle} numberOfLines={2}>
                             {rec.title}
                           </Text>
-                          {rec.isActive && (
+                          {isDone ? (
+                            <View style={styles.completedPill}>
+                              <Award size={11} color={COLORS.visited} />
+                              <Text style={styles.completedPillText}>
+                                Hoàn thành
+                              </Text>
+                            </View>
+                          ) : rec.isActive ? (
                             <View style={styles.activePill}>
                               <Text style={styles.activePillText}>Đang đi</Text>
+                            </View>
+                          ) : (
+                            <View style={styles.plannedPill}>
+                              <Text style={styles.plannedPillText}>Đã lưu</Text>
                             </View>
                           )}
                         </View>
@@ -1152,29 +1515,37 @@ export const ItineraryTabView: React.FC<ItineraryTabViewProps> = ({
                           {rec.plan.summary?.totalMeals || 0} bữa ăn ·{' '}
                           {formatVnd(rec.plan.summary?.estimatedTotalVnd || 0)}
                         </Text>
+                        <View style={styles.progressTrack}>
+                          <View
+                            style={[
+                              styles.progressFill,
+                              isDone && { backgroundColor: COLORS.visited },
+                              { width: `${pct}%` },
+                            ]}
+                          />
+                        </View>
+                        <Text style={styles.progressText}>
+                          {isDone
+                            ? `Đã hoàn thành toàn bộ ${totalStops} điểm`
+                            : `Tiến độ: ${doneCount}/${totalStops} điểm (${pct}%)`}
+                        </Text>
                       </View>
                     </View>
-
-                    <View style={styles.progressTrack}>
-                      <View
-                        style={[styles.progressFill, { width: `${pct}%` }]}
-                      />
-                    </View>
-                    <Text style={styles.progressText}>
-                      Tiến độ: {doneCount}/{totalStops} điểm ({pct}%)
-                    </Text>
 
                     <View style={styles.savedActionsRow}>
                       <TouchableOpacity
                         onPress={() => openSavedRecord(rec)}
-                        style={styles.savedOpenBtn}
+                        style={[
+                          styles.savedOpenBtn,
+                          isDone && { backgroundColor: COLORS.visited },
+                        ]}
                       >
                         <Navigation size={13} color={COLORS.white} />
                         <Text style={styles.savedOpenBtnText}>
-                          Mở &amp; Tiếp tục
+                          {isDone ? 'Xem lại hành trình' : 'Mở & Tiếp tục'}
                         </Text>
                       </TouchableOpacity>
-                      {!rec.isActive && (
+                      {!rec.isActive && !isDone && (
                         <TouchableOpacity
                           onPress={() => void handleSetActiveSaved(rec.id)}
                           style={styles.savedSubBtn}
@@ -1197,65 +1568,123 @@ export const ItineraryTabView: React.FC<ItineraryTabViewProps> = ({
           </>
         )}
 
-        {/* SUB-TAB 2: 6 CURATED READY-MADE PRESETS */}
-        {subTab === 'presets' &&
-          CURATED_ITINERARY_PRESETS.map((preset) => {
-            const busy = busyPresetId === preset.id;
-            return (
-              <View key={preset.id} style={styles.presetCard}>
-                <Image
-                  source={{ uri: preset.coverImage }}
-                  style={styles.presetCover}
-                  resizeMode="cover"
-                />
-                <View style={styles.presetBody}>
-                  <View style={styles.presetBadgeRow}>
-                    <View style={styles.presetBadge}>
-                      <Text style={styles.presetBadgeText}>{preset.badge}</Text>
-                    </View>
-                    <Text style={styles.presetZoneText}>
-                      {preset.numDays} ngày · {preset.zoneLabel}
-                    </Text>
-                  </View>
-                  <Text style={styles.presetTitle}>{preset.title}</Text>
-                  <Text style={styles.presetSub}>{preset.subtitle}</Text>
-                  <View style={styles.presetHighlightRow}>
-                    {preset.highlights.map((hl, i) => (
-                      <View key={i} style={styles.highlightChip}>
-                        <Text style={styles.highlightChipText}>{hl}</Text>
+        {/* SUB-TAB 2: DYNAMIC AI SUGGESTIONS (Real Verified 3-Photo Mosaic + Auto-Replace on Save!) */}
+        {subTab === 'suggestions' && (
+          <>
+            <View style={styles.suggestToolbar}>
+              <View style={{ flex: 1 }}>
+                <Text style={styles.suggestToolbarTitle}>
+                  Đề xuất dành riêng cho bạn
+                </Text>
+                <Text style={styles.suggestToolbarSub}>
+                  Tự làm mới và bổ sung hành trình khác ngay khi bạn lưu hoặc
+                  hoàn thành.
+                </Text>
+              </View>
+              <TouchableOpacity
+                activeOpacity={0.82}
+                onPress={() => {
+                  setSuggestionSeed((s) => s + 1);
+                  setToastMsg('Đã làm mới danh sách đề xuất AI!');
+                }}
+                style={styles.shuffleBtn}
+              >
+                <RefreshCw size={13} color={COLORS.accentDeep} />
+                <Text style={styles.shuffleBtnText}>Đổi đề xuất</Text>
+              </TouchableOpacity>
+            </View>
+
+            {dynamicSuggestions.map((sug) => {
+              const busy = busySuggestionId === sug.id;
+              const imgs = sug.previewImages || [];
+              const mainImg = sug.coverImage || imgs[0] || '';
+              const side1 = imgs[1] || '';
+              const side2 = imgs[2] || '';
+              return (
+                <View key={sug.id} style={styles.presetCard}>
+                  {/* Verified 3-Photo Mosaic Header from 97 HERITAGE_SITES */}
+                  <View style={styles.mosaicWrap}>
+                    {Boolean(mainImg) && (
+                      <Image
+                        source={{ uri: mainImg }}
+                        style={styles.mosaicMain}
+                        resizeMode="cover"
+                      />
+                    )}
+                    {(Boolean(side1) || Boolean(side2)) && (
+                      <View style={styles.mosaicSideCol}>
+                        {Boolean(side1) && (
+                          <Image
+                            source={{ uri: side1 }}
+                            style={styles.mosaicSideImg}
+                            resizeMode="cover"
+                          />
+                        )}
+                        {Boolean(side2) && (
+                          <Image
+                            source={{ uri: side2 }}
+                            style={styles.mosaicSideImg}
+                            resizeMode="cover"
+                          />
+                        )}
                       </View>
-                    ))}
+                    )}
+                    <View style={styles.mosaicBadgeOverlay}>
+                      <Sparkles size={11} color={COLORS.white} />
+                      <Text style={styles.mosaicBadgeText}>{sug.badge}</Text>
+                    </View>
                   </View>
-                  <View style={styles.presetActionsRow}>
-                    <TouchableOpacity
-                      disabled={busy}
-                      onPress={() => void handleLaunchPreset(preset, false)}
-                      style={styles.presetPreviewBtn}
-                    >
-                      {busy ? (
-                        <ActivityIndicator size="small" color={COLORS.accent} />
-                      ) : (
-                        <Calendar size={13} color={COLORS.accentDeep} />
-                      )}
-                      <Text style={styles.presetPreviewBtnText}>
-                        Xem chi tiết
+
+                  <View style={styles.presetBody}>
+                    <View style={styles.presetBadgeRow}>
+                      <Text style={styles.presetZoneText}>
+                        {sug.numDays} ngày · {sug.zoneLabel}
                       </Text>
-                    </TouchableOpacity>
-                    <TouchableOpacity
-                      disabled={busy}
-                      onPress={() => void handleLaunchPreset(preset, true)}
-                      style={styles.presetSaveBtn}
-                    >
-                      <Bookmark size={13} color={COLORS.white} />
-                      <Text style={styles.presetSaveBtnText}>
-                        Dùng &amp; Lưu ngay
-                      </Text>
-                    </TouchableOpacity>
+                    </View>
+                    <Text style={styles.presetTitle}>{sug.title}</Text>
+                    <Text style={styles.presetSub}>{sug.subtitle}</Text>
+                    <View style={styles.presetHighlightRow}>
+                      {sug.highlights.map((hl, i) => (
+                        <View key={i} style={styles.highlightChip}>
+                          <Text style={styles.highlightChipText}>{hl}</Text>
+                        </View>
+                      ))}
+                    </View>
+                    <View style={styles.presetActionsRow}>
+                      <TouchableOpacity
+                        disabled={busy}
+                        onPress={() => void handleLaunchSuggestion(sug, false)}
+                        style={styles.presetPreviewBtn}
+                      >
+                        {busy ? (
+                          <ActivityIndicator
+                            size="small"
+                            color={COLORS.accent}
+                          />
+                        ) : (
+                          <Calendar size={13} color={COLORS.accentDeep} />
+                        )}
+                        <Text style={styles.presetPreviewBtnText}>
+                          Xem chi tiết
+                        </Text>
+                      </TouchableOpacity>
+                      <TouchableOpacity
+                        disabled={busy}
+                        onPress={() => void handleLaunchSuggestion(sug, true)}
+                        style={styles.presetSaveBtn}
+                      >
+                        <Bookmark size={13} color={COLORS.white} />
+                        <Text style={styles.presetSaveBtnText}>
+                          Chọn &amp; Lưu ngay
+                        </Text>
+                      </TouchableOpacity>
+                    </View>
                   </View>
                 </View>
-              </View>
-            );
-          })}
+              );
+            })}
+          </>
+        )}
 
         {/* SUB-TAB 3: CUSTOM AI BUILDER */}
         {subTab === 'create' && (
@@ -1481,11 +1910,7 @@ const styles = StyleSheet.create({
     borderBottomColor: COLORS.border,
     gap: 10,
   },
-  hubTitleRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 9,
-  },
+  hubTitleRow: { flexDirection: 'row', alignItems: 'center', gap: 9 },
   hubTitle: {
     fontFamily: ADMIN_SANS_FONT,
     fontSize: 16,
@@ -1512,19 +1937,14 @@ const styles = StyleSheet.create({
     borderRadius: RADII.pill,
     alignItems: 'center',
   },
-  segmentBtnActive: {
-    backgroundColor: COLORS.accent,
-  },
+  segmentBtnActive: { backgroundColor: COLORS.accent },
   segmentText: {
     fontFamily: ADMIN_SANS_FONT,
     fontSize: 12,
     fontWeight: '600',
     color: COLORS.inkSecondary,
   },
-  segmentTextActive: {
-    color: COLORS.white,
-    fontWeight: '700',
-  },
+  segmentTextActive: { color: COLORS.white, fontWeight: '700' },
   toastBanner: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -1540,6 +1960,7 @@ const styles = StyleSheet.create({
     fontSize: 12,
     fontWeight: '600',
     color: COLORS.accentDeep,
+    flex: 1,
   },
   scrollBody: {
     width: '100%',
@@ -1548,6 +1969,77 @@ const styles = StyleSheet.create({
     padding: SPACING.lg,
     gap: 12,
     paddingBottom: 42,
+  },
+  filterRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 7 },
+  suggestToolbar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 10,
+    backgroundColor: COLORS.surface,
+    borderRadius: RADII.md,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+  },
+  suggestToolbarTitle: {
+    fontFamily: ADMIN_SANS_FONT,
+    fontSize: 13.5,
+    fontWeight: '700',
+    color: COLORS.ink,
+  },
+  suggestToolbarSub: {
+    fontFamily: ADMIN_SANS_FONT,
+    fontSize: 11,
+    color: COLORS.inkSecondary,
+    marginTop: 1,
+  },
+  shuffleBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    paddingHorizontal: 11,
+    paddingVertical: 7,
+    borderRadius: RADII.pill,
+    backgroundColor: COLORS.accentSoft,
+    borderWidth: 1,
+    borderColor: COLORS.accentBorder,
+  },
+  shuffleBtnText: {
+    fontFamily: ADMIN_SANS_FONT,
+    fontSize: 11.5,
+    fontWeight: '700',
+    color: COLORS.accentDeep,
+  },
+  mosaicWrap: {
+    width: '100%',
+    height: 156,
+    flexDirection: 'row',
+    gap: 2,
+    backgroundColor: COLORS.surfaceMuted,
+    position: 'relative',
+  },
+  mosaicMain: { flex: 2, height: '100%' },
+  mosaicSideCol: { flex: 1, height: '100%', gap: 2 },
+  mosaicSideImg: { flex: 1, width: '100%' },
+  mosaicBadgeOverlay: {
+    position: 'absolute',
+    top: 10,
+    left: 10,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: RADII.pill,
+    backgroundColor: 'rgba(15, 23, 42, 0.78)',
+  },
+  mosaicBadgeText: {
+    fontFamily: ADMIN_SANS_FONT,
+    fontSize: 11,
+    fontWeight: '700',
+    color: COLORS.white,
   },
   emptyCard: {
     backgroundColor: COLORS.surface,
@@ -1604,22 +2096,28 @@ const styles = StyleSheet.create({
     borderRadius: RADII.lg,
     borderWidth: 1,
     borderColor: COLORS.border,
-    padding: 14,
-    gap: 8,
+    padding: 13,
+    gap: 9,
     ...SHADOWS.card,
   },
-  savedCardActive: {
-    borderColor: COLORS.accent,
+  savedCardActive: { borderColor: COLORS.accent },
+  savedCardCompleted: { borderColor: COLORS.visited, backgroundColor: '#F8FFFC' },
+  savedCardTop: { flexDirection: 'row', alignItems: 'flex-start', gap: 11 },
+  savedThumb: {
+    width: 72,
+    height: 72,
+    borderRadius: RADII.md,
+    backgroundColor: COLORS.surfaceMuted,
   },
-  savedCardTop: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   savedTitleRow: {
     flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
+    alignItems: 'flex-start',
+    justifyContent: 'space-between',
+    gap: 6,
   },
   savedTitle: {
     fontFamily: ADMIN_SANS_FONT,
-    fontSize: 14.5,
+    fontSize: 14,
     fontWeight: '700',
     color: COLORS.ink,
     flex: 1,
@@ -1628,25 +2126,52 @@ const styles = StyleSheet.create({
     paddingHorizontal: 8,
     paddingVertical: 2,
     borderRadius: RADII.pill,
-    backgroundColor: COLORS.visitedBg,
+    backgroundColor: COLORS.accentSoft,
   },
   activePillText: {
     fontFamily: ADMIN_SANS_FONT,
     fontSize: 10.5,
     fontWeight: '700',
+    color: COLORS.accentDeep,
+  },
+  completedPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 3,
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+    borderRadius: RADII.pill,
+    backgroundColor: COLORS.visitedBg,
+  },
+  completedPillText: {
+    fontFamily: ADMIN_SANS_FONT,
+    fontSize: 10.5,
+    fontWeight: '700',
     color: COLORS.visited,
+  },
+  plannedPill: {
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+    borderRadius: RADII.pill,
+    backgroundColor: COLORS.surfaceMuted,
+  },
+  plannedPillText: {
+    fontFamily: ADMIN_SANS_FONT,
+    fontSize: 10.5,
+    fontWeight: '600',
+    color: COLORS.inkSecondary,
   },
   savedMeta: {
     fontFamily: ADMIN_SANS_FONT,
-    fontSize: 12,
+    fontSize: 11.5,
     color: COLORS.inkSecondary,
-    marginTop: 2,
   },
   progressTrack: {
     height: 6,
     borderRadius: 4,
     backgroundColor: COLORS.surfaceMuted,
     overflow: 'hidden',
+    marginTop: 2,
   },
   progressFill: {
     height: '100%',
@@ -1662,7 +2187,6 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
-    marginTop: 2,
   },
   savedOpenBtn: {
     flex: 1,
@@ -1712,11 +2236,6 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
     ...SHADOWS.card,
   },
-  presetCover: {
-    width: '100%',
-    height: 132,
-    backgroundColor: COLORS.surfaceMuted,
-  },
   presetBody: { padding: 14, gap: 7 },
   presetBadgeRow: {
     flexDirection: 'row',
@@ -1724,23 +2243,11 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     gap: 8,
   },
-  presetBadge: {
-    paddingHorizontal: 9,
-    paddingVertical: 3,
-    borderRadius: RADII.pill,
-    backgroundColor: COLORS.accentSoft,
-  },
-  presetBadgeText: {
-    fontFamily: ADMIN_SANS_FONT,
-    fontSize: 10.5,
-    fontWeight: '700',
-    color: COLORS.accentDeep,
-  },
   presetZoneText: {
     fontFamily: ADMIN_SANS_FONT,
     fontSize: 11.5,
-    fontWeight: '600',
-    color: COLORS.inkMuted,
+    fontWeight: '700',
+    color: COLORS.accentDeep,
   },
   presetTitle: {
     fontFamily: ADMIN_SANS_FONT,
@@ -1813,6 +2320,7 @@ const styles = StyleSheet.create({
     borderBottomWidth: 1,
     borderBottomColor: COLORS.border,
   },
+  detailTopRight: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   backBtn: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -1828,6 +2336,23 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     color: COLORS.ink,
   },
+  completedTopBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    paddingHorizontal: 12,
+    paddingVertical: 7,
+    borderRadius: RADII.pill,
+    backgroundColor: COLORS.visitedBg,
+    borderWidth: 1,
+    borderColor: COLORS.visited,
+  },
+  completedTopBadgeText: {
+    fontFamily: ADMIN_SANS_FONT,
+    fontSize: 12,
+    fontWeight: '700',
+    color: COLORS.visited,
+  },
   saveHeaderBtn: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -1837,12 +2362,75 @@ const styles = StyleSheet.create({
     borderRadius: RADII.pill,
     backgroundColor: COLORS.accent,
   },
-  saveHeaderBtnSaved: {
-    backgroundColor: COLORS.visited,
-  },
+  saveHeaderBtnSaved: { backgroundColor: COLORS.visited },
   saveHeaderBtnText: {
     fontFamily: ADMIN_SANS_FONT,
     fontSize: 12,
+    fontWeight: '700',
+    color: COLORS.white,
+  },
+  nextSuggestCard: {
+    backgroundColor: '#ECFDF5',
+    borderRadius: RADII.lg,
+    borderWidth: 1,
+    borderColor: '#10B981',
+    padding: 12,
+    gap: 8,
+  },
+  nextSuggestHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  nextSuggestHeaderText: {
+    fontFamily: ADMIN_SANS_FONT,
+    fontSize: 12,
+    fontWeight: '700',
+    color: '#065F46',
+    flex: 1,
+  },
+  nextSuggestBody: { flexDirection: 'row', gap: 10, alignItems: 'center' },
+  nextSuggestThumb: {
+    width: 68,
+    height: 68,
+    borderRadius: RADII.md,
+    backgroundColor: COLORS.surfaceMuted,
+  },
+  nextSuggestTitle: {
+    fontFamily: ADMIN_SANS_FONT,
+    fontSize: 13.5,
+    fontWeight: '700',
+    color: COLORS.ink,
+  },
+  nextSuggestSub: {
+    fontFamily: ADMIN_SANS_FONT,
+    fontSize: 11.5,
+    color: COLORS.inkSecondary,
+  },
+  nextSuggestBtns: { flexDirection: 'row', gap: 7, marginTop: 4 },
+  nextSuggestBtnOutline: {
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: RADII.pill,
+    backgroundColor: COLORS.surface,
+    borderWidth: 1,
+    borderColor: '#10B981',
+  },
+  nextSuggestBtnOutlineText: {
+    fontFamily: ADMIN_SANS_FONT,
+    fontSize: 11.5,
+    fontWeight: '700',
+    color: '#065F46',
+  },
+  nextSuggestBtnPrimary: {
+    paddingHorizontal: 11,
+    paddingVertical: 5,
+    borderRadius: RADII.pill,
+    backgroundColor: '#059669',
+  },
+  nextSuggestBtnPrimaryText: {
+    fontFamily: ADMIN_SANS_FONT,
+    fontSize: 11.5,
     fontWeight: '700',
     color: COLORS.white,
   },
@@ -1852,7 +2440,12 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: COLORS.border,
     padding: 11,
-    gap: 4,
+    gap: 6,
+  },
+  titleEditHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
   },
   tinyLabel: {
     fontFamily: ADMIN_SANS_FONT,
@@ -1860,6 +2453,22 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     color: COLORS.inkMuted,
   },
+  statusChip: {
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+    borderRadius: RADII.pill,
+  },
+  statusChipCompleted: { backgroundColor: COLORS.visitedBg },
+  statusChipActive: { backgroundColor: COLORS.accentSoft },
+  statusChipDraft: { backgroundColor: COLORS.surfaceMuted },
+  statusChipText: {
+    fontFamily: ADMIN_SANS_FONT,
+    fontSize: 10.5,
+    fontWeight: '700',
+  },
+  statusChipTextCompleted: { color: COLORS.visited },
+  statusChipTextActive: { color: COLORS.accentDeep },
+  statusChipTextDraft: { color: COLORS.inkSecondary },
   titleInput: {
     height: 38,
     borderRadius: RADII.md,
@@ -1932,6 +2541,22 @@ const styles = StyleSheet.create({
   primaryBtnText: {
     fontFamily: ADMIN_SANS_FONT,
     fontSize: 13.5,
+    fontWeight: '700',
+    color: COLORS.white,
+  },
+  completeTripBtn: {
+    height: 44,
+    borderRadius: RADII.pill,
+    backgroundColor: COLORS.visited,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    marginTop: 6,
+  },
+  completeTripBtnText: {
+    fontFamily: ADMIN_SANS_FONT,
+    fontSize: 13,
     fontWeight: '700',
     color: COLORS.white,
   },
@@ -2126,12 +2751,24 @@ const styles = StyleSheet.create({
     ...SHADOWS.card,
   },
   timelineCardMeal: { backgroundColor: '#FFFDF5', borderColor: '#FDE68A' },
-  timelineCardDone: { opacity: 0.72, borderColor: COLORS.visited },
+  timelineCardDone: { opacity: 0.78, borderColor: COLORS.visited },
+  timelineMainRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 10,
+  },
+  timelineThumb: {
+    width: 60,
+    height: 60,
+    borderRadius: RADII.md,
+    backgroundColor: COLORS.surfaceMuted,
+  },
   timelineTopRow: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    gap: 8,
+    gap: 6,
+    flexWrap: 'wrap',
   },
   timeBadge: {
     flexDirection: 'row',
@@ -2144,7 +2781,7 @@ const styles = StyleSheet.create({
   },
   timeBadgeText: {
     fontFamily: ADMIN_SANS_FONT,
-    fontSize: 11.5,
+    fontSize: 11,
     fontWeight: '700',
     color: COLORS.accentDeep,
     fontVariant: ['tabular-nums'],

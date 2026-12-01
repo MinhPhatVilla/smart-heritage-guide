@@ -22,8 +22,31 @@ from app.schemas.dto import (
 router = APIRouter(prefix="/itineraries", tags=["Saved Itineraries"])
 
 
+def _merge_status_meta(
+    plan_payload: dict[str, object],
+    status_val: str,
+    completed_at: str | None,
+) -> dict[str, object]:
+    out = dict(plan_payload or {})
+    out["_status_meta"] = {
+        "status": status_val,
+        "completed_at": completed_at,
+    }
+    return out
+
+
 def _serialize_saved(row: SavedItinerary) -> SavedItineraryOut:
     now_iso = datetime.now(timezone.utc).isoformat()
+    raw_payload = dict(row.plan_payload) if isinstance(row.plan_payload, dict) else {}
+    meta = raw_payload.pop("_status_meta", None)
+    status_val = "in_progress" if row.is_active else "planned"
+    completed_at = None
+    if isinstance(meta, dict):
+        if meta.get("status") in ("planned", "in_progress", "completed"):
+            status_val = str(meta["status"])
+        if meta.get("completed_at"):
+            completed_at = str(meta["completed_at"])
+
     return SavedItineraryOut(
         id=row.id,
         title=row.title,
@@ -33,7 +56,9 @@ def _serialize_saved(row: SavedItinerary) -> SavedItineraryOut:
         pace=row.pace,
         preset_id=row.preset_id,
         is_active=bool(row.is_active),
-        plan_payload=row.plan_payload if isinstance(row.plan_payload, dict) else {},
+        status=status_val,  # type: ignore[arg-type]
+        completed_at=completed_at,
+        plan_payload=raw_payload,
         completed_site_ids=list(row.completed_site_ids or []),
         locked_site_ids=list(row.locked_site_ids or []),
         dropped_site_ids=list(row.dropped_site_ids or []),
@@ -74,6 +99,12 @@ async def save_my_itinerary(
             .values(is_active=False)
         )
 
+    is_active_final = False if payload.status == "completed" else payload.is_active
+    completed_at_val = (
+        payload.completed_at or (now.isoformat() if payload.status == "completed" else None)
+    )
+    stored_payload = _merge_status_meta(payload.plan_payload, payload.status, completed_at_val)
+
     item_id = (payload.id or "").strip() or f"saved-itin-{uuid.uuid4().hex[:10]}"
     existing = await db.get(SavedItinerary, item_id)
     if existing is not None and existing.user_id == user.id:
@@ -83,8 +114,8 @@ async def save_my_itinerary(
         existing.transport_mode = payload.transport_mode
         existing.pace = payload.pace
         existing.preset_id = payload.preset_id
-        existing.is_active = payload.is_active
-        existing.plan_payload = payload.plan_payload
+        existing.is_active = is_active_final
+        existing.plan_payload = stored_payload
         existing.completed_site_ids = list(payload.completed_site_ids)
         existing.locked_site_ids = list(payload.locked_site_ids)
         existing.dropped_site_ids = list(payload.dropped_site_ids)
@@ -103,8 +134,8 @@ async def save_my_itinerary(
         transport_mode=payload.transport_mode,
         pace=payload.pace,
         preset_id=payload.preset_id,
-        is_active=payload.is_active,
-        plan_payload=payload.plan_payload,
+        is_active=is_active_final,
+        plan_payload=stored_payload,
         completed_site_ids=list(payload.completed_site_ids),
         locked_site_ids=list(payload.locked_site_ids),
         dropped_site_ids=list(payload.dropped_site_ids),
@@ -129,20 +160,29 @@ async def update_my_itinerary(
     if row is None or row.user_id != user.id:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Saved itinerary not found")
 
-    if payload.is_active is True:
+    cur_serialized = _serialize_saved(row)
+    next_status = payload.status or cur_serialized.status
+    next_completed_at = payload.completed_at if payload.completed_at is not None else cur_serialized.completed_at
+    if next_status == "completed":
+        row.is_active = False
+        if not next_completed_at:
+            next_completed_at = datetime.now(timezone.utc).isoformat()
+    elif payload.is_active is True:
         await db.execute(
             update(SavedItinerary)
             .where(SavedItinerary.user_id == user.id, SavedItinerary.id != row.id)
             .values(is_active=False)
         )
         row.is_active = True
+        if next_status == "planned":
+            next_status = "in_progress"
     elif payload.is_active is False:
         row.is_active = False
 
     if payload.title is not None:
         row.title = payload.title.strip()
-    if payload.plan_payload is not None:
-        row.plan_payload = payload.plan_payload
+    base_payload = payload.plan_payload if payload.plan_payload is not None else cur_serialized.plan_payload
+    row.plan_payload = _merge_status_meta(base_payload, next_status, next_completed_at)
     if payload.completed_site_ids is not None:
         row.completed_site_ids = list(payload.completed_site_ids)
     if payload.locked_site_ids is not None:

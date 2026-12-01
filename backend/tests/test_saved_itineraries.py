@@ -125,18 +125,20 @@ def test_saved_itineraries_crud_and_active_switching(saved_itinerary_client: Tes
     assert by_id[id2]["is_active"] is True
     assert by_id[id1]["is_active"] is False
 
-    # Patch progress & re-activate #1
+    # Patch progress & transition #1 to `completed`
     patched = saved_itinerary_client.patch(
         f"/api/v1/itineraries/{id1}",
         headers=headers,
         json={
-            "is_active": True,
+            "status": "completed",
             "completed_site_ids": ["dinh-doc-lap", "buu-dien-trung-tam"],
             "locked_site_ids": ["bao-tang-chung-tich-chien-tranh"],
         },
     )
     assert patched.status_code == 200
-    assert patched.json()["is_active"] is True
+    assert patched.json()["status"] == "completed"
+    assert patched.json()["is_active"] is False
+    assert patched.json()["completed_at"] is not None
     assert len(patched.json()["completed_site_ids"]) == 2
     assert patched.json()["locked_site_ids"] == ["bao-tang-chung-tich-chien-tranh"]
 

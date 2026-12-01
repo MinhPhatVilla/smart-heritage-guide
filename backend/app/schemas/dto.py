@@ -830,6 +830,9 @@ class ItineraryReplanResponse(BaseModel):
 # ---------------------------------------------------------------------------
 # Saved User Itineraries (Cloud Sync + Offline-First Persistence)
 # ---------------------------------------------------------------------------
+SavedItineraryStatusDTO = Literal["planned", "in_progress", "completed"]
+
+
 class SavedItineraryCreateRequest(BaseModel):
     id: Optional[str] = Field(default=None, max_length=128)
     title: str = Field(..., min_length=1, max_length=255)
@@ -839,6 +842,8 @@ class SavedItineraryCreateRequest(BaseModel):
     pace: ItineraryPaceDTO = "balanced"
     preset_id: Optional[str] = Field(default=None, max_length=64)
     is_active: bool = True
+    status: SavedItineraryStatusDTO = "in_progress"
+    completed_at: Optional[str] = None
     plan_payload: dict[str, Any] = Field(default_factory=dict)
     completed_site_ids: list[str] = Field(default_factory=list)
     locked_site_ids: list[str] = Field(default_factory=list)
@@ -849,6 +854,8 @@ class SavedItineraryCreateRequest(BaseModel):
 class SavedItineraryUpdateRequest(BaseModel):
     title: Optional[str] = Field(default=None, min_length=1, max_length=255)
     is_active: Optional[bool] = None
+    status: Optional[SavedItineraryStatusDTO] = None
+    completed_at: Optional[str] = None
     plan_payload: Optional[dict[str, Any]] = None
     completed_site_ids: Optional[list[str]] = None
     locked_site_ids: Optional[list[str]] = None
@@ -865,6 +872,8 @@ class SavedItineraryOut(BaseModel):
     pace: str
     preset_id: Optional[str] = None
     is_active: bool = False
+    status: SavedItineraryStatusDTO = "planned"
+    completed_at: Optional[str] = None
     plan_payload: dict[str, Any] = Field(default_factory=dict)
     completed_site_ids: list[str] = Field(default_factory=list)
     locked_site_ids: list[str] = Field(default_factory=list)

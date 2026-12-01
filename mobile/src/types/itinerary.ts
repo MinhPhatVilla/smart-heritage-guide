@@ -149,6 +149,8 @@ export interface ItineraryReplanResponse {
   alternatives: ItineraryAlternative[];
 }
 
+export type SavedItineraryStatus = 'planned' | 'in_progress' | 'completed';
+
 export interface SavedItineraryRecord {
   id: string;
   title: string;
@@ -158,6 +160,9 @@ export interface SavedItineraryRecord {
   pace: ItineraryPace;
   presetId?: string | null;
   isActive: boolean;
+  status: SavedItineraryStatus;
+  completedAt?: string | null;
+  coverImage?: string;
   plan: MultiDayItineraryResponse;
   completedSiteIds: string[];
   lockedSiteIds: string[];
@@ -184,5 +189,6 @@ export interface CuratedItineraryPreset {
   startLat: number;
   startLng: number;
   coverImage: string;
+  previewImages?: string[];
   highlights: string[];
 }
