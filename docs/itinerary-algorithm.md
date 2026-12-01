@@ -380,31 +380,184 @@ Sau khi đã có chuỗi điểm dừng tham quan $R_d = [s_1, s_2, \dots, s_m]$
 
 ---
 
-## 6. Xử lý các tình huống biên (Edge Cases) & Tiêu chí đánh giá
+## 6. Tái lập lịch trình Động giữa hành trình & Ứng phó Biến động Thực tế (Dynamic Mid-Trip Re-Planning)
 
-### 6.1. Các tình huống biên bắt buộc xử lý
+Trong thực tế du lịch tại TP. Hồ Chí Minh và vùng ven biển, kế hoạch đặt từ hôm trước thường xuyên gặp sai lệch so với điều kiện thực tế lúc khởi hành hoặc khi đang đi dở: **hôm đặt báo nắng nhưng hôm đi lại mưa**, **hôm đặt báo mưa nhưng hôm đi lại nắng đẹp**, **nắng nóng cực đoan**, **bão / gió giật**, **kẹt xe giờ cao điểm**, **ngập lụt / triều cường**, hoặc đơn giản là **người dùng đi dở lộ trình và đổi ý**.
+
+Hệ thống tích hợp một **Disruption Detection & Partial Re-Planning Engine** hoạt động theo nguyên tắc **Human-in-the-Loop** (không tự ý ghi đè lộ trình sau lưng khách, mà chủ động đưa ra **Thẻ đề xuất điều chỉnh kèm so sánh Trước/Sau** để khách duyệt bằng 1 chạm).
+
+### 6.1. Luồng phát hiện biến động & đề xuất tái lập (Live Re-Plan Pipeline)
+
+```mermaid
+flowchart TD
+    L["Giám sát ngữ cảnh thực tế<br/>(GPS hiện tại + Open-Meteo Live + Traffic ETA + Cảnh báo Bão/Ngập + Thao tác user)"]
+    C{"So sánh Planned Context<br/>vs Live Context<br/>(Disruption Score >= Ngưỡng?)"}
+    OK["Giữ nguyên lộ trình hiện tại"]
+    F["Đóng băng lịch sử (Frozen Prefix)<br/>Giữ nguyên điểm đã check-in V_done & điểm khóa Pinned"]
+    R["Partial Horizon TOPTW + ILS<br/>Tối ưu lại phần dư từ (lat_now, lng_now, t_now)<br/>+ Hỗ trợ Cross-Day Swap (đẩy sang ngày khác)"]
+    D["Sinh Thẻ Đề Xuất (Proposal Diff Card)<br/>Mức độ cảnh báo + So sánh Trước/Sau + Lý do XAI"]
+    U{"Người dùng chọn"}
+    A1["Áp dụng lộ trình mới"]
+    A2["Đẩy điểm ngoài trời sang ngày mai"]
+    A3["Bỏ qua · Giữ lịch cũ"]
+
+    L --> C
+    C -- "Không có biến động lớn" --> OK
+    C -- "Phát hiện biến động / User đổi ý" --> F --> R --> D --> U
+    U --> A1
+    U --> A2
+    U --> A3
+```
+
+### 6.2. Bảng ma trận 6 kịch bản biến động thực tế & chiến lược xử lý
+
+| # | Kịch bản biến động (`trigger_type`) | Mức độ (`severity`) | Điều kiện kích hoạt (Detection Rule) | Chiến lược tái tối ưu thuật toán (Solver Action) |
+|---|---|---|---|---|
+| **1** | **Đặt không mưa → Hôm đi lại MƯA** (`weather_clear_to_rain`) | `warning` | Dự báo khi lập lịch là `clear/cloudy`, thực tế Open-Meteo báo mưa (`precipitation_prob >= 60%` hoặc `rain_mm >= 2.0`) | • Thay các điểm `outdoor` sắp tới bằng điểm `indoor` / `semi_indoor` gần vị trí hiện tại (bảo tàng, nhà thờ, dinh thự, chợ có mái che, quán cà phê).<br>• **Nếu là tour nhiều ngày** và ngày sau dự báo nắng: đề xuất **Cross-Day Swap** (đẩy điểm `outdoor` sang ngày nắng, kéo cụm `indoor` lên hôm nay!). |
+| **2** | **Đặt báo mưa → Hôm đi lại NẮNG ĐẸP** (`weather_rain_to_clear`) | `opportunity` | Dự báo khi lập lịch là `rain`, thực tế trời tạnh ráo/nắng đẹp (`precipitation_prob <= 20%`, `temp <= 34°C`) | • Chủ động gửi gợi ý **“Trời đẹp bất ngờ — Mở khóa điểm ngoài trời!”**.<br>• Nâng trọng số `outdoor` (`f_weather = 1.0`) và đề xuất thay 1–2 điểm `indoor` dự phòng bằng các điểm biểu tượng ngoài trời / bãi biển / ngắm hoàng hôn (`sunset`) có điểm trải nghiệm cao hơn. |
+| **3** | **Nắng nóng cực đoan** (`extreme_heat`) | `warning` | Nhiệt độ thực tế / cảm nhận `feels_like >= 37°C` hoặc chỉ số `UV >= 9` trong khung `10:30 – 15:30` | • Tự động dùng toán tử `Relocate` đẩy điểm `outdoor` ra đầu sáng (`< 10:00`) hoặc chiều muộn (`>= 16:00`).<br>• Lấp khung `11:00 – 15:00` bằng điểm `indoor` có máy lạnh + bữa trưa / cà phê nghỉ mát. |
+| **4** | **Bão / Áp thấp / Thời tiết nguy hiểm** (`storm_alert`) | `critical` | Open-Meteo `weather_code ∈ {95, 96, 99}` (giông bão), sức gió `wind_kmh >= 45`, mưa lớn `>= 15 mm/h` hoặc cờ cảnh báo bão từ Admin/Hệ thống | • **Ràng buộc an toàn cứng (Hard Safety Guard):** Loại bỏ 100% điểm `outdoor`, `beach_island`, `nature_eco`, và tạm phong tỏa các điểm ven biển/đảo (`hcm.con_dao`, `hcm.vung_tau`, Cần Giờ).<br>• Trả về cảnh báo đỏ khẩn cấp, chỉ giữ/đề xuất các điểm `indoor` an toàn trong bán kính ngắn (`<= 3 km`) quanh điểm lưu trú hoặc đề xuất **Tạm hoãn hành trình**. |
+| **5** | **Kẹt xe nặng** (`heavy_traffic`) | `warning` | Tỷ lệ ETA thực tế trên đường / thời gian thông thoáng $T_{\text{live}} / T_{\text{free}} \ge 1.8$, hoặc trễ tích lũy $\Delta t \ge 20\text{ phút}$ (từ Mapbox/OSRM live traffic hoặc báo cáo người dùng) | • **Bảo vệ chống trễ domino (Domino Delay Protection):** Tính lại `arrival_time` toàn bộ các điểm dư. Nếu điểm nào bị lỡ giờ đóng cửa (`arrival + visit > close_time`), tự động chọn phương án tối ưu trong 3 hướng:<br>  1. Đổi thứ tự điểm sắp đóng cửa lên trước.<br>  2. Giảm nhẹ `15–20%` thời lượng tham quan để kịp khung.<br>  3. Thay bằng điểm tương đương **cùng cụm lân cận** (tránh băng qua tuyến đường đang kẹt). |
+| **6** | **Ngập lụt / Triều cường** (`flood_alert`) | `critical` | Vùng/đoạn đường nằm trong đa giác ngập (`avoid_polygons` — đặc trưng TP.HCM khi mưa lớn + triều cường) hoặc danh sách điểm/quận báo ngập (`flooded_site_ids`, `flooded_zones`) | • **Né vùng ngập cứng (Flood Avoidance):** Loại toàn bộ di tích & quán ăn nằm trong đa giác ngập; cộng phạt $\tau_{\text{penalty}} = +\infty$ (hoặc tính đường vòng qua router) với mọi cạnh nối cắt qua vùng ngập.<br>• Chuyển cụm điểm sang khu vực địa hình cao hơn trong cùng `destination_id` (ví dụ dời cụm ven kênh/Q.7/Q.4/Thủ Đức thấp sang cụm trung tâm Q.1–Q.3 cao ráo). |
+| **7** | **Người dùng đổi ý giữa hành trình** (`user_mid_trip_edit`) | `info` | User thao tác giữa chuyến đi: bỏ điểm tiếp theo, thêm điểm muốn ghé ngay, đổi phương tiện (VD đi bộ → gọi xe công nghệ), mệt muốn về sớm hơn, hoặc muốn ghé quán ăn/cà phê ngay lập tức | • Đóng băng toàn bộ các điểm đã hoàn thành (`completed_site_ids`), cập nhật điểm xuất phát mới là `(current_lat, current_lng)` và giờ bắt đầu mới là `current_time`, chạy lại Partial ILS trong $< 40\text{ ms}$. |
+
+### 6.3. Mô hình toán học Tái tối ưu phần dư (Partial Horizon Re-Optimization)
+
+Giả sử người dùng đang ở **ngày $d^*$**, thời điểm hiện tại là $t_{\text{now}}$, tọa độ hiện tại là $p_{\text{now}} = (\text{lat}_{\text{now}}, \text{lng}_{\text{now}})$:
+
+1. **Tập đóng băng (Frozen Set):**
+   - $V_{\text{done}}$: các điểm đã check-in hoặc đánh dấu hoàn thành ở các ngày $1 \dots d^*-1$ và phần đã qua của ngày $d^*$ → **giữ nguyên bất biến**, loại khỏi bể ứng viên để không bao giờ xếp trùng lại.
+   - $V_{\text{pin}}$: các điểm trong phần chưa đi mà người dùng đã ghim khóa (`locked_site_ids`) → áp dụng hệ số ưu tiên bắt buộc $B_{\text{must}} = 2.5$ (chỉ được gỡ nếu rơi vào trường hợp **an toàn khẩn cấp `critical`** như bão/ngập nặng, kèm cảnh báo rõ ràng).
+2. **Mục tiêu bảo toàn tính ổn định (Stability Regularization):**
+   - Để tránh việc mới đổi nhẹ thời tiết mà lịch trình bị "xáo tung" hoàn toàn khiến người dùng hoang mang, hàm mục tiêu tái lập cộng thêm **thưởng giữ ổn định (Continuity Bonus)**:
+     $$S_{\text{replan}}(i) = S_{\text{live}}(i, t, w_{\text{live}}, H) + \gamma_{\text{keep}} \cdot \mathbb{I}(i \in V_{\text{planned\_remaining}})$$
+   - Với $\gamma_{\text{keep}} \approx 0.12$: điểm cũ trong kế hoạch chỉ bị thay thế khi điểm mới thực sự tốt hơn đáng kể (hoặc điểm cũ vi phạm an toàn / kẹt xe / mưa bão).
+3. **Hoán đổi liên ngày thông minh (Cross-Day Weather Swap — dành cho tour $\ge 2$ ngày):**
+   - Khi ngày $d^*$ đột ngột mưa (`rain`) trong khi ngày $d' > d^*$ dự báo nắng (`clear`):
+     - So sánh điểm tổng của 2 phương án:
+       - **Phương án 1 (Local Day Repair):** Giữ nguyên các ngày sau, chỉ đổi các điểm `outdoor` của ngày $d^*$ sang `indoor`.
+       - **Phương án 2 (Cross-Day Swap):** Đổi toàn bộ (hoặc cụm điểm ngoài trời của) ngày $d^*$ sang ngày $d'$ và kéo cụm `indoor` của ngày $d'$ lên ngày $d^*$.
+     - Trả cả 2 phương án trong `alternatives[]` để người dùng chọn theo ý thích!
+
+### 6.4. API Contract Tái lập lịch trình (`POST /api/v1/ai/itinerary/replan`)
+
+#### Request Payload (`ItineraryReplanRequest`)
+
+```json
+{
+  "itinerary_id": "itin-20261201-a1b2c3",
+  "current_day_index": 1,
+  "current_time": "11:15",
+  "current_lat": 10.7798,
+  "current_lng": 106.6990,
+  "completed_site_ids": ["dinh-doc-lap", "nha-tho-duc-ba"],
+  "completed_meal_ids": [],
+  "locked_site_ids": ["bao-tang-chung-tich-chien-tranh"],
+  "dropped_site_ids": [],
+  "force_add_site_ids": [],
+  "updated_day_end_time": "19:30",
+  "updated_transport_mode": "car",
+  "planned_context": {
+    "weather_by_day": ["clear", "clear"]
+  },
+  "live_context": {
+    "weather_by_day": ["rain", "clear"],
+    "precipitation_prob": 85,
+    "wind_kmh": 22,
+    "feels_like_c": 29,
+    "traffic_delay_factor": 1.9,
+    "avoid_polygons": [
+      {
+        "label": "Ngập cục bộ đường Nguyễn Hữu Cảnh",
+        "hazard_type": "flood",
+        "polygon": [
+          [106.709, 10.785],
+          [106.722, 10.785],
+          [106.722, 10.796],
+          [106.709, 10.796]
+        ]
+      }
+    ],
+    "flooded_site_ids": []
+  },
+  "original_plan": { "...": "snapshot các ngày còn lại" },
+  "language": "vi"
+}
+```
+
+#### Response Payload (`ItineraryReplanResponse`)
+
+```json
+{
+  "should_notify_user": true,
+  "severity": "warning",
+  "triggers": [
+    {
+      "type": "weather_clear_to_rain",
+      "title": "Trời chuyển mưa bất ngờ (xác suất 85%)",
+      "detail": "Lịch đặt ban đầu là trời nắng. 2 điểm ngoài trời buổi chiều nên đổi sang không gian trong nhà hoặc đẩy sang Ngày 2."
+    },
+    {
+      "type": "flood_alert",
+      "title": "Né vùng ngập đường Nguyễn Hữu Cảnh",
+      "detail": "Đã tự động né các điểm và tuyến đi qua khu vực đang ngập."
+    },
+    {
+      "type": "heavy_traffic",
+      "title": "Kẹt xe tăng +24 phút trên tuyến cũ",
+      "detail": "Đã tối ưu lại cụm điểm gần Quận 1 – Quận 3 để tránh trễ giờ đóng cửa."
+    }
+  ],
+  "diff_summary": {
+    "kept_site_ids": ["bao-tang-chung-tich-chien-tranh"],
+    "removed_site_ids": ["pho-di-bo-nguyen-hue", "ben-bach-dang"],
+    "added_site_ids": ["bao-tang-my-thuat-tphcm", "buu-dien-trung-tam"],
+    "moved_to_other_day_ids": ["ben-bach-dang"],
+    "travel_time_saved_minutes": 26,
+    "indoor_ratio_before": 0.33,
+    "indoor_ratio_after": 1.0
+  },
+  "recommended_plan": { "...": "MultiDayItineraryResponse đã tối ưu lại phần dư" },
+  "alternatives": [
+    {
+      "strategy_id": "cross_day_weather_swap",
+      "label": "Đẩy 2 điểm ngoài trời sang Ngày 2 (dự báo nắng đẹp)",
+      "plan": { "...": "MultiDayItineraryResponse phương án hoán đổi ngày" }
+    }
+  ]
+}
+```
+
+---
+
+## 7. Xử lý các tình huống biên (Edge Cases) & Tiêu chí đánh giá
+
+### 7.1. Các tình huống biên bắt buộc xử lý
 
 1. **Bảo tàng đóng cửa nghỉ trưa (`11:30 – 13:30`):** Thuật toán kiểm tra toàn bộ các khoảng trong `opening_windows`; nếu khách đến lúc `11:20` và cần `75 phút` tham quan (kết thúc `12:35 > 11:30`), hệ thống **không chèn** điểm đó vào `11:20` mà ưu tiên chèn **bữa trưa** trước rồi xếp bảo tàng vào `13:30`.
 2. **Khu vực ít điểm hơn số ngày yêu cầu** (ví dụ chọn 4 ngày chỉ ở `hcm.con_dao` vốn có 4 điểm): Tự động điều chỉnh nhịp độ `relaxed`, không cố nhồi lặp điểm, và trả về ghi chú trong `warnings` gợi ý giảm số ngày hoặc mở rộng sang `hcm`.
 3. **Điểm `must_include_site_ids` mâu thuẫn vùng (khách ghim 1 điểm ở Vũng Tàu khi đang chọn `hcm.core`):** Tự động mở rộng phạm vi ngày chứa điểm đó hoặc cảnh báo rõ cho người dùng biết thay vì lỗi 500.
 4. **Không có quán ăn trong bán kính gần:** Fallback sang quán ăn có khoảng cách gần nhất thuộc cùng `zone_path` trong phạm vi $\le 3\text{ km}$ (hoặc ghi chú *"Tự do ăn trưa tại khu vực lân cận"*).
 5. **Đi bộ đường dài (`walking`) trên vùng rộng (`hcm.binh_duong` / `hcm.vung_tau`):** Tự động giữ cụm điểm gọn trong bán kính đi bộ $\le 3.5\text{ km}$ hoặc gợi ý trong `warnings` nên chuyển phương tiện sang `motorbike` / `car`.
+6. **Chống spam thông báo tái lập (Debounce & Cooldown):** Khi đang di chuyển giữa đường, chỉ bật thẻ gợi ý thay đổi khi mức cải thiện hoặc độ nghiêm trọng vượt ngưỡng (và giới hạn tối đa 1 lần gợi ý tự động / 20 phút trừ cảnh báo `critical` như bão/ngập lụt), tránh làm phiền người dùng khi thời tiết chỉ thay đổi nhẹ.
+7. **Mâu thuẫn giữa điểm khóa `locked_site_ids` và cảnh báo bão/ngập `critical`:** Không im lặng xóa điểm khách đã khóa — giữ cờ cảnh báo đỏ *"Điểm bạn khóa đang trong vùng bão/ngập — khuyến nghị đổi sang điểm an toàn thay thế"* để khách chủ động xác nhận.
 
-### 6.2. Tiêu chí kiểm thử & Đánh giá chất lượng (KPIs)
+### 7.2. Tiêu chí kiểm thử & Đánh giá chất lượng (KPIs)
 
 | Chỉ số đánh giá | Mục tiêu bắt buộc | Cách kiểm chứng tự động |
 |---|---|---|
-| **Tỷ lệ vi phạm ràng buộc cứng** (`opening_windows`, trùng điểm, lẫn đảo/đất liền) | **0%** | Unit test chạy trên toàn bộ tổ hợp `num_days ∈ [1..5]`, mọi `zone_path`, mọi `transport_mode` |
-| **Thời gian giải (Solver Runtime)** | **< 100 ms** (trên 97 điểm, 5 ngày) | Benchmark test trong `pytest` & `vitest` |
-| **Tỷ lệ thích ứng thời tiết mưa** | **≥ 75%** điểm trong ngày mưa là `indoor` / `semi_indoor` (nếu vùng có đủ điểm indoor) | Test so sánh cùng 1 request giữa `weather="clear"` và `weather="rain"` |
+| **Tỷ lệ vi phạm ràng buộc cứng** (`opening_windows`, trùng điểm, lẫn đảo/đất liền, điểm trong vùng bão/ngập) | **0%** | Unit test chạy trên toàn bộ tổ hợp `num_days ∈ [1..5]`, mọi `zone_path`, mọi `transport_mode`, và các kịch bản `storm` / `flood` |
+| **Thời gian giải (Plan & Re-plan Runtime)** | **< 100 ms** (lập mới) · **< 50 ms** (tái lập giữa đường) | Benchmark test trong `pytest` & `vitest` |
+| **Thích ứng thời tiết 2 chiều (`clear→rain` & `rain→clear`)** | **≥ 75%** điểm là `indoor/semi_indoor` khi chuyển mưa; tự động đề xuất thêm điểm `outdoor` khi trời bất ngờ nắng đẹp | Test đối chứng 2 chiều giữa `planned_context` và `live_context` |
+| **Bảo toàn lịch sử giữa hành trình** | **100%** điểm `completed_site_ids` được giữ nguyên & không bao giờ xếp lại | Assertion trên `POST /api/v1/ai/itinerary/replan` |
 | **Độ đa dạng chủ đề (Diversity)** | Không quá 2 điểm cùng `category` liên tiếp khi còn ứng viên khác | Assertion kiểm tra chuỗi `category` trong timeline |
 | **Chất lượng tuyến đường (Detour Reduction)** | Lộ trình sau `2-Opt + ILS` ngắn hơn hoặc có điểm tổng cao hơn Greedy thuần | A/B comparison test trong `test_itinerary_planner.py` |
 
 ---
 
-## 7. Lộ trình triển khai tiếp theo
+## 8. Lộ trình triển khai tiếp theo
 
-1. **Giai đoạn 1 — Backend Core Solver:** Xây dựng `backend/app/services/itinerary_planner.py` (đầy đủ 5 pha TOPTW + ILS + Dynamic Meal-Slot + Explainability) và bộ test `backend/tests/test_itinerary_planner.py`.
-2. **Giai đoạn 2 — Backend API Integration:** Thêm DTO vào `backend/app/schemas/dto.py` và endpoint `POST /api/v1/ai/itinerary/plan` vào `backend/app/routers/ai.py`, tích hợp cache routing OSRM/Mapbox.
-3. **Giai đoạn 3 — Mobile Offline Engine & API Client:** Xây dựng `mobile/src/services/itineraryPlanner.ts` (gọi Backend API trước, tự động fallback thuật toán cục bộ khi offline) kèm unit test `Vitest`.
-4. **Giai đoạn 4 — Giao diện Lập Lịch Trình (UI/UX):** Xây dựng màn hình tạo lịch trình 1 ngày / nhiều ngày với chọn vùng phân cấp (`TP.HCM` → các vùng con), thanh Timeline trực quan theo từng ngày, bản đồ vẽ tuyến theo màu ngày, cùng thao tác **Khóa / Đổi điểm / Bật chế độ trời mưa** tức thì.
+1. **Giai đoạn 1 — Backend Core Solver & Re-Plan Engine:** Xây dựng `backend/app/services/itinerary_planner.py` (đầy đủ 5 pha TOPTW + ILS + Dynamic Meal-Slot + Disruption Detector + Partial Re-Plan & Cross-Day Swap) và bộ test `backend/tests/test_itinerary_planner.py`.
+2. **Giai đoạn 2 — Backend API Integration:** Thêm DTO vào `backend/app/schemas/dto.py` và 2 endpoint `POST /api/v1/ai/itinerary/plan` & `POST /api/v1/ai/itinerary/replan` vào `backend/app/routers/ai.py`, tích hợp cache routing OSRM/Mapbox và nguồn dữ liệu thời tiết live Open-Meteo.
+3. **Giai đoạn 3 — Mobile Offline Engine & Live Disruption Watcher:** Xây dựng `mobile/src/services/itineraryPlanner.ts` (gọi Backend API trước, tự động fallback thuật toán cục bộ khi offline) + hook theo dõi sai lệch thời tiết/kẹt xe/ngập lụt theo thời gian thực kèm unit test `Vitest`.
+4. **Giai đoạn 4 — Giao diện Lập & Điều chỉnh Lịch trình (UI/UX):** Xây dựng màn hình tạo lịch trình 1–5 ngày, thanh Timeline theo từng ngày (có đánh dấu điểm đã đi), bản đồ vẽ tuyến đổi màu từng ngày, và **Banner Đề xuất điều chỉnh thông minh (Before/After Diff)** với 1 chạm Áp dụng / Đẩy sang ngày mai / Giữ lịch cũ.
