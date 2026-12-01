@@ -1,22 +1,40 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
+  ActivityIndicator,
   Image,
+  Modal,
   ScrollView,
   StyleSheet,
   Text,
+  TextInput,
   TouchableOpacity,
   View,
 } from 'react-native';
 import {
+  AlertTriangle,
+  Check,
   Edit3,
   Image as ImageIcon,
   MapPin,
   Plus,
   Star,
+  Trash2,
   Utensils,
   X,
 } from 'lucide-react-native';
 import { HeritageSite } from '../../types/heritage';
+import {
+  HAZARD_SEVERITY_META,
+  HAZARD_TYPE_META,
+  HazardSeverity,
+  HazardType,
+  MapHazardItem,
+} from '../../types/hazards';
+import {
+  adminCreateHazard,
+  adminDeleteHazard,
+  fetchActiveHazards,
+} from '../../services/hazardsService';
 import { MapExplorer } from '../MapExplorer';
 import { ADMIN_SANS_FONT, COLORS, RADII, SHADOWS, SPACING } from '../../theme';
 import {
@@ -66,6 +84,63 @@ export const AdminAuditMapTab: React.FC<AdminAuditMapTabProps> = ({
   const [inspectedSite, setInspectedSite] = useState<HeritageSite | null>(
     focusedSite
   );
+  const [hazardModalOpen, setHazardModalOpen] = useState<boolean>(false);
+  const [activeHazards, setActiveHazards] = useState<MapHazardItem[]>([]);
+  const [hazardRefreshNonce, setHazardRefreshNonce] = useState<number>(0);
+  const [hazType, setHazType] = useState<HazardType>('flood');
+  const [hazSeverity, setHazSeverity] = useState<HazardSeverity>('high');
+  const [hazTitle, setHazTitle] = useState<string>('');
+  const [hazDesc, setHazDesc] = useState<string>('');
+  const [hazRadius, setHazRadius] = useState<number>(400);
+  const [hazTtl, setHazTtl] = useState<number>(240);
+  const [isSavingHazard, setIsSavingHazard] = useState<boolean>(false);
+
+  const loadHazards = useCallback(async () => {
+    const items = await fetchActiveHazards({ includeRiskPreview: false });
+    setActiveHazards(items.filter((h) => h.source !== 'weather_auto'));
+  }, []);
+
+  useEffect(() => {
+    if (isVisible || hazardModalOpen) {
+      void loadHazards();
+    }
+  }, [isVisible, hazardModalOpen, loadHazards]);
+
+  const handleCreateAdminHazard = async () => {
+    const cleanTitle =
+      hazTitle.trim() ||
+      `${HAZARD_TYPE_META[hazType].label} (${mapFocusCoord[0].toFixed(4)}, ${mapFocusCoord[1].toFixed(4)})`;
+    setIsSavingHazard(true);
+    try {
+      await adminCreateHazard({
+        hazardType: hazType,
+        severity: hazSeverity,
+        title: cleanTitle,
+        description: hazDesc.trim(),
+        centerLat: mapFocusCoord[0],
+        centerLng: mapFocusCoord[1],
+        radiusMeters: hazRadius,
+        ttlMinutes: hazTtl,
+      });
+      setHazTitle('');
+      setHazDesc('');
+      await loadHazards();
+      setHazardRefreshNonce((n) => n + 1);
+    } finally {
+      setIsSavingHazard(false);
+    }
+  };
+
+  const handleDeleteHazard = async (hazardId: string) => {
+    setIsSavingHazard(true);
+    try {
+      await adminDeleteHazard(hazardId);
+      await loadHazards();
+      setHazardRefreshNonce((n) => n + 1);
+    } finally {
+      setIsSavingHazard(false);
+    }
+  };
 
   useEffect(() => {
     if (!focusedSite) return;
@@ -109,14 +184,26 @@ export const AdminAuditMapTab: React.FC<AdminAuditMapTabProps> = ({
               Bản đồ · {filteredSites.length} điểm
             </Text>
           </View>
-          <TouchableOpacity
-            activeOpacity={0.85}
-            onPress={onCreateSite}
-            style={styles.quickAddBtn}
-          >
-            <Plus size={14} color={COLORS.white} strokeWidth={2.3} />
-            <Text style={styles.quickAddText}>Thêm điểm</Text>
-          </TouchableOpacity>
+          <View style={styles.topActionGroup}>
+            <TouchableOpacity
+              activeOpacity={0.85}
+              onPress={() => setHazardModalOpen(true)}
+              style={styles.hazardPinBtn}
+            >
+              <AlertTriangle size={13} color="#B91C1C" strokeWidth={2.2} />
+              <Text style={styles.hazardPinBtnText}>
+                Cảnh báo ({activeHazards.length})
+              </Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              activeOpacity={0.85}
+              onPress={onCreateSite}
+              style={styles.quickAddBtn}
+            >
+              <Plus size={14} color={COLORS.white} strokeWidth={2.3} />
+              <Text style={styles.quickAddText}>Thêm điểm</Text>
+            </TouchableOpacity>
+          </View>
         </View>
 
         <ScrollView
@@ -167,6 +254,7 @@ export const AdminAuditMapTab: React.FC<AdminAuditMapTabProps> = ({
           onFinishWalkAndCheckIn={NOOP}
           onCancelRoute={NOOP}
           onMoveUserLocation={(lat, lng) => setMapFocusCoord([lat, lng])}
+          hazardRefreshNonce={hazardRefreshNonce}
         />
 
         {/* Clean Light Site Inspector Card */}
@@ -251,6 +339,206 @@ export const AdminAuditMapTab: React.FC<AdminAuditMapTabProps> = ({
           </View>
         )}
       </View>
+
+      {/* Tier-2 Admin / Editor Official Hazard Pinning Modal */}
+      <Modal
+        visible={hazardModalOpen}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setHazardModalOpen(false)}
+      >
+        <View style={styles.hazModalBackdrop}>
+          <View style={styles.hazModalCard}>
+            <View style={styles.hazModalHeader}>
+              <View style={{ flex: 1 }}>
+                <Text style={styles.hazModalTitle}>
+                  Ghim cảnh báo ngập lụt / kẹt xe (Admin)
+                </Text>
+                <Text style={styles.hazModalSub}>
+                  Tọa độ đang chấm trên bản đồ: {mapFocusCoord[0].toFixed(5)},{' '}
+                  {mapFocusCoord[1].toFixed(5)}
+                </Text>
+              </View>
+              <TouchableOpacity
+                onPress={() => setHazardModalOpen(false)}
+                style={styles.closeBtn}
+              >
+                <X size={16} color={COLORS.inkSecondary} />
+              </TouchableOpacity>
+            </View>
+
+            <ScrollView
+              style={{ maxHeight: 420 }}
+              contentContainerStyle={{ gap: 10 }}
+              keyboardShouldPersistTaps="handled"
+            >
+              <View style={styles.hazChipRow}>
+                {(
+                  ['flood', 'heavy_traffic', 'storm', 'road_closure'] as HazardType[]
+                ).map((ht) => {
+                  const active = hazType === ht;
+                  return (
+                    <TouchableOpacity
+                      key={ht}
+                      onPress={() => setHazType(ht)}
+                      style={[
+                        styles.hazChip,
+                        active && {
+                          backgroundColor: HAZARD_TYPE_META[ht].color,
+                          borderColor: HAZARD_TYPE_META[ht].color,
+                        },
+                      ]}
+                    >
+                      <Text
+                        style={[
+                          styles.hazChipText,
+                          active && styles.hazChipTextActive,
+                        ]}
+                      >
+                        {HAZARD_TYPE_META[ht].shortLabel}
+                      </Text>
+                    </TouchableOpacity>
+                  );
+                })}
+              </View>
+
+              <View style={styles.hazChipRow}>
+                {(['medium', 'high', 'critical'] as HazardSeverity[]).map(
+                  (sev) => {
+                    const active = hazSeverity === sev;
+                    return (
+                      <TouchableOpacity
+                        key={sev}
+                        onPress={() => setHazSeverity(sev)}
+                        style={[
+                          styles.hazChip,
+                          active && styles.hazChipDarkActive,
+                        ]}
+                      >
+                        <Text
+                          style={[
+                            styles.hazChipText,
+                            active && styles.hazChipTextActive,
+                          ]}
+                        >
+                          {HAZARD_SEVERITY_META[sev].label}
+                        </Text>
+                      </TouchableOpacity>
+                    );
+                  }
+                )}
+              </View>
+
+              <TextInput
+                value={hazTitle}
+                onChangeText={setHazTitle}
+                placeholder="Tiêu đề cảnh báo (VD: Ngập sâu Nguyễn Hữu Cảnh)"
+                placeholderTextColor={COLORS.inkMuted}
+                style={styles.hazInput}
+              />
+
+              <TextInput
+                value={hazDesc}
+                onChangeText={setHazDesc}
+                placeholder="Mô tả / hướng tránh khuyến nghị…"
+                placeholderTextColor={COLORS.inkMuted}
+                style={styles.hazInput}
+              />
+
+              <View style={styles.hazChipRow}>
+                {[250, 400, 700, 1200].map((r) => (
+                  <TouchableOpacity
+                    key={r}
+                    onPress={() => setHazRadius(r)}
+                    style={[
+                      styles.hazChip,
+                      hazRadius === r && styles.hazChipDarkActive,
+                    ]}
+                  >
+                    <Text
+                      style={[
+                        styles.hazChipText,
+                        hazRadius === r && styles.hazChipTextActive,
+                      ]}
+                    >
+                      Bán kính {r >= 1000 ? `${r / 1000}km` : `${r}m`}
+                    </Text>
+                  </TouchableOpacity>
+                ))}
+              </View>
+
+              <View style={styles.hazChipRow}>
+                {[120, 240, 720].map((ttl) => (
+                  <TouchableOpacity
+                    key={ttl}
+                    onPress={() => setHazTtl(ttl)}
+                    style={[
+                      styles.hazChip,
+                      hazTtl === ttl && styles.hazChipDarkActive,
+                    ]}
+                  >
+                    <Text
+                      style={[
+                        styles.hazChipText,
+                        hazTtl === ttl && styles.hazChipTextActive,
+                      ]}
+                    >
+                      Tự gỡ sau {ttl / 60}h
+                    </Text>
+                  </TouchableOpacity>
+                ))}
+              </View>
+
+              <TouchableOpacity
+                activeOpacity={0.85}
+                disabled={isSavingHazard}
+                onPress={() => void handleCreateAdminHazard()}
+                style={styles.hazSubmitBtn}
+              >
+                {isSavingHazard ? (
+                  <ActivityIndicator size="small" color={COLORS.white} />
+                ) : (
+                  <Check size={14} color={COLORS.white} />
+                )}
+                <Text style={styles.hazSubmitBtnText}>
+                  Ghim vùng cảnh báo lên bản đồ
+                </Text>
+              </TouchableOpacity>
+
+              {activeHazards.length > 0 && (
+                <View style={styles.hazActiveList}>
+                  <Text style={styles.hazActiveListTitle}>
+                    Đang hiển thị ({activeHazards.length})
+                  </Text>
+                  {activeHazards.map((h) => (
+                    <View key={h.id} style={styles.hazActiveRow}>
+                      <View style={{ flex: 1 }}>
+                        <Text style={styles.hazActiveRowTitle} numberOfLines={1}>
+                          {h.title}
+                        </Text>
+                        <Text style={styles.hazActiveRowMeta}>
+                          {HAZARD_TYPE_META[h.hazardType].shortLabel} ·{' '}
+                          {h.radiusMeters}m ·{' '}
+                          {h.source === 'admin'
+                            ? 'Admin'
+                            : `Cộng đồng (${h.reportCount})`}
+                        </Text>
+                      </View>
+                      <TouchableOpacity
+                        onPress={() => void handleDeleteHazard(h.id)}
+                        style={styles.hazDeleteBtn}
+                        accessibilityLabel="Gỡ cảnh báo này"
+                      >
+                        <Trash2 size={14} color="#B91C1C" />
+                      </TouchableOpacity>
+                    </View>
+                  ))}
+                </View>
+              )}
+            </ScrollView>
+          </View>
+        </View>
+      </Modal>
     </View>
   );
 };
@@ -460,6 +748,158 @@ const styles = StyleSheet.create({
     fontSize: 13,
     fontWeight: '700',
     color: COLORS.accentDeep,
+  },
+  topActionGroup: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  hazardPinBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    paddingHorizontal: 11,
+    paddingVertical: 7,
+    borderRadius: RADII.pill,
+    backgroundColor: '#FEF2F2',
+    borderWidth: 1,
+    borderColor: '#FCA5A5',
+  },
+  hazardPinBtnText: {
+    fontFamily: ADMIN_SANS_FONT,
+    fontSize: 12,
+    fontWeight: '700',
+    color: '#B91C1C',
+  },
+  hazModalBackdrop: {
+    flex: 1,
+    backgroundColor: COLORS.overlayScrim,
+    alignItems: 'center',
+    justifyContent: 'center',
+    padding: 20,
+  },
+  hazModalCard: {
+    width: '100%',
+    maxWidth: 460,
+    backgroundColor: COLORS.surface,
+    borderRadius: RADII.xl,
+    padding: 16,
+    gap: 12,
+    ...SHADOWS.floating,
+  },
+  hazModalHeader: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 10,
+  },
+  hazModalTitle: {
+    fontFamily: ADMIN_SANS_FONT,
+    fontSize: 15.5,
+    fontWeight: '700',
+    color: COLORS.ink,
+  },
+  hazModalSub: {
+    fontFamily: ADMIN_SANS_FONT,
+    fontSize: 11.5,
+    color: COLORS.inkSecondary,
+    marginTop: 2,
+    fontVariant: ['tabular-nums'],
+  },
+  hazChipRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 7,
+  },
+  hazChip: {
+    paddingHorizontal: 11,
+    paddingVertical: 6,
+    borderRadius: RADII.pill,
+    backgroundColor: COLORS.bg,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+  },
+  hazChipDarkActive: {
+    backgroundColor: COLORS.ink,
+    borderColor: COLORS.ink,
+  },
+  hazChipText: {
+    fontFamily: ADMIN_SANS_FONT,
+    fontSize: 12,
+    fontWeight: '600',
+    color: COLORS.inkSecondary,
+  },
+  hazChipTextActive: {
+    color: COLORS.white,
+    fontWeight: '700',
+  },
+  hazInput: {
+    height: 40,
+    borderRadius: RADII.md,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    backgroundColor: COLORS.bg,
+    paddingHorizontal: 12,
+    fontFamily: ADMIN_SANS_FONT,
+    fontSize: 13,
+    color: COLORS.ink,
+  },
+  hazSubmitBtn: {
+    height: 42,
+    borderRadius: RADII.pill,
+    backgroundColor: '#DC2626',
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 7,
+  },
+  hazSubmitBtnText: {
+    fontFamily: ADMIN_SANS_FONT,
+    fontSize: 13,
+    fontWeight: '700',
+    color: COLORS.white,
+  },
+  hazActiveList: {
+    marginTop: 6,
+    paddingTop: 10,
+    borderTopWidth: 1,
+    borderTopColor: COLORS.border,
+    gap: 8,
+  },
+  hazActiveListTitle: {
+    fontFamily: ADMIN_SANS_FONT,
+    fontSize: 12,
+    fontWeight: '700',
+    color: COLORS.inkSecondary,
+  },
+  hazActiveRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    padding: 9,
+    borderRadius: RADII.md,
+    backgroundColor: COLORS.bg,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+  },
+  hazActiveRowTitle: {
+    fontFamily: ADMIN_SANS_FONT,
+    fontSize: 12.5,
+    fontWeight: '700',
+    color: COLORS.ink,
+  },
+  hazActiveRowMeta: {
+    fontFamily: ADMIN_SANS_FONT,
+    fontSize: 11,
+    color: COLORS.inkMuted,
+    marginTop: 2,
+  },
+  hazDeleteBtn: {
+    width: 32,
+    height: 32,
+    borderRadius: RADII.pill,
+    backgroundColor: '#FEF2F2',
+    alignItems: 'center',
+    justifyContent: 'center',
   },
 });
 

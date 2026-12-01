@@ -257,3 +257,31 @@ class RouteCache(Base):
     provider: Mapped[str] = mapped_column(String(32), nullable=False, default="osrm")
     route_payload: Mapped[dict[str, Any]] = mapped_column(JSON, nullable=False)
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, index=True)
+
+
+class MapHazard(Base):
+    """Real-time flood, heavy traffic, storm, or road-closure hazard zone on the map.
+
+    Shared single source of truth for both `MapExplorer` overlay rendering
+    and the Multi-Day Itinerary `plan`/`replan` avoidance engine.
+    """
+
+    __tablename__ = "map_hazards"
+
+    id: Mapped[str] = mapped_column(String(128), primary_key=True)
+    hazard_type: Mapped[str] = mapped_column(String(32), nullable=False, index=True)
+    severity: Mapped[str] = mapped_column(String(16), nullable=False, default="medium")
+    title: Mapped[str] = mapped_column(String(255), nullable=False)
+    description: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    zone_path: Mapped[str] = mapped_column(String(64), nullable=False, default="hcm.core", index=True)
+    center_lat: Mapped[float] = mapped_column(Float, nullable=False)
+    center_lng: Mapped[float] = mapped_column(Float, nullable=False)
+    radius_meters: Mapped[int] = mapped_column(Integer, nullable=False, default=350)
+    polygon_coords: Mapped[list[list[float]]] = mapped_column(JSON, nullable=False, default=list)
+    source: Mapped[str] = mapped_column(String(32), nullable=False, default="admin")
+    report_count: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
+    verified: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    created_by: Mapped[Optional[str]] = mapped_column(String(128), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=_utcnow)
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, index=True)
+    active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True, index=True)

@@ -2513,6 +2513,7 @@ function SmartHeritageAppContent() {
               onCancelRoute={handleCancelRoute}
               onDetectRealGps={handleDetectRealGps}
               onMoveUserLocation={handleMoveUserLocation}
+              weather={weather}
             />
           </View>
         )}

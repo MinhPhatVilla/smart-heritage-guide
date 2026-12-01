@@ -631,3 +631,56 @@ class MyLeaderboardResponse(BaseModel):
     total_users: int
     unlocked_badges: list[BadgeOut] = Field(default_factory=list)
     upcoming_badges: list[BadgeOut] = Field(default_factory=list)
+
+
+# ---------------------------------------------------------------------------
+# Map Hazards (Flood, Heavy Traffic, Storm, Road Closure)
+# ---------------------------------------------------------------------------
+HazardTypeDTO = Literal["flood", "heavy_traffic", "storm", "road_closure"]
+HazardSeverityDTO = Literal["low", "medium", "high", "critical"]
+HazardSourceDTO = Literal["weather_auto", "admin", "community"]
+
+
+class MapHazardOut(BaseModel):
+    id: str
+    hazard_type: HazardTypeDTO
+    severity: HazardSeverityDTO
+    title: str
+    description: str = ""
+    zone_path: str = "hcm.core"
+    center_lat: float
+    center_lng: float
+    radius_meters: int
+    polygon_coords: list[list[float]] = Field(default_factory=list)
+    source: HazardSourceDTO
+    report_count: int = 1
+    verified: bool = False
+    created_at: str
+    expires_at: str
+
+
+class MapHazardCreateRequest(BaseModel):
+    hazard_type: HazardTypeDTO = "flood"
+    severity: HazardSeverityDTO = "high"
+    title: str = Field(..., min_length=2, max_length=255)
+    description: str = Field(default="", max_length=1000)
+    center_lat: float = Field(..., ge=-90.0, le=90.0)
+    center_lng: float = Field(..., ge=-180.0, le=180.0)
+    radius_meters: int = Field(default=400, ge=100, le=5000)
+    ttl_minutes: int = Field(default=240, ge=15, le=2880)
+
+
+class MapHazardReportRequest(BaseModel):
+    hazard_type: HazardTypeDTO = "flood"
+    severity: HazardSeverityDTO = "medium"
+    center_lat: float = Field(..., ge=-90.0, le=90.0)
+    center_lng: float = Field(..., ge=-180.0, le=180.0)
+    title: Optional[str] = Field(default=None, max_length=255)
+    description: str = Field(default="", max_length=600)
+    radius_meters: int = Field(default=300, ge=120, le=1500)
+
+
+class MapHazardsResponse(BaseModel):
+    total: int
+    items: list[MapHazardOut] = Field(default_factory=list)
+    geojson: dict[str, Any] = Field(default_factory=dict)

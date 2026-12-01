@@ -12,7 +12,7 @@ from fastapi.staticfiles import StaticFiles
 
 from app.core.config import settings
 from app.core.database import close_db, init_db
-from app.routers import admin, ai, auth, health, journeys, leaderboard, routing, sites
+from app.routers import admin, ai, auth, hazards, health, journeys, leaderboard, routing, sites
 from app.services.tts_service import warmup_tts_in_background
 from scripts.seed_supabase import ensure_seeded_if_empty
 
@@ -44,6 +44,7 @@ TAGS_METADATA = [
     {"name": "Admin CRUD", "description": "Quản trị di tích & quán ăn (Admin only), tự động cập nhật tri thức RAG."},
     {"name": "Smart AI", "description": "3 Trụ cột Thông minh: Gợi ý ngữ cảnh, Tour 2-Opt, RAG Chatbot & Vision AI."},
     {"name": "Routing", "description": "Proxy chỉ đường đi bộ (DB Cache 7 ngày → FOSSGIS OSRM → Goong → Fallback)."},
+    {"name": "Map & Hazards", "description": "Lớp cảnh báo ngập lụt, kẹt xe, bão & rào chắn 3 tầng (Thời tiết tự động · Admin · Cộng đồng)."},
     {"name": "Journeys", "description": "Nhật ký đi bộ, Check-in chống gian lận, tải ảnh & đồng bộ offline."},
     {"name": "Leaderboard & Badges", "description": "Bảng xếp hạng Cộng đồng xác thực & 6 Huy hiệu thành tựu tự động."},
 ]
@@ -101,6 +102,7 @@ def create_app() -> FastAPI:
     application.include_router(admin.router, prefix=api_prefix)
     application.include_router(ai.router, prefix=api_prefix)
     application.include_router(routing.router, prefix=api_prefix)
+    application.include_router(hazards.router, prefix=api_prefix)
     application.include_router(journeys.router, prefix=api_prefix)
     application.include_router(leaderboard.router, prefix=api_prefix)
 
