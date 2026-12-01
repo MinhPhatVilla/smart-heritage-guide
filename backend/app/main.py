@@ -44,7 +44,7 @@ TAGS_METADATA = [
     {"name": "Admin CRUD", "description": "Quản trị di tích & quán ăn (Admin only), tự động cập nhật tri thức RAG."},
     {"name": "Smart AI", "description": "3 Trụ cột Thông minh: Gợi ý ngữ cảnh, Tour 2-Opt, RAG Chatbot & Vision AI."},
     {"name": "Routing", "description": "Proxy chỉ đường đi bộ (DB Cache 7 ngày → FOSSGIS OSRM → Goong → Fallback)."},
-    {"name": "Map & Hazards", "description": "Lớp cảnh báo ngập lụt, kẹt xe, bão & rào chắn 3 tầng (Thời tiết tự động · Admin · Cộng đồng)."},
+    {"name": "Map & Hazards", "description": "Lớp cảnh báo ngập lụt, kẹt xe, bão & rào chắn tự động realtime (Open-Meteo · GDACS · TomTom) & Quản trị Admin."},
     {"name": "Journeys", "description": "Nhật ký đi bộ, Check-in chống gian lận, tải ảnh & đồng bộ offline."},
     {"name": "Leaderboard & Badges", "description": "Bảng xếp hạng Cộng đồng xác thực & 6 Huy hiệu thành tựu tự động."},
 ]

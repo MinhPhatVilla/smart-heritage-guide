@@ -54,6 +54,7 @@ import {
 } from 'lucide-react-native';
 import {
   HAZARD_SEVERITY_META,
+  HAZARD_SOURCE_LABELS,
   HAZARD_TYPE_META,
   HazardSeverity,
   HazardType,
@@ -62,7 +63,6 @@ import {
 import {
   fetchActiveHazards,
   findHazardsOnRoute,
-  reportCommunityHazard,
 } from '../services/hazardsService';
 import { WeatherSnapshot } from '../services/weatherService';
 import {
@@ -3378,13 +3378,7 @@ export const MapExplorer: React.FC<MapExplorerProps> = React.memo(({
     useState<boolean>(false);
   const [hazards, setHazards] = useState<MapHazardItem[]>([]);
   const [focusedHazard, setFocusedHazard] = useState<MapHazardItem | null>(null);
-  const [showReportHazardModal, setShowReportHazardModal] =
-    useState<boolean>(false);
-  const [reportHazardType, setReportHazardType] = useState<HazardType>('flood');
-  const [reportHazardSeverity, setReportHazardSeverity] =
-    useState<HazardSeverity>('medium');
-  const [reportHazardNote, setReportHazardNote] = useState<string>('');
-  const [isSubmittingHazard, setIsSubmittingHazard] = useState<boolean>(false);
+  const [isRefreshingHazards, setIsRefreshingHazards] = useState<boolean>(false);
   const [hazardToast, setHazardToast] = useState<string | null>(null);
   const [showStyleMenu, setShowStyleMenu] = useState<boolean>(false);
   const [tappedPlace, setTappedPlace] = useState<{
@@ -3550,18 +3544,42 @@ export const MapExplorer: React.FC<MapExplorerProps> = React.memo(({
     searchRadiusMeters,
   };
 
-  // Tải danh sách vùng ngập / kẹt xe / bão 3 tầng (tự động kích hoạt khi Open-Meteo báo mưa lớn!)
-  const refreshMapHazards = useCallback(async () => {
-    const items = await fetchActiveHazards({
-      weather,
-      includeRiskPreview: previewFloodRiskZones,
-    });
-    setHazards(items);
-  }, [weather, previewFloodRiskZones]);
+  // Tự động đồng bộ realtime (Open-Meteo · GloFAS · GDACS · TomTom · Admin) mỗi 5 phút — không cho user tự báo cáo
+  const refreshMapHazards = useCallback(
+    async (forceRefresh = false) => {
+      if (forceRefresh) setIsRefreshingHazards(true);
+      try {
+        const items = await fetchActiveHazards({
+          weather,
+          includeRiskPreview: previewFloodRiskZones,
+          forceRefresh,
+        });
+        setHazards(items);
+        if (forceRefresh) {
+          setHazardToast(
+            items.length > 0
+              ? `Đã cập nhật realtime: ${items.length} cảnh báo đang hoạt động.`
+              : 'Đã cập nhật realtime: Giao thông & thời tiết hiện thông thoáng.'
+          );
+        }
+      } finally {
+        if (forceRefresh) setIsRefreshingHazards(false);
+      }
+    },
+    [weather, previewFloodRiskZones]
+  );
 
   useEffect(() => {
-    void refreshMapHazards();
+    void refreshMapHazards(false);
   }, [refreshMapHazards, hazardRefreshNonce]);
+
+  useEffect(() => {
+    if (!isVisible) return;
+    const intervalId = setInterval(() => {
+      void refreshMapHazards(false);
+    }, 5 * 60 * 1000);
+    return () => clearInterval(intervalId);
+  }, [isVisible, refreshMapHazards]);
 
   useEffect(() => {
     if (!hazardToast) return;
@@ -3591,34 +3609,6 @@ export const MapExplorer: React.FC<MapExplorerProps> = React.memo(({
       })),
     [hazards]
   );
-
-  const handleSubmitQuickHazardReport = async () => {
-    setIsSubmittingHazard(true);
-    try {
-      const res = await reportCommunityHazard({
-        hazardType: reportHazardType,
-        severity: reportHazardSeverity,
-        centerLat: userLocation[0],
-        centerLng: userLocation[1],
-        description: reportHazardNote.trim(),
-        radiusMeters: reportHazardType === 'flood' ? 350 : 280,
-      });
-      setShowReportHazardModal(false);
-      setReportHazardNote('');
-      setShowHazardsLayer(true);
-      await refreshMapHazards();
-      setFocusedHazard(res.item);
-      setHazardToast(
-        res.item.verified
-          ? `Đã ghi nhận (${res.item.reportCount} lượt báo · Đã xác thực)!`
-          : res.syncedCloud
-            ? 'Đã gửi cảnh báo lên bản đồ trực tiếp!'
-            : 'Đã ghi nhận cảnh báo trên bản đồ cục bộ!'
-      );
-    } finally {
-      setIsSubmittingHazard(false);
-    }
-  };
 
   const mapStatePayload = useMemo<MapStatePayload>(() => {
     const u = liveUserStateRef.current;
@@ -4290,16 +4280,6 @@ export const MapExplorer: React.FC<MapExplorerProps> = React.memo(({
               color={showRestaurantsOnMap ? COLORS.white : COLORS.ink}
             />
           </TouchableOpacity>
-
-          <View style={styles.dockDivider} />
-          <TouchableOpacity
-            activeOpacity={0.8}
-            onPress={() => setShowReportHazardModal(true)}
-            style={styles.dockBtn}
-            accessibilityLabel="Báo ngập lụt hoặc kẹt xe tại vị trí hiện tại"
-          >
-            <AlertTriangle size={15} color="#DC2626" />
-          </TouchableOpacity>
         </View>
 
         {showStyleMenu && (
@@ -4423,6 +4403,21 @@ export const MapExplorer: React.FC<MapExplorerProps> = React.memo(({
               </Text>
               {previewFloodRiskZones && (
                 <Check size={14} color={COLORS.accent} />
+              )}
+            </TouchableOpacity>
+            <TouchableOpacity
+              activeOpacity={0.8}
+              disabled={isRefreshingHazards}
+              onPress={() => void refreshMapHazards(true)}
+              style={styles.styleOptionRow}
+            >
+              <Text style={styles.styleOptionText}>
+                {isRefreshingHazards
+                  ? 'Đang đồng bộ realtime…'
+                  : 'Cập nhật realtime ngay'}
+              </Text>
+              {isRefreshingHazards && (
+                <ActivityIndicator size="small" color={COLORS.accent} />
               )}
             </TouchableOpacity>
             <View style={styles.popoverDivider} />
@@ -4908,11 +4903,8 @@ export const MapExplorer: React.FC<MapExplorerProps> = React.memo(({
                     </Text>
                   </View>
                   <Text style={styles.hazardSourceTag}>
-                    {focusedHazard.source === 'admin'
-                      ? 'Admin xác nhận'
-                      : focusedHazard.source === 'weather_auto'
-                        ? 'Tự động theo thời tiết'
-                        : `Cộng đồng (${focusedHazard.reportCount} lượt${focusedHazard.verified ? ' · Đã xác thực' : ''})`}
+                    {HAZARD_SOURCE_LABELS[focusedHazard.source] ||
+                      'Nguồn realtime'}
                   </Text>
                 </View>
               </View>
@@ -5006,127 +4998,6 @@ export const MapExplorer: React.FC<MapExplorerProps> = React.memo(({
                 <Text style={styles.tokenPrimaryBtnText}>
                   {tokenDraft.trim() ? 'Áp dụng Mapbox' : 'Dùng OSM 3D'}
                 </Text>
-              </TouchableOpacity>
-            </View>
-          </View>
-        </View>
-      </Modal>
-
-      {/* Quick Community Report Modal (Waze-style: Flood · Heavy Traffic · Storm · Road Closure) */}
-      <Modal
-        visible={showReportHazardModal}
-        transparent
-        animationType="fade"
-        onRequestClose={() => setShowReportHazardModal(false)}
-      >
-        <View style={styles.tokenBackdrop}>
-          <View style={styles.tokenModalCard}>
-            <View style={styles.tokenModalHeader}>
-              <View style={{ flex: 1 }}>
-                <Text style={styles.tokenModalTitle}>
-                  Báo cảnh báo giao thông / ngập lụt
-                </Text>
-                <Text style={styles.tokenModalSub}>
-                  Ghim tại vị trí hiện tại ({userLocation[0].toFixed(4)},{' '}
-                  {userLocation[1].toFixed(4)}). Từ 2 lượt báo trong 300m sẽ tự
-                  xác thực; tự hết hạn sau 90 phút.
-                </Text>
-              </View>
-              <TouchableOpacity
-                onPress={() => setShowReportHazardModal(false)}
-                style={styles.closeIconBtn}
-              >
-                <X size={18} color={COLORS.inkMuted} />
-              </TouchableOpacity>
-            </View>
-
-            <View style={styles.hazardChipWrap}>
-              {(
-                ['flood', 'heavy_traffic', 'storm', 'road_closure'] as HazardType[]
-              ).map((ht) => {
-                const active = reportHazardType === ht;
-                return (
-                  <TouchableOpacity
-                    key={ht}
-                    activeOpacity={0.82}
-                    onPress={() => setReportHazardType(ht)}
-                    style={[
-                      styles.hazardReportChip,
-                      active && {
-                        backgroundColor: HAZARD_TYPE_META[ht].color,
-                        borderColor: HAZARD_TYPE_META[ht].color,
-                      },
-                    ]}
-                  >
-                    <Text
-                      style={[
-                        styles.hazardReportChipText,
-                        active && styles.hazardReportChipTextActive,
-                      ]}
-                    >
-                      {HAZARD_TYPE_META[ht].shortLabel}
-                    </Text>
-                  </TouchableOpacity>
-                );
-              })}
-            </View>
-
-            <View style={styles.hazardChipWrap}>
-              {(['medium', 'high', 'critical'] as HazardSeverity[]).map(
-                (sev) => {
-                  const active = reportHazardSeverity === sev;
-                  return (
-                    <TouchableOpacity
-                      key={sev}
-                      activeOpacity={0.82}
-                      onPress={() => setReportHazardSeverity(sev)}
-                      style={[
-                        styles.hazardReportChip,
-                        active && styles.hazardSevChipActive,
-                      ]}
-                    >
-                      <Text
-                        style={[
-                          styles.hazardReportChipText,
-                          active && styles.hazardReportChipTextActive,
-                        ]}
-                      >
-                        {HAZARD_SEVERITY_META[sev].label}
-                      </Text>
-                    </TouchableOpacity>
-                  );
-                }
-              )}
-            </View>
-
-            <TextInput
-              value={reportHazardNote}
-              onChangeText={setReportHazardNote}
-              placeholder="Ghi chú nhanh (VD: Ngập nửa bánh xe, kẹt kéo dài 500m…)"
-              placeholderTextColor={COLORS.inkMuted}
-              style={styles.tokenInput}
-            />
-
-            <View style={styles.tokenModalActions}>
-              <TouchableOpacity
-                activeOpacity={0.8}
-                onPress={() => setShowReportHazardModal(false)}
-                style={styles.tokenSecondaryBtn}
-              >
-                <Text style={styles.tokenSecondaryBtnText}>Hủy</Text>
-              </TouchableOpacity>
-              <TouchableOpacity
-                activeOpacity={0.85}
-                disabled={isSubmittingHazard}
-                onPress={() => void handleSubmitQuickHazardReport()}
-                style={[styles.tokenPrimaryBtn, { backgroundColor: '#DC2626' }]}
-              >
-                {isSubmittingHazard ? (
-                  <ActivityIndicator size="small" color={COLORS.white} />
-                ) : (
-                  <AlertTriangle size={14} color={COLORS.white} />
-                )}
-                <Text style={styles.tokenPrimaryBtnText}>Gửi cảnh báo</Text>
               </TouchableOpacity>
             </View>
           </View>

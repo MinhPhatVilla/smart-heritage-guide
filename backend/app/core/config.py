@@ -56,6 +56,10 @@ class Settings(BaseSettings):
     OSRM_BASE_URL: str = "https://routing.openstreetmap.de/routed-foot"
     ROUTE_CACHE_TTL_DAYS: int = 7
 
+    # Real-time Map Hazards Feed (Open-Meteo + GDACS are free/no-key; TomTom optional free tier)
+    TOMTOM_API_KEY: str = ""
+    HAZARDS_CACHE_TTL_SECONDS: int = 300
+
     # CORS & Static Uploads
     CORS_ORIGINS: str = "*"
     LOCAL_UPLOAD_DIR: str = "uploads"

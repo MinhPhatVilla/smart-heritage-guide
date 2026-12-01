@@ -1,4 +1,11 @@
-"""Map Hazards Router: Unified 3-Tier Flood, Heavy Traffic, Storm & Road-Closure Feed."""
+"""Map Hazards Router: Strictly Real-Time Automated Feeds + Admin Official Overrides.
+
+No user/community self-reporting endpoints — hazards are continuously synced from:
+- Open-Meteo Live Weather & GloFAS River Flood API (free, zero key)
+- UN/EU GDACS Live Disaster Alerts API (free, zero key)
+- TomTom Traffic Incidents v5 API (free tier when `TOMTOM_API_KEY` is configured)
+- Official Admin dashboard alerts (`POST/DELETE /api/v1/admin/hazards`)
+"""
 
 from __future__ import annotations
 
@@ -8,12 +15,11 @@ from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_db
-from app.core.security import get_optional_user, require_admin
+from app.core.security import require_admin
 from app.models.entities import Profile
 from app.schemas.dto import (
     MapHazardCreateRequest,
     MapHazardOut,
-    MapHazardReportRequest,
     MapHazardsResponse,
 )
 from app.services.map_hazards_service import (
@@ -21,7 +27,6 @@ from app.services.map_hazards_service import (
     create_admin_hazard,
     deactivate_hazard,
     list_active_hazards,
-    submit_community_hazard_report,
 )
 
 router = APIRouter(tags=["Map & Hazards"])
@@ -37,20 +42,28 @@ async def get_map_hazards(
         default=None,
         description="Lọc theo loại: `flood`, `heavy_traffic`, `storm`, `road_closure`.",
     ),
-    weather_condition: str = Query(
-        default="clear",
-        description="Điều kiện thời tiết thực tế (`clear | cloudy | rain | storm`) để tự kích hoạt vùng trũng ngập.",
+    weather_condition: Optional[str] = Query(
+        default=None,
+        description="Tùy chọn ghi đè thời tiết (`clear | cloudy | rain | storm`) để kiểm thử/fallback.",
     ),
-    rain_mm: float = Query(default=0.0, ge=0.0, description="Lượng mưa thực tế (mm/h)."),
-    precipitation_prob: int = Query(default=0, ge=0, le=100, description="Xác suất mưa (%)."),
-    wind_kmh: float = Query(default=0.0, ge=0.0, description="Tốc độ gió (km/h)."),
+    rain_mm: Optional[float] = Query(default=None, ge=0.0, description="Lượng mưa (mm/h)."),
+    precipitation_prob: Optional[int] = Query(default=None, ge=0, le=100, description="Xác suất mưa (%)."),
+    wind_kmh: Optional[float] = Query(default=None, ge=0.0, description="Tốc độ gió (km/h)."),
     include_risk_preview: bool = Query(
         default=False,
-        description="Bật để xem trước tất cả điểm trũng dễ ngập ngay cả khi trời nắng.",
+        description="Bật để xem trước 15 điểm trũng dễ ngập ngay cả khi trời nắng.",
+    ),
+    live_sync: bool = Query(
+        default=True,
+        description="Tự động đồng bộ realtime từ Open-Meteo, GDACS & TomTom (cache 5 phút).",
+    ),
+    force_refresh: bool = Query(
+        default=False,
+        description="Bỏ qua cache 5 phút và kéo dữ liệu realtime mới nhất ngay lập tức.",
     ),
     db: AsyncSession = Depends(get_db),
 ) -> MapHazardsResponse:
-    items = await list_active_hazards(
+    items, sources_status, last_synced_at = await list_active_hazards(
         db,
         zone_path=zone_path,
         hazard_type=hazard_type,
@@ -59,32 +72,16 @@ async def get_map_hazards(
         precipitation_prob=precipitation_prob,
         wind_kmh=wind_kmh,
         include_risk_preview=include_risk_preview,
+        live_sync=live_sync,
+        force_refresh=force_refresh,
     )
     return MapHazardsResponse(
         total=len(items),
         items=[MapHazardOut(**it) for it in items],
         geojson=build_hazards_geojson(items),
+        sources_status=sources_status,
+        last_synced_at=last_synced_at,
     )
-
-
-@router.post("/map/hazards/report", response_model=MapHazardOut, status_code=status.HTTP_201_CREATED)
-async def report_community_hazard(
-    payload: MapHazardReportRequest,
-    user: Optional[Profile] = Depends(get_optional_user),
-    db: AsyncSession = Depends(get_db),
-) -> MapHazardOut:
-    item = await submit_community_hazard_report(
-        db,
-        hazard_type=payload.hazard_type,
-        severity=payload.severity,
-        center_lat=payload.center_lat,
-        center_lng=payload.center_lng,
-        title=payload.title,
-        description=payload.description,
-        radius_meters=payload.radius_meters,
-        reporter_id=user.id if user else None,
-    )
-    return MapHazardOut(**item)
 
 
 @router.post("/admin/hazards", response_model=MapHazardOut, status_code=status.HTTP_201_CREATED)

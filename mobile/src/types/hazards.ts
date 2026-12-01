@@ -2,7 +2,11 @@ export type HazardType = 'flood' | 'heavy_traffic' | 'storm' | 'road_closure';
 
 export type HazardSeverity = 'low' | 'medium' | 'high' | 'critical';
 
-export type HazardSource = 'weather_auto' | 'admin' | 'community';
+export type HazardSource =
+  | 'open_meteo_live'
+  | 'gdacs_live'
+  | 'tomtom_live'
+  | 'admin';
 
 export interface MapHazardItem {
   id: string;
@@ -33,15 +37,12 @@ export interface CreateAdminHazardInput {
   ttlMinutes?: number;
 }
 
-export interface ReportCommunityHazardInput {
-  hazardType: HazardType;
-  severity: HazardSeverity;
-  centerLat: number;
-  centerLng: number;
-  title?: string;
-  description?: string;
-  radiusMeters?: number;
-}
+export const HAZARD_SOURCE_LABELS: Record<HazardSource, string> = {
+  tomtom_live: 'TomTom Traffic Realtime',
+  gdacs_live: 'Cảnh báo thiên tai GDACS (LHQ)',
+  open_meteo_live: 'Open-Meteo & GloFAS Realtime',
+  admin: 'Admin xác nhận',
+};
 
 export const HAZARD_TYPE_META: Record<
   HazardType,

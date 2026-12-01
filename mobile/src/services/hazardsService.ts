@@ -5,7 +5,6 @@ import {
   HazardSource,
   HazardType,
   MapHazardItem,
-  ReportCommunityHazardInput,
 } from '../types/hazards';
 import {
   resolveGeoZoneFromCoords,
@@ -15,10 +14,7 @@ import { calculateDistanceMeters } from '../utils/geoUtils';
 import { apiRequest, shouldTryBackendProxy } from './apiClient';
 import { WeatherSnapshot } from './weatherService';
 
-const LOCAL_HAZARDS_STORAGE_KEY = 'shg_local_map_hazards_v1';
-const COMMUNITY_CLUSTER_RADIUS_M = 300;
-const COMMUNITY_VERIFY_THRESHOLD = 2;
-const DEFAULT_COMMUNITY_TTL_MS = 90 * 60 * 1000;
+const LOCAL_HAZARDS_STORAGE_KEY = 'shg_local_admin_hazards_v2';
 const DEFAULT_ADMIN_TTL_MS = 240 * 60 * 1000;
 
 export function buildCirclePolygon(
@@ -304,7 +300,7 @@ export function buildWeatherAutoHazards(params: {
         centerLng: z.lng,
         radiusMeters: z.radiusMeters,
         polygonCoords: buildCirclePolygon(z.lat, z.lng, z.radiusMeters),
-        source: 'weather_auto',
+        source: 'open_meteo_live',
         reportCount: 1,
         verified: isHeavyRain,
         createdAt: now.toISOString(),
@@ -329,7 +325,7 @@ export function buildWeatherAutoHazards(params: {
         centerLng: z.lng,
         radiusMeters: z.radiusMeters,
         polygonCoords: buildCirclePolygon(z.lat, z.lng, z.radiusMeters),
-        source: 'weather_auto',
+        source: 'open_meteo_live',
         reportCount: 1,
         verified: true,
         createdAt: now.toISOString(),
@@ -414,31 +410,34 @@ export async function fetchActiveHazards(options?: {
   weather?: WeatherSnapshot | null;
   zonePath?: string | null;
   includeRiskPreview?: boolean;
+  forceRefresh?: boolean;
 }): Promise<MapHazardItem[]> {
   const ctx = extractWeatherHazardContext(options?.weather);
   const localStored = await readLocalStoredHazards();
 
   if (shouldTryBackendProxy()) {
-    const res = await apiRequest<{ total: number; items: BackendHazardDTO[] }>(
-      '/api/v1/map/hazards',
-      {
-        method: 'GET',
-        skipAuth: true,
-        timeoutMs: 4500,
-        query: {
-          zone_path: options?.zonePath || undefined,
-          weather_condition: ctx.weatherCondition,
-          rain_mm: ctx.rainMm,
-          precipitation_prob: ctx.precipitationProb,
-          wind_kmh: ctx.windKmh,
-          include_risk_preview: options?.includeRiskPreview ? true : undefined,
-        },
-      }
-    );
+    const res = await apiRequest<{
+      total: number;
+      items: BackendHazardDTO[];
+      sources_status?: Record<string, string>;
+      last_synced_at?: string;
+    }>('/api/v1/map/hazards', {
+      method: 'GET',
+      skipAuth: true,
+      timeoutMs: 6500,
+      query: {
+        zone_path: options?.zonePath || undefined,
+        weather_condition: options?.weather ? ctx.weatherCondition : undefined,
+        rain_mm: options?.weather ? ctx.rainMm : undefined,
+        precipitation_prob: options?.weather ? ctx.precipitationProb : undefined,
+        wind_kmh: options?.weather ? ctx.windKmh : undefined,
+        include_risk_preview: options?.includeRiskPreview ? true : undefined,
+        force_refresh: options?.forceRefresh ? true : undefined,
+      },
+    });
     if (res.ok && Array.isArray(res.data?.items)) {
       const serverItems = res.data.items.map(mapDtoToHazard);
       const serverIds = new Set(serverItems.map((it) => it.id));
-      // Merge any unsynced local-only demo items cleanly
       const localOnly = localStored.filter(
         (it) => it.id.startsWith('haz-local-') && !serverIds.has(it.id)
       );
@@ -446,7 +445,7 @@ export async function fetchActiveHazards(options?: {
     }
   }
 
-  // Offline-first fallback: local stored Admin/Community reports + Weather-Auto risk zones
+  // Offline-first fallback: local stored Admin overrides + Open-Meteo Live weather-triggered zones
   const weatherAuto = buildWeatherAutoHazards({
     weatherCondition: ctx.weatherCondition,
     rainMm: ctx.rainMm,
@@ -461,88 +460,6 @@ export async function fetchActiveHazards(options?: {
     : localStored;
 
   return [...filteredLocal, ...weatherAuto];
-}
-
-export async function reportCommunityHazard(
-  input: ReportCommunityHazardInput
-): Promise<{ item: MapHazardItem; syncedCloud: boolean }> {
-  if (shouldTryBackendProxy()) {
-    const res = await apiRequest<BackendHazardDTO>('/api/v1/map/hazards/report', {
-      method: 'POST',
-      timeoutMs: 5000,
-      body: {
-        hazard_type: input.hazardType,
-        severity: input.severity,
-        center_lat: input.centerLat,
-        center_lng: input.centerLng,
-        title: input.title,
-        description: input.description || '',
-        radius_meters: input.radiusMeters || 300,
-      },
-    });
-    if (res.ok && res.data) {
-      return { item: mapDtoToHazard(res.data), syncedCloud: true };
-    }
-  }
-
-  // Offline-first local clustering fallback (300m radius -> auto-verified at >=2)
-  const existing = await readLocalStoredHazards();
-  const now = new Date();
-  const expires = new Date(now.getTime() + DEFAULT_COMMUNITY_TTL_MS);
-
-  for (let i = 0; i < existing.length; i++) {
-    const cur = existing[i];
-    if (cur.source === 'community' && cur.hazardType === input.hazardType) {
-      const dist = calculateDistanceMeters(
-        input.centerLat,
-        input.centerLng,
-        cur.centerLat,
-        cur.centerLng
-      );
-      if (dist <= COMMUNITY_CLUSTER_RADIUS_M) {
-        const nextCount = cur.reportCount + 1;
-        const updated: MapHazardItem = {
-          ...cur,
-          reportCount: nextCount,
-          verified: nextCount >= COMMUNITY_VERIFY_THRESHOLD,
-          expiresAt: expires.toISOString(),
-        };
-        existing[i] = updated;
-        await writeLocalStoredHazards(existing);
-        return { item: updated, syncedCloud: false };
-      }
-    }
-  }
-
-  const geo = resolveGeoZoneFromCoords(input.centerLat, input.centerLng);
-  const radius = Math.max(120, Math.min(1500, input.radiusMeters || 300));
-  const defaultTitles: Record<HazardType, string> = {
-    flood: `Báo ngập lụt (${geo.zoneLabelVi})`,
-    heavy_traffic: `Báo kẹt xe nặng (${geo.zoneLabelVi})`,
-    storm: `Báo mưa bão / gió giật (${geo.zoneLabelVi})`,
-    road_closure: `Báo rào chắn / cấm đường (${geo.zoneLabelVi})`,
-  };
-  const created: MapHazardItem = {
-    id: `haz-local-comm-${Date.now().toString(36)}`,
-    hazardType: input.hazardType,
-    severity: input.severity,
-    title: input.title?.trim() || defaultTitles[input.hazardType],
-    description:
-      input.description?.trim() ||
-      'Được báo cáo trực tiếp bởi người dùng trên bản đồ.',
-    zonePath: geo.zonePath,
-    centerLat: input.centerLat,
-    centerLng: input.centerLng,
-    radiusMeters: radius,
-    polygonCoords: buildCirclePolygon(input.centerLat, input.centerLng, radius),
-    source: 'community',
-    reportCount: 1,
-    verified: false,
-    createdAt: now.toISOString(),
-    expiresAt: expires.toISOString(),
-  };
-  await writeLocalStoredHazards([created, ...existing]);
-  return { item: created, syncedCloud: false };
 }
 
 export async function adminCreateHazard(

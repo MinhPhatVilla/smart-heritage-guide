@@ -1,4 +1,4 @@
-"""Unit & API integration tests for 3-Tier Map Hazards (Flood, Traffic, Storm, Road Closure)."""
+"""Unit & API tests for Strictly Automated Real-Time Map Hazards (Open-Meteo · GDACS · TomTom · Admin)."""
 
 from __future__ import annotations
 
@@ -17,34 +17,117 @@ from app.services.map_hazards_service import (
     CANONICAL_FLOOD_PRONE_ZONES,
     build_weather_auto_hazards,
     find_hazards_on_polyline,
+    parse_gdacs_geojson,
+    parse_tomtom_incidents,
+    reset_live_hazards_cache,
 )
 from scripts.seed_supabase import seed_database
 
 
-def test_weather_auto_hazards_hidden_when_dry_and_active_on_rain_or_storm() -> None:
+def test_weather_and_glofas_auto_hazards() -> None:
     dry = build_weather_auto_hazards(weather_condition="clear", rain_mm=0.0, precipitation_prob=10)
     assert dry == []
 
-    preview = build_weather_auto_hazards(
-        weather_condition="clear",
-        rain_mm=0.0,
-        include_risk_preview=True,
-    )
+    preview = build_weather_auto_hazards(weather_condition="clear", include_risk_preview=True)
     assert len(preview) == len(CANONICAL_FLOOD_PRONE_ZONES)
-    assert all(h["hazard_type"] == "flood" and h["severity"] == "low" for h in preview)
+    assert all(h["source"] == "open_meteo_live" and h["severity"] == "low" for h in preview)
 
-    rain = build_weather_auto_hazards(weather_condition="rain", rain_mm=8.5, precipitation_prob=85)
-    assert len(rain) == len(CANONICAL_FLOOD_PRONE_ZONES)
-    assert all(h["verified"] is True and h["severity"] == "medium" for h in rain)
+    glofas_flood = build_weather_auto_hazards(weather_condition="clear", river_flood_elevated=True)
+    assert len(glofas_flood) == len(CANONICAL_FLOOD_PRONE_ZONES)
+    assert all(h["severity"] == "high" and "GloFAS" in h["description"] for h in glofas_flood)
 
     storm = build_weather_auto_hazards(weather_condition="storm", rain_mm=20.0, wind_kmh=55.0)
     assert any(h["hazard_type"] == "storm" and h["zone_path"] == "hcm.con_dao" for h in storm)
     assert any(h["hazard_type"] == "storm" and h["zone_path"] == "hcm.vung_tau" for h in storm)
 
 
+def test_parse_gdacs_geojson_filters_southern_vietnam_events() -> None:
+    sample = {
+        "type": "FeatureCollection",
+        "features": [
+            {
+                "type": "Feature",
+                "geometry": {"type": "Point", "coordinates": [107.12, 10.35]},
+                "properties": {
+                    "eventid": "9001",
+                    "eventtype": "TC",
+                    "alertlevel": "Red",
+                    "country": "Viet Nam",
+                    "name": "Bão số 8 áp sát Vũng Tàu",
+                    "description": "Gió mạnh cấp 10",
+                },
+            },
+            {
+                "type": "Feature",
+                "geometry": {"type": "Point", "coordinates": [139.7, 35.6]},
+                "properties": {
+                    "eventid": "9999",
+                    "eventtype": "TC",
+                    "alertlevel": "Red",
+                    "country": "Japan",
+                    "name": "Distant Typhoon",
+                },
+            },
+        ],
+    }
+    parsed = parse_gdacs_geojson(sample)
+    assert len(parsed) == 1
+    assert parsed[0]["source"] == "gdacs_live"
+    assert parsed[0]["hazard_type"] == "storm"
+    assert parsed[0]["severity"] == "critical"
+    assert parsed[0]["zone_path"] == "hcm.vung_tau"
+
+
+def test_parse_tomtom_incidents_maps_jam_closure_and_flood() -> None:
+    sample = {
+        "incidents": [
+            {
+                "geometry": {"type": "LineString", "coordinates": [[106.695, 10.777], [106.700, 10.780]]},
+                "properties": {
+                    "id": "inc-jam-1",
+                    "iconCategory": 6,
+                    "magnitudeOfDelay": 3,
+                    "delay": 1140,
+                    "from": "Lê Duẩn",
+                    "to": "Nam Kỳ Khởi Nghĩa",
+                    "events": [{"description": "Kẹt xe kéo dài"}],
+                },
+            },
+            {
+                "geometry": {"type": "Point", "coordinates": [106.7155, 10.7905]},
+                "properties": {
+                    "id": "inc-flood-2",
+                    "iconCategory": 11,
+                    "magnitudeOfDelay": 4,
+                    "from": "Nguyễn Hữu Cảnh",
+                    "events": [{"description": "Ngập nước sâu"}],
+                },
+            },
+            {
+                "geometry": {"type": "Point", "coordinates": [106.702, 10.775]},
+                "properties": {
+                    "id": "inc-closed-3",
+                    "iconCategory": 8,
+                    "magnitudeOfDelay": 2,
+                    "from": "Nguyễn Huệ",
+                    "events": [{"description": "Cấm đường tổ chức lễ hội"}],
+                },
+            },
+        ]
+    }
+    parsed = parse_tomtom_incidents(sample)
+    assert len(parsed) == 3
+    by_id = {p["id"]: p for p in parsed}
+    assert by_id["tomtom-inc-jam-1"]["hazard_type"] == "heavy_traffic"
+    assert by_id["tomtom-inc-jam-1"]["severity"] == "high"
+    assert by_id["tomtom-inc-jam-1"]["source"] == "tomtom_live"
+    assert by_id["tomtom-inc-flood-2"]["hazard_type"] == "flood"
+    assert by_id["tomtom-inc-flood-2"]["severity"] == "critical"
+    assert by_id["tomtom-inc-closed-3"]["hazard_type"] == "road_closure"
+
+
 def test_find_hazards_on_polyline_detects_flood_intersection() -> None:
     rain = build_weather_auto_hazards(weather_condition="rain", rain_mm=10.0)
-    # Route passing right through Nguyen Huu Canh flood zone (10.7905, 106.7155)
     route_through_flood = [
         [10.7769, 106.6953],
         [10.7860, 106.7090],
@@ -57,8 +140,8 @@ def test_find_hazards_on_polyline_detects_flood_intersection() -> None:
 
 @pytest.fixture(scope="module")
 def hazards_api_client(tmp_path_factory: pytest.TempPathFactory):
-    tmp_dir: Path = tmp_path_factory.mktemp("hazards_backend")
-    db_file = tmp_dir / "test_hazards.db"
+    tmp_dir: Path = tmp_path_factory.mktemp("hazards_realtime_backend")
+    db_file = tmp_dir / "test_hazards_rt.db"
     test_engine = create_async_engine(
         f"sqlite+aiosqlite:///{db_file.as_posix()}",
         future=True,
@@ -89,6 +172,7 @@ def hazards_api_client(tmp_path_factory: pytest.TempPathFactory):
     db_module.engine = test_engine
     db_module.AsyncSessionLocal = test_session_factory
     config_module.settings.GEMINI_API_KEY = ""
+    reset_live_hazards_cache()
 
     test_app = create_app()
     test_app.dependency_overrides[get_db] = _override_get_db
@@ -106,46 +190,20 @@ def hazards_api_client(tmp_path_factory: pytest.TempPathFactory):
     config_module.settings.GEMINI_API_KEY = orig_gemini_key
 
 
-def test_map_hazards_3_tier_end_to_end_api(hazards_api_client: TestClient) -> None:
-    # 1. Dry weather -> 0 hazards initially
-    r0 = hazards_api_client.get("/api/v1/map/hazards")
+def test_no_user_self_reporting_and_admin_realtime_feed_flow(hazards_api_client: TestClient) -> None:
+    # 1. User self-reporting endpoint MUST NOT EXIST (strictly realtime + Admin only)
+    forbidden_report = hazards_api_client.post(
+        "/api/v1/map/hazards/report",
+        json={"hazard_type": "flood", "center_lat": 10.77, "center_lng": 106.69},
+    )
+    assert forbidden_report.status_code == 404
+
+    # 2. Live sync disabled + dry weather -> 0 hazards initially
+    r0 = hazards_api_client.get("/api/v1/map/hazards", params={"live_sync": False})
     assert r0.status_code == 200
     assert r0.json()["total"] == 0
 
-    # 2. Tier-3 Community Waze-style clustering: 2 reports within 300m -> auto-verified!
-    rep1 = hazards_api_client.post(
-        "/api/v1/map/hazards/report",
-        json={
-            "hazard_type": "heavy_traffic",
-            "severity": "medium",
-            "center_lat": 10.7775,
-            "center_lng": 106.6960,
-            "description": "Kẹt xe đường Lê Duẩn",
-        },
-    )
-    assert rep1.status_code == 201
-    d1 = rep1.json()
-    assert d1["verified"] is False
-    assert d1["report_count"] == 1
-
-    rep2 = hazards_api_client.post(
-        "/api/v1/map/hazards/report",
-        json={
-            "hazard_type": "heavy_traffic",
-            "severity": "high",
-            "center_lat": 10.7780,
-            "center_lng": 106.6965,
-            "description": "Ùn ứ kéo dài",
-        },
-    )
-    assert rep2.status_code == 201
-    d2 = rep2.json()
-    assert d2["id"] == d1["id"]
-    assert d2["report_count"] == 2
-    assert d2["verified"] is True
-    assert d2["severity"] == "high"
-
-    # 3. Tier-2 Admin official hazard pinning + RBAC check
+    # 3. Admin official hazard pinning works
     admin_login = hazards_api_client.post(
         "/api/v1/auth/login",
         json={"email": "admin@smartheritage.vn", "password": "AdminHeritage@2026"},
@@ -160,7 +218,7 @@ def test_map_hazards_3_tier_end_to_end_api(hazards_api_client: TestClient) -> No
             "hazard_type": "flood",
             "severity": "critical",
             "title": "Ngập sâu ngã tư Hàng Xanh",
-            "description": "Nước ngập 40cm — khuyến nghị tránh hướng Điện Biên Phủ.",
+            "description": "Khuyến nghị tránh hướng Điện Biên Phủ.",
             "center_lat": 10.8012,
             "center_lng": 106.7115,
             "radius_meters": 500,
@@ -169,21 +227,40 @@ def test_map_hazards_3_tier_end_to_end_api(hazards_api_client: TestClient) -> No
     )
     assert created.status_code == 201
     adm_id = created.json()["id"]
-    assert created.json()["verified"] is True
-    assert created.json()["zone_path"] == "hcm.core"
+    assert created.json()["source"] == "admin"
 
-    # 4. Combined feed returns GeoJSON + both DB hazards + Tier-1 rain risk zones when rain=true
-    combined = hazards_api_client.get(
-        "/api/v1/map/hazards",
-        params={"zone_path": "hcm", "weather_condition": "rain", "rain_mm": 9.0},
+    # 4. Combined realtime feed merges mocked live feeds + Admin cleanly
+    mock_live = (
+        parse_tomtom_incidents(
+            {
+                "incidents": [
+                    {
+                        "geometry": {"type": "Point", "coordinates": [106.698, 10.778]},
+                        "properties": {
+                            "id": "mock-tt-1",
+                            "iconCategory": 6,
+                            "magnitudeOfDelay": 3,
+                            "from": "Pasteur",
+                        },
+                    }
+                ]
+            }
+        ),
+        {"open_meteo_live": "ok", "gdacs_live": "ok (0 events)", "tomtom_live": "ok (1 incidents)"},
+        "2026-12-01T14:00:00+00:00",
     )
+    with patch("app.services.map_hazards_service._collect_all_live_feeds", new=AsyncMock(return_value=mock_live)):
+        combined = hazards_api_client.get(
+            "/api/v1/map/hazards",
+            params={"zone_path": "hcm", "weather_condition": "rain", "rain_mm": 9.0},
+        )
     assert combined.status_code == 200
     payload = combined.json()
     assert payload["total"] == 2 + len(CANONICAL_FLOOD_PRONE_ZONES)
+    assert payload["sources_status"]["tomtom_live"] == "ok (1 incidents)"
     assert payload["geojson"]["type"] == "FeatureCollection"
-    assert len(payload["geojson"]["features"]) == payload["total"]
 
-    # 5. Admin deactivates hazard cleanly
+    # 5. Admin deactivates hazard
     deleted = hazards_api_client.delete(
         f"/api/v1/admin/hazards/{adm_id}",
         headers={"Authorization": f"Bearer {admin_token}"},

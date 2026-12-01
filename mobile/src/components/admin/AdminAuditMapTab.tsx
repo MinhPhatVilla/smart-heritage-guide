@@ -97,7 +97,7 @@ export const AdminAuditMapTab: React.FC<AdminAuditMapTabProps> = ({
 
   const loadHazards = useCallback(async () => {
     const items = await fetchActiveHazards({ includeRiskPreview: false });
-    setActiveHazards(items.filter((h) => h.source !== 'weather_auto'));
+    setActiveHazards(items.filter((h) => h.source === 'admin'));
   }, []);
 
   useEffect(() => {
@@ -518,10 +518,7 @@ export const AdminAuditMapTab: React.FC<AdminAuditMapTabProps> = ({
                         </Text>
                         <Text style={styles.hazActiveRowMeta}>
                           {HAZARD_TYPE_META[h.hazardType].shortLabel} ·{' '}
-                          {h.radiusMeters}m ·{' '}
-                          {h.source === 'admin'
-                            ? 'Admin'
-                            : `Cộng đồng (${h.reportCount})`}
+                          {h.radiusMeters}m · Admin xác nhận
                         </Text>
                       </View>
                       <TouchableOpacity

@@ -634,11 +634,11 @@ class MyLeaderboardResponse(BaseModel):
 
 
 # ---------------------------------------------------------------------------
-# Map Hazards (Flood, Heavy Traffic, Storm, Road Closure)
+# Map Hazards (Strictly Automated Realtime Feeds + Official Admin Overrides)
 # ---------------------------------------------------------------------------
 HazardTypeDTO = Literal["flood", "heavy_traffic", "storm", "road_closure"]
 HazardSeverityDTO = Literal["low", "medium", "high", "critical"]
-HazardSourceDTO = Literal["weather_auto", "admin", "community"]
+HazardSourceDTO = Literal["open_meteo_live", "gdacs_live", "tomtom_live", "admin"]
 
 
 class MapHazardOut(BaseModel):
@@ -654,7 +654,7 @@ class MapHazardOut(BaseModel):
     polygon_coords: list[list[float]] = Field(default_factory=list)
     source: HazardSourceDTO
     report_count: int = 1
-    verified: bool = False
+    verified: bool = True
     created_at: str
     expires_at: str
 
@@ -670,17 +670,9 @@ class MapHazardCreateRequest(BaseModel):
     ttl_minutes: int = Field(default=240, ge=15, le=2880)
 
 
-class MapHazardReportRequest(BaseModel):
-    hazard_type: HazardTypeDTO = "flood"
-    severity: HazardSeverityDTO = "medium"
-    center_lat: float = Field(..., ge=-90.0, le=90.0)
-    center_lng: float = Field(..., ge=-180.0, le=180.0)
-    title: Optional[str] = Field(default=None, max_length=255)
-    description: str = Field(default="", max_length=600)
-    radius_meters: int = Field(default=300, ge=120, le=1500)
-
-
 class MapHazardsResponse(BaseModel):
     total: int
     items: list[MapHazardOut] = Field(default_factory=list)
     geojson: dict[str, Any] = Field(default_factory=dict)
+    sources_status: dict[str, str] = Field(default_factory=dict)
+    last_synced_at: str = ""
