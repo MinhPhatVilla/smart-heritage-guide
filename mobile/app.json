@@ -4,8 +4,15 @@
     "slug": "smart-heritage-guide-mobile",
     "version": "1.0.0",
     "orientation": "portrait",
+    "icon": "./assets/icon.png",
     "userInterfaceStyle": "light",
+    "backgroundColor": "#FAF9F5",
     "newArchEnabled": true,
+    "splash": {
+      "image": "./assets/splash-icon.png",
+      "resizeMode": "contain",
+      "backgroundColor": "#FAF9F5"
+    },
     "ios": {
       "supportsTablet": true,
       "bundleIdentifier": "vn.ptit.smartheritageguide",
@@ -18,6 +25,10 @@
     },
     "android": {
       "package": "vn.ptit.smartheritageguide",
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/adaptive-icon.png",
+        "backgroundColor": "#FAF9F5"
+      },
       "permissions": [
         "ACCESS_COARSE_LOCATION",
         "ACCESS_FINE_LOCATION",
@@ -29,7 +40,12 @@
     },
     "web": {
       "bundler": "metro",
-      "output": "single"
+      "output": "single",
+      "name": "Smart Heritage Guide — Sài Gòn · Di Sản",
+      "shortName": "Smart Heritage",
+      "backgroundColor": "#FAF9F5",
+      "themeColor": "#FFFFFF",
+      "favicon": "./assets/favicon.png"
     },
     "plugins": [
       [
