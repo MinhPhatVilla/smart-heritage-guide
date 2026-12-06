@@ -114,7 +114,7 @@ export const AdminAuditMapTab: React.FC<AdminAuditMapTabProps> = ({
             onPress={onCreateSite}
             style={styles.quickAddBtn}
           >
-            <Plus size={14} color={COLORS.white} strokeWidth={2.3} />
+            <Plus size={14} color={COLORS.onAccent} strokeWidth={2.3} />
             <Text style={styles.quickAddText}>Thêm điểm</Text>
           </TouchableOpacity>
         </View>
@@ -235,7 +235,7 @@ export const AdminAuditMapTab: React.FC<AdminAuditMapTabProps> = ({
                   onPress={() => onEditSite(inspectedSite)}
                   style={styles.editSiteBtn}
                 >
-                  <Edit3 size={14} color={COLORS.white} />
+                  <Edit3 size={14} color={COLORS.onAccent} />
                   <Text style={styles.editSiteBtnText}>Chỉnh sửa điểm</Text>
                 </TouchableOpacity>
                 <TouchableOpacity
@@ -306,7 +306,7 @@ const styles = StyleSheet.create({
     fontFamily: ADMIN_SANS_FONT,
     fontSize: 12,
     fontWeight: '700',
-    color: COLORS.white,
+    color: COLORS.onAccent,
   },
   regionRow: {
     gap: 6,
@@ -330,7 +330,7 @@ const styles = StyleSheet.create({
     color: COLORS.inkSecondary,
   },
   regionChipTextActive: {
-    color: COLORS.white,
+    color: COLORS.onAccent,
     fontWeight: '700',
   },
   mapStage: {
@@ -441,7 +441,7 @@ const styles = StyleSheet.create({
     fontFamily: ADMIN_SANS_FONT,
     fontSize: 13,
     fontWeight: '700',
-    color: COLORS.white,
+    color: COLORS.onAccent,
   },
   addDiningBtn: {
     height: 40,

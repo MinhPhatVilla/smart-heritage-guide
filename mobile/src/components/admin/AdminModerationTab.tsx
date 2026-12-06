@@ -86,15 +86,15 @@ function getReviewStatusMeta(item: AdminReviewItem): {
   color: string;
 } {
   if (item.is_hidden) {
-    return { label: 'Đã ẩn', bg: '#F1F5F9', color: '#475569' };
+    return { label: 'Đã ẩn', bg: COLORS.surfaceMuted, color: COLORS.inkMuted };
   }
   if (item.verification_status === 'flagged') {
-    return { label: 'Bị gắn cờ', bg: '#FEF2F2', color: '#B91C1C' };
+    return { label: 'Bị gắn cờ', bg: COLORS.dangerBg, color: COLORS.danger };
   }
   if (item.verification_status === 'verified') {
-    return { label: 'Đã xác thực', bg: COLORS.accentSoft, color: COLORS.accentDeep };
+    return { label: 'Đã xác thực', bg: COLORS.visitedBg, color: COLORS.visited };
   }
-  return { label: 'Chờ duyệt', bg: '#FEF3C7', color: '#92600E' };
+  return { label: 'Chờ duyệt', bg: COLORS.amberBg, color: COLORS.amber };
 }
 
 function formatDateVi(iso: string): string {
@@ -286,7 +286,9 @@ export const AdminModerationTab: React.FC<AdminModerationTabProps> = ({
               <MessageSquare
                 size={15}
                 color={
-                  section === 'reviews' ? COLORS.white : COLORS.inkSecondary
+                  section === 'reviews'
+                    ? COLORS.accentDeep
+                    : COLORS.inkSecondary
                 }
               />
               <Text
@@ -312,7 +314,9 @@ export const AdminModerationTab: React.FC<AdminModerationTabProps> = ({
             >
               <Users
                 size={15}
-                color={section === 'users' ? COLORS.white : COLORS.inkSecondary}
+                color={
+                  section === 'users' ? COLORS.accentDeep : COLORS.inkSecondary
+                }
               />
               <Text
                 style={[
@@ -585,7 +589,7 @@ export const AdminModerationTab: React.FC<AdminModerationTabProps> = ({
                           }
                           style={styles.actionBtn}
                         >
-                          <Flag size={14} color="#B45309" />
+                          <Flag size={14} color={COLORS.amber} />
                           <Text style={styles.actionBtnText}>Gắn cờ</Text>
                         </TouchableOpacity>
 
@@ -619,7 +623,7 @@ export const AdminModerationTab: React.FC<AdminModerationTabProps> = ({
                           onPress={() => setPendingDeleteReview(item)}
                           style={[styles.actionBtn, styles.actionBtnDanger]}
                         >
-                          <Trash2 size={14} color="#B91C1C" />
+                          <Trash2 size={14} color={COLORS.danger} />
                           <Text style={styles.actionBtnDangerText}>Xóa</Text>
                         </TouchableOpacity>
                       </View>
@@ -673,7 +677,7 @@ export const AdminModerationTab: React.FC<AdminModerationTabProps> = ({
                             u.role === 'admin'
                               ? { backgroundColor: COLORS.accentSoft }
                               : u.role === 'editor'
-                                ? { backgroundColor: '#FEF3C7' }
+                                ? { backgroundColor: COLORS.amberBg }
                                 : { backgroundColor: COLORS.surfaceMuted },
                           ]}
                         >
@@ -683,7 +687,7 @@ export const AdminModerationTab: React.FC<AdminModerationTabProps> = ({
                               u.role === 'admin'
                                 ? { color: COLORS.accentDeep }
                                 : u.role === 'editor'
-                                  ? { color: '#92600E' }
+                                  ? { color: COLORS.amber }
                                   : { color: COLORS.inkSecondary },
                             ]}
                           >
@@ -745,7 +749,7 @@ export const AdminModerationTab: React.FC<AdminModerationTabProps> = ({
         <View style={styles.modalBackdrop}>
           <View style={styles.confirmCard}>
             <View style={styles.confirmIconDanger}>
-              <Trash2 size={20} color="#B91C1C" />
+              <Trash2 size={20} color={COLORS.danger} />
             </View>
             <Text style={styles.confirmTitle}>Xóa bài đánh giá này?</Text>
             <Text style={styles.confirmDesc}>
@@ -854,7 +858,8 @@ const styles = StyleSheet.create({
     gap: 7,
   },
   segmentBtnActive: {
-    backgroundColor: COLORS.accent,
+    backgroundColor: COLORS.surface,
+    ...SHADOWS.card,
   },
   segmentText: {
     fontFamily: ADMIN_SANS_FONT,
@@ -863,7 +868,7 @@ const styles = StyleSheet.create({
     color: COLORS.inkSecondary,
   },
   segmentTextActive: {
-    color: COLORS.white,
+    color: COLORS.accentDeep,
   },
   filterRow: {
     flexDirection: 'row',
@@ -1110,14 +1115,14 @@ const styles = StyleSheet.create({
     color: COLORS.inkSecondary,
   },
   actionBtnDanger: {
-    backgroundColor: '#FEF2F2',
-    borderColor: '#FECACA',
+    backgroundColor: COLORS.dangerBg,
+    borderColor: COLORS.dangerBorder,
   },
   actionBtnDangerText: {
     fontFamily: ADMIN_SANS_FONT,
     fontSize: 12.5,
     fontWeight: '700',
-    color: '#B91C1C',
+    color: COLORS.danger,
   },
   roleButtonsRow: {
     flexDirection: 'row',
@@ -1171,7 +1176,7 @@ const styles = StyleSheet.create({
     width: 44,
     height: 44,
     borderRadius: RADII.pill,
-    backgroundColor: '#FEF2F2',
+    backgroundColor: COLORS.dangerBg,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -1222,7 +1227,7 @@ const styles = StyleSheet.create({
     flex: 1,
     height: 42,
     borderRadius: RADII.md,
-    backgroundColor: '#B91C1C',
+    backgroundColor: COLORS.danger,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -1230,7 +1235,7 @@ const styles = StyleSheet.create({
     fontFamily: ADMIN_SANS_FONT,
     fontSize: 13,
     fontWeight: '700',
-    color: COLORS.white,
+    color: COLORS.onDark,
   },
   confirmPrimaryBtn: {
     flex: 1,
@@ -1244,7 +1249,7 @@ const styles = StyleSheet.create({
     fontFamily: ADMIN_SANS_FONT,
     fontSize: 13,
     fontWeight: '700',
-    color: COLORS.white,
+    color: COLORS.onAccent,
   },
 });
 

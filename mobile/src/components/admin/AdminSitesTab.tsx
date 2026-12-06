@@ -130,7 +130,7 @@ const AdminSiteRow = memo<SiteRowProps>(
               activeOpacity={0.8}
               accessibilityLabel="Xóa di tích"
             >
-              <Trash2 size={15} color="#C53939" strokeWidth={2} />
+              <Trash2 size={15} color={COLORS.danger} strokeWidth={2} />
             </TouchableOpacity>
           )}
         </View>
@@ -311,7 +311,7 @@ export const AdminSitesTab: React.FC<AdminSitesTabProps> = ({
             >
               <Search
                 size={15}
-                color={searchFocused ? COLORS.accent : COLORS.inkMuted}
+                color={searchFocused ? COLORS.accentDeep : COLORS.inkMuted}
               />
               <TextInput
                 value={rawSearch}
@@ -347,7 +347,7 @@ export const AdminSitesTab: React.FC<AdminSitesTabProps> = ({
               }}
               style={styles.addBtn}
             >
-              <Plus size={15} color={COLORS.white} strokeWidth={2.3} />
+              <Plus size={15} color={COLORS.onAccent} strokeWidth={2.3} />
               <Text style={styles.addBtnText}>Thêm</Text>
             </TouchableOpacity>
           </View>
@@ -752,7 +752,7 @@ const styles = StyleSheet.create({
     fontFamily: ADMIN_SANS_FONT,
     fontSize: 13,
     fontWeight: '700',
-    color: COLORS.white,
+    color: COLORS.onAccent,
   },
   filterBarRow: {
     flexDirection: 'row',
@@ -940,7 +940,7 @@ const styles = StyleSheet.create({
     bottom: 0,
     left: 0,
     zIndex: 20,
-    backgroundColor: 'rgba(19, 36, 34, 0.08)',
+    backgroundColor: COLORS.hairline,
   },
   listContent: {
     width: '100%',
@@ -1034,8 +1034,8 @@ const styles = StyleSheet.create({
     borderColor: COLORS.accentBorder,
   },
   iconBtnDanger: {
-    backgroundColor: '#FEF2F2',
-    borderColor: '#FECACA',
+    backgroundColor: COLORS.dangerBg,
+    borderColor: COLORS.dangerBorder,
   },
   emptyBox: {
     backgroundColor: COLORS.surface,

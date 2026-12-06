@@ -22,7 +22,6 @@ import {
   MapPin,
   Server,
   ShieldAlert,
-  ShieldCheck,
   Utensils,
 } from 'lucide-react-native';
 import { HeritageSite, NearbyRestaurant } from '../../types/heritage';
@@ -32,6 +31,7 @@ import {
   fetchBackendHealth,
   isSuperAdminRole,
 } from '../../services/adminService';
+import { BrandLogo } from '../BrandLogo';
 import { ADMIN_SANS_FONT, COLORS, RADII, SHADOWS, SPACING } from '../../theme';
 import {
   AdminActivityItem,
@@ -425,21 +425,16 @@ export const AdminWorkspaceShell: React.FC<AdminWorkspaceShellProps> = ({
 
   return (
     <View style={[styles.root, isDesktop && styles.rootDesktop]}>
-      {/* Web Desktop Left Light Sidebar (>= 960px) */}
+      {/* Web Desktop Left Editorial Sidebar (>= 960px) */}
       {isDesktop && (
         <View style={styles.sidebar}>
           <View style={styles.sidebarBrand}>
-            <View style={styles.sidebarLogoBox}>
-              <ShieldCheck size={18} color={COLORS.white} strokeWidth={2.2} />
-            </View>
-            <View style={styles.sidebarBrandTextCol}>
-              <Text style={styles.sidebarBrandTitle} numberOfLines={1}>
-                Smart Heritage
-              </Text>
-              <Text style={styles.sidebarBrandSub} numberOfLines={1}>
-                Quản trị dữ liệu
-              </Text>
-            </View>
+            <BrandLogo
+              variant="lockup"
+              size={34}
+              subtitle="QUẢN TRỊ DI SẢN"
+              useSansFont
+            />
           </View>
 
           <View style={styles.sidebarNav}>
@@ -458,9 +453,10 @@ export const AdminWorkspaceShell: React.FC<AdminWorkspaceShellProps> = ({
                   accessibilityRole="tab"
                   accessibilityState={{ selected: active }}
                 >
+                  {active && <View style={styles.sidebarActiveBar} />}
                   <IconComponent
                     size={18}
-                    strokeWidth={active ? 2.2 : 1.8}
+                    strokeWidth={active ? 2.3 : 1.8}
                     color={active ? COLORS.accentDeep : COLORS.inkSecondary}
                   />
                   <Text
@@ -634,7 +630,7 @@ export const AdminWorkspaceShell: React.FC<AdminWorkspaceShellProps> = ({
                   {active && <View style={styles.activeIndicator} />}
                   <IconComponent
                     size={20}
-                    strokeWidth={active ? 2.2 : 1.75}
+                    strokeWidth={active ? 2.3 : 1.75}
                     color={active ? COLORS.accent : COLORS.inkMuted}
                   />
                   <Text
@@ -703,36 +699,10 @@ const styles = StyleSheet.create({
   sidebarBrand: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 10,
-    paddingHorizontal: 6,
-    paddingBottom: 12,
+    paddingHorizontal: 4,
+    paddingBottom: 14,
     borderBottomWidth: 1,
     borderBottomColor: COLORS.border,
-  },
-  sidebarLogoBox: {
-    width: 36,
-    height: 36,
-    borderRadius: 11,
-    backgroundColor: COLORS.accent,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  sidebarBrandTextCol: {
-    flex: 1,
-    minWidth: 0,
-  },
-  sidebarBrandTitle: {
-    fontFamily: ADMIN_SANS_FONT,
-    fontSize: 15,
-    fontWeight: '700',
-    color: COLORS.ink,
-    letterSpacing: -0.2,
-  },
-  sidebarBrandSub: {
-    fontFamily: ADMIN_SANS_FONT,
-    fontSize: 11.5,
-    fontWeight: '500',
-    color: COLORS.inkMuted,
   },
   sidebarNav: {
     flex: 1,
@@ -746,9 +716,23 @@ const styles = StyleSheet.create({
     height: 42,
     paddingHorizontal: 12,
     borderRadius: RADII.lg,
+    position: 'relative',
+    overflow: 'hidden',
   },
   sidebarNavItemActive: {
     backgroundColor: COLORS.accentSoft,
+    borderWidth: 1,
+    borderColor: COLORS.accentBorder,
+  },
+  sidebarActiveBar: {
+    position: 'absolute',
+    left: 0,
+    top: 8,
+    bottom: 8,
+    width: 3.5,
+    borderTopRightRadius: 4,
+    borderBottomRightRadius: 4,
+    backgroundColor: COLORS.accent,
   },
   sidebarNavLabel: {
     fontFamily: ADMIN_SANS_FONT,
@@ -1006,7 +990,7 @@ const styles = StyleSheet.create({
     color: COLORS.inkMuted,
   },
   tabLabelActive: {
-    color: COLORS.accent,
+    color: COLORS.accentDeep,
     fontWeight: '700',
   },
 });

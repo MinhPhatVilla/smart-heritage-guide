@@ -123,7 +123,7 @@ export const AdminOverviewTab: React.FC<AdminOverviewTabProps> = ({
             onPress={onCreateSite}
             style={styles.actionPrimaryBtn}
           >
-            <Plus size={15} color={COLORS.white} strokeWidth={2.3} />
+            <Plus size={15} color={COLORS.onAccent} strokeWidth={2.3} />
             <Text style={styles.actionPrimaryText}>Thêm di tích</Text>
           </TouchableOpacity>
 
@@ -473,7 +473,7 @@ const styles = StyleSheet.create({
     fontFamily: ADMIN_SANS_FONT,
     fontSize: 13,
     fontWeight: '700',
-    color: COLORS.white,
+    color: COLORS.onAccent,
   },
   actionSoftBtn: {
     flexDirection: 'row',
@@ -642,7 +642,7 @@ const styles = StyleSheet.create({
     backgroundColor: COLORS.accent,
   },
   dotDelete: {
-    backgroundColor: '#C53939',
+    backgroundColor: COLORS.danger,
   },
   activityBody: {
     flex: 1,

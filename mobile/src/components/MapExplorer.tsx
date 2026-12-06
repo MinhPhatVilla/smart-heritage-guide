@@ -229,8 +229,8 @@ function buildExplorerMapHtml(
     initialLightPreset === 'night'
       ? '#0E121B'
       : initialLightPreset === 'dusk'
-        ? '#ECE3D7'
-        : '#F4F2EC';
+        ? '#EDE7DC'
+        : '#FAF9F5';
   const safeVietnamBounds = JSON.stringify(VIETNAM_MAX_BOUNDS);
   const safeVietnamFocusBounds = JSON.stringify(VIETNAM_FOCUS_BOUNDS);
   const safeVietnamMinZoom = JSON.stringify(VIETNAM_MIN_ZOOM);
@@ -342,7 +342,7 @@ function buildExplorerMapHtml(
       width: 34px;
       height: 34px;
       border-radius: 9999px;
-      background: rgba(37, 99, 235, 0.34);
+      background: rgba(22, 110, 83, 0.30);
       animation: shgGpsPulse 1.8s ease-out infinite;
     }
     .custom-user-marker,
@@ -553,25 +553,27 @@ function buildExplorerMapHtml(
         var el = document.createElement('div');
         el.style.cursor = 'pointer';
         el.style.zIndex = site.isSelected ? '45' : '15';
-        var accent = site.isVisited ? '#047857' : '#B93815';
+        var accent = site.isVisited ? '#157347' : '#166E53';
         var badgeText = site.isVisited ? '✓' : String(site.index);
 
         if (site.isSelected) {
           var shortLabel = site.label.length > 20 ? site.label.slice(0, 18) + '…' : site.label;
+          var selBadgeBg = site.isVisited ? '#157347' : '#166E53';
+          var selBadgeText = '#FFFFFF';
           el.style.willChange = 'transform';
           el.innerHTML = '<div class="shg-pin-badge" style="display:inline-flex;flex-direction:column;align-items:center;user-select:none;">'
-            + '<div style="display:inline-flex;align-items:center;gap:7px;padding:4px 11px 4px 4px;border-radius:999px;background:rgba(250,249,246,0.98);border:1.5px solid ' + accent + ';box-shadow:0 8px 22px rgba(20,20,19,0.22);">'
-            + '<div style="width:26px;height:26px;border-radius:999px;overflow:hidden;flex-shrink:0;background:#F3F1EC;border:1px solid rgba(20,20,19,0.08);">'
+            + '<div style="display:inline-flex;align-items:center;gap:7px;padding:4px 11px 4px 4px;border-radius:999px;background:rgba(255,255,255,0.97);border:2px solid #166E53;box-shadow:0 8px 22px rgba(20,46,38,0.20),0 0 0 4px rgba(22,110,83,0.20);">'
+            + '<div style="width:26px;height:26px;border-radius:999px;overflow:hidden;flex-shrink:0;background:#FAF9F5;border:1px solid #B4DFCD;">'
             + '<img src="' + escapeHtml(site.coverImage) + '" alt="" style="width:26px;height:26px;object-fit:cover;display:block;" />'
             + '</div>'
-            + '<span style="font-size:12px;font-weight:700;color:#141413;letter-spacing:-0.01em;white-space:nowrap;">'
+            + '<span style="font-size:12px;font-weight:700;color:#142E26;letter-spacing:-0.01em;white-space:nowrap;">'
             + escapeHtml(shortLabel)
             + '</span>'
-            + '<span style="display:inline-flex;align-items:center;justify-content:center;min-width:19px;height:19px;padding:0 5px;border-radius:999px;background:' + accent + ';color:#FAF9F6;font-size:10px;font-weight:700;">'
+            + '<span style="display:inline-flex;align-items:center;justify-content:center;min-width:19px;height:19px;padding:0 5px;border-radius:999px;background:' + selBadgeBg + ';color:' + selBadgeText + ';font-size:10px;font-weight:700;">'
             + badgeText
             + '</span>'
             + '</div>'
-            + '<div style="width:0;height:0;border-left:6px solid transparent;border-right:6px solid transparent;border-top:7px solid ' + accent + ';margin-top:-1px;"></div>'
+            + '<div style="width:0;height:0;border-left:6px solid transparent;border-right:6px solid transparent;border-top:7px solid #166E53;margin-top:-1px;"></div>'
             + '<div class="shg-teardrop-shadow" style="width:18px;"></div>'
             + '</div>';
           return el;
@@ -580,27 +582,27 @@ function buildExplorerMapHtml(
         if (compactMode) {
           // Clean minimalist medallion for city/province overview — zero overlap clutter
           el.innerHTML = '<div class="shg-pin-badge" style="display:inline-flex;flex-direction:column;align-items:center;user-select:none;">'
-            + '<div style="position:relative;width:30px;height:30px;border-radius:999px;background:#FAF9F6;padding:2px;box-shadow:0 4px 12px rgba(20,20,19,0.20),0 1px 2px rgba(20,20,19,0.10);border:1.5px solid ' + accent + ';">'
-            + '<div style="width:100%;height:100%;border-radius:999px;overflow:hidden;background:#F3F1EC;">'
+            + '<div style="position:relative;width:30px;height:30px;border-radius:999px;background:#FFFFFF;padding:2px;box-shadow:0 4px 12px rgba(20,46,38,0.16),0 1px 2px rgba(20,46,38,0.08);border:1.5px solid ' + accent + ';">'
+            + '<div style="width:100%;height:100%;border-radius:999px;overflow:hidden;background:#FAF9F5;">'
             + '<img src="' + escapeHtml(site.coverImage) + '" alt="" style="width:100%;height:100%;object-fit:cover;display:block;" />'
             + '</div>'
-            + '<span style="position:absolute;bottom:-2px;right:-2px;width:9px;height:9px;border-radius:999px;background:' + accent + ';border:1.5px solid #FAF9F6;"></span>'
+            + '<span style="position:absolute;bottom:-2px;right:-2px;width:9px;height:9px;border-radius:999px;background:' + accent + ';border:1.5px solid #FFFFFF;"></span>'
             + '</div>'
             + '</div>';
           return el;
         }
 
-        // Refined Editorial Teardrop Photo Pin — harmonized with #FAF9F6 & #B93815
+        // Sunlit Indochine Teardrop Photo Pin — crisp Pure White frame + Emerald badge
         el.innerHTML = '<div class="shg-pin-badge" style="display:inline-flex;flex-direction:column;align-items:center;user-select:none;">'
-          + '<div style="position:relative;width:34px;height:34px;border-radius:999px;background:#FAF9F6;padding:2.5px;box-shadow:0 6px 14px rgba(20,20,19,0.20),0 1px 3px rgba(20,20,19,0.10);border:1px solid rgba(20,20,19,0.08);">'
-          + '<div style="width:100%;height:100%;border-radius:999px;overflow:hidden;background:#F3F1EC;">'
+          + '<div style="position:relative;width:34px;height:34px;border-radius:999px;background:#FFFFFF;padding:2.5px;box-shadow:0 6px 14px rgba(20,46,38,0.16),0 1px 3px rgba(20,46,38,0.08);border:1px solid rgba(22,110,83,0.18);">'
+          + '<div style="width:100%;height:100%;border-radius:999px;overflow:hidden;background:#FAF9F5;">'
           + '<img src="' + escapeHtml(site.coverImage) + '" alt="" style="width:100%;height:100%;object-fit:cover;display:block;" />'
           + '</div>'
-          + '<span style="position:absolute;bottom:-3px;right:-3px;display:inline-flex;align-items:center;justify-content:center;min-width:16px;height:16px;padding:0 3.5px;border-radius:999px;background:' + accent + ';color:#FAF9F6;border:1.5px solid #FAF9F6;font-size:8.5px;font-weight:700;line-height:1;box-shadow:0 2px 5px rgba(20,20,19,0.20);">'
+          + '<span style="position:absolute;bottom:-3px;right:-3px;display:inline-flex;align-items:center;justify-content:center;min-width:16px;height:16px;padding:0 3.5px;border-radius:999px;background:' + accent + ';color:#FFFFFF;border:1.5px solid #FFFFFF;font-size:8.5px;font-weight:700;line-height:1;box-shadow:0 2px 5px rgba(20,46,38,0.18);">'
           + badgeText
           + '</span>'
           + '</div>'
-          + '<div style="width:0;height:0;border-left:5px solid transparent;border-right:5px solid transparent;border-top:7px solid #FAF9F6;margin-top:-2px;filter:drop-shadow(0 2px 2px rgba(20,20,19,0.16));"></div>'
+          + '<div style="width:0;height:0;border-left:5px solid transparent;border-right:5px solid transparent;border-top:7px solid #FFFFFF;margin-top:-2px;filter:drop-shadow(0 2px 2px rgba(20,46,38,0.14));"></div>'
           + '<div class="shg-teardrop-shadow"></div>'
           + '</div>';
         return el;
@@ -610,9 +612,11 @@ function buildExplorerMapHtml(
         var el = document.createElement('div');
         el.style.cursor = 'pointer';
         el.style.zIndex = '24';
-        var bg = allVisited ? '#047857' : '#B93815';
+        var bg = allVisited ? '#157347' : '#166E53';
+        var borderCol = '#FFFFFF';
+        var haloCol = allVisited ? 'rgba(21,115,71,0.18)' : 'rgba(22,110,83,0.22)';
         var size = count >= 15 ? 40 : (count >= 6 ? 36 : 32);
-        el.innerHTML = '<div class="shg-pin-badge" style="display:inline-flex;align-items:center;justify-content:center;width:' + size + 'px;height:' + size + 'px;border-radius:999px;background:' + bg + ';color:#FAF9F6;border:2.5px solid #FAF9F6;box-shadow:0 6px 16px rgba(20,20,19,0.22),0 0 0 4px rgba(185,56,21,0.14);font-size:12px;font-weight:800;letter-spacing:-0.02em;user-select:none;">'
+        el.innerHTML = '<div class="shg-pin-badge" style="display:inline-flex;align-items:center;justify-content:center;width:' + size + 'px;height:' + size + 'px;border-radius:999px;background:' + bg + ';color:#FFFFFF;border:2.2px solid ' + borderCol + ';box-shadow:0 6px 16px rgba(20,46,38,0.20),0 0 0 4px ' + haloCol + ';font-size:12px;font-weight:800;letter-spacing:-0.02em;user-select:none;">'
           + String(count)
           + '</div>';
         return el;
@@ -623,14 +627,14 @@ function buildExplorerMapHtml(
         el.style.cursor = 'pointer';
         el.style.zIndex = '9';
         var isOverture = res.source === 'overture';
-        var starColor = isOverture ? '#B45309' : '#B93815';
+        var starColor = isOverture ? '#D99B26' : '#166E53';
         if (asDot) {
-          el.innerHTML = '<div class="shg-pin-badge" style="width:11px;height:11px;border-radius:999px;background:' + starColor + ';border:2px solid #FAF9F6;box-shadow:0 2px 6px rgba(20,20,19,0.22);"></div>';
+          el.innerHTML = '<div class="shg-pin-badge" style="width:11px;height:11px;border-radius:999px;background:' + starColor + ';border:2px solid #FFFFFF;box-shadow:0 2px 6px rgba(20,46,38,0.20);"></div>';
           return el;
         }
-        // Unified Warm-Ivory Glass Pill for eateries (matches #FAF9F6 & #141413)
-        el.innerHTML = '<div class="shg-pin-badge" style="display:inline-flex;align-items:center;gap:3px;padding:2.5px 7px;border-radius:999px;background:rgba(250,249,246,0.94);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);color:#141413;border:1px solid rgba(20,20,19,0.10);box-shadow:0 3px 9px rgba(20,20,19,0.13),0 1px 2px rgba(20,20,19,0.06);font-size:9.5px;font-weight:700;letter-spacing:-0.01em;white-space:nowrap;">'
-          + '<span style="color:' + starColor + ';font-size:9px;line-height:1;">★</span>'
+        // Bright Pure White Glass Pill for eateries
+        el.innerHTML = '<div class="shg-pin-badge" style="display:inline-flex;align-items:center;gap:3px;padding:2.5px 7px;border-radius:999px;background:rgba(255,255,255,0.96);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);color:#142E26;border:1px solid #E2E8E4;box-shadow:0 3px 9px rgba(20,46,38,0.12),0 1px 2px rgba(20,46,38,0.06);font-size:9.5px;font-weight:700;letter-spacing:-0.01em;white-space:nowrap;">'
+          + '<span style="color:#D99B26;font-size:9px;line-height:1;">★</span>'
           + '<span>' + Number(res.rating).toFixed(1) + '</span>'
           + '</div>';
         return el;
@@ -662,8 +666,8 @@ function buildExplorerMapHtml(
         el.style.width = '34px';
         el.style.height = '34px';
         el.innerHTML = '<span class="shg-dest-pulse"></span>'
-          + '<span style="position:relative;width:20px;height:20px;border-radius:9999px;background:#1D4ED8;border:3.5px solid #FFFFFF;box-shadow:0 4px 12px rgba(29,78,216,0.55);display:flex;align-items:center;justify-content:center;">'
-          + '<span style="width:6px;height:6px;border-radius:9999px;background:#FFFFFF;"></span>'
+          + '<span style="position:relative;width:22px;height:22px;border-radius:9999px;background:#166E53;border:3px solid #FFFFFF;box-shadow:0 4px 12px rgba(20,46,38,0.34);display:flex;align-items:center;justify-content:center;">'
+          + '<span style="width:6px;height:6px;border-radius:9999px;background:#FFE082;"></span>'
           + '</span>';
         return el;
       }
@@ -1054,10 +1058,10 @@ function buildExplorerMapHtml(
 
           // Teardrop pointer tip
           ctx.save();
-          ctx.shadowColor = 'rgba(20, 20, 19, 0.22)';
+          ctx.shadowColor = 'rgba(20, 46, 38, 0.18)';
           ctx.shadowBlur = 10;
           ctx.shadowOffsetY = 4;
-          ctx.fillStyle = '#FAF9F6';
+          ctx.fillStyle = '#FFFFFF';
           ctx.beginPath();
           ctx.moveTo(cx - 10, cy + r - 5);
           ctx.lineTo(cx, h - 8);
@@ -1065,20 +1069,20 @@ function buildExplorerMapHtml(
           ctx.closePath();
           ctx.fill();
 
-          // Outer warm-ivory medallion frame
+          // Outer pure-white medallion frame
           ctx.beginPath();
           ctx.arc(cx, cy, r, 0, Math.PI * 2);
           ctx.fill();
           ctx.restore();
 
-          // Hairline rim
-          ctx.strokeStyle = 'rgba(20, 20, 19, 0.12)';
+          // Subtle emerald rim
+          ctx.strokeStyle = 'rgba(22, 110, 83, 0.22)';
           ctx.lineWidth = 1.5;
           ctx.beginPath();
           ctx.arc(cx, cy, r - 0.75, 0, Math.PI * 2);
           ctx.stroke();
 
-          // Inner circular photo or warm fallback icon
+          // Inner circular photo or sunlit fallback icon
           var ir = r - 5;
           ctx.save();
           ctx.beginPath();
@@ -1092,7 +1096,7 @@ function buildExplorerMapHtml(
             var dh = ih * scale;
             ctx.drawImage(img, cx - dw / 2, cy - dh / 2, dw, dh);
           } else {
-            ctx.fillStyle = '#F3F1EC';
+            ctx.fillStyle = '#FAF9F5';
             ctx.fillRect(cx - ir, cy - ir, ir * 2, ir * 2);
             ctx.fillStyle = accent;
             ctx.beginPath();
@@ -1109,10 +1113,10 @@ function buildExplorerMapHtml(
             ctx.beginPath();
             ctx.arc(bx, by, 13, 0, Math.PI * 2);
             ctx.fill();
-            ctx.strokeStyle = '#FAF9F6';
+            ctx.strokeStyle = '#FFFFFF';
             ctx.lineWidth = 2.6;
             ctx.stroke();
-            ctx.fillStyle = '#FAF9F6';
+            ctx.fillStyle = '#FFFFFF';
             ctx.font = '700 13px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
             ctx.textAlign = 'center';
             ctx.textBaseline = 'middle';
@@ -1135,10 +1139,10 @@ function buildExplorerMapHtml(
           var rad = ph / 2;
 
           ctx.save();
-          ctx.shadowColor = 'rgba(20, 20, 19, 0.16)';
+          ctx.shadowColor = 'rgba(20, 46, 38, 0.14)';
           ctx.shadowBlur = 7;
           ctx.shadowOffsetY = 2;
-          ctx.fillStyle = 'rgba(250, 249, 246, 0.96)';
+          ctx.fillStyle = 'rgba(255, 255, 255, 0.96)';
           ctx.beginPath();
           ctx.moveTo(x + rad, y);
           ctx.lineTo(x + pw - rad, y);
@@ -1151,7 +1155,7 @@ function buildExplorerMapHtml(
           ctx.fill();
           ctx.restore();
 
-          ctx.strokeStyle = 'rgba(20, 20, 19, 0.12)';
+          ctx.strokeStyle = '#E2E8E4';
           ctx.lineWidth = 1.5;
           ctx.stroke();
 
@@ -1178,7 +1182,7 @@ function buildExplorerMapHtml(
           var rad = ph / 2;
 
           ctx.save();
-          ctx.fillStyle = '#F7F6F2';
+          ctx.fillStyle = '#FFFFFF';
           ctx.beginPath();
           ctx.moveTo(x + rad, y);
           ctx.lineTo(x + pw - rad, y);
@@ -1189,18 +1193,18 @@ function buildExplorerMapHtml(
           ctx.arcTo(x, y, x + rad, y, rad);
           ctx.closePath();
           ctx.fill();
-          ctx.strokeStyle = '#E2DFD7';
+          ctx.strokeStyle = '#E2E8E4';
           ctx.lineWidth = 2;
           ctx.stroke();
           ctx.restore();
 
           // Chấm nhỏ tinh tế + chữ "Đang phát triển" sắc nét chuẩn tiếng Việt
-          ctx.fillStyle = '#B93815';
+          ctx.fillStyle = '#166E53';
           ctx.beginPath();
           ctx.arc(x + 26, y + ph / 2, 5, 0, Math.PI * 2);
           ctx.fill();
 
-          ctx.fillStyle = '#6B6860';
+          ctx.fillStyle = '#3E564E';
           ctx.font = '700 22px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
           ctx.textAlign = 'left';
           ctx.textBaseline = 'middle';
@@ -1211,16 +1215,16 @@ function buildExplorerMapHtml(
         function ensureMarkerSprites() {
           try {
             if (!map.hasImage('shg-pin-default')) {
-              map.addImage('shg-pin-default', drawPinCanvas(null, '#B93815', ''), { pixelRatio: 2 });
+              map.addImage('shg-pin-default', drawPinCanvas(null, '#166E53', ''), { pixelRatio: 2 });
             }
             if (!map.hasImage('shg-pin-visited')) {
-              map.addImage('shg-pin-visited', drawPinCanvas(null, '#047857', '✓'), { pixelRatio: 2 });
+              map.addImage('shg-pin-visited', drawPinCanvas(null, '#157347', '✓'), { pixelRatio: 2 });
             }
             if (!map.hasImage('shg-res-pill-curated')) {
-              map.addImage('shg-res-pill-curated', drawRestaurantPillCanvas('#B93815'), { pixelRatio: 2 });
+              map.addImage('shg-res-pill-curated', drawRestaurantPillCanvas('#D99B26'), { pixelRatio: 2 });
             }
             if (!map.hasImage('shg-res-pill-overture')) {
-              map.addImage('shg-res-pill-overture', drawRestaurantPillCanvas('#B45309'), { pixelRatio: 2 });
+              map.addImage('shg-res-pill-overture', drawRestaurantPillCanvas('#D99B26'), { pixelRatio: 2 });
             }
             if (!map.hasImage('shg-outside-vn-badge')) {
               map.addImage('shg-outside-vn-badge', drawOutsideVnBadgeCanvas(), { pixelRatio: 2 });
@@ -1307,7 +1311,7 @@ function buildExplorerMapHtml(
         }
 
         function registerSiteSpriteFromImgImmediate(site, spriteId, imgObj) {
-          var accent = site.isVisited ? '#047857' : '#B93815';
+          var accent = site.isVisited ? '#157347' : '#166E53';
           var badge = site.isVisited ? '✓' : String(site.index);
           try {
             if (styleReady && !map.hasImage(spriteId)) {
@@ -1448,45 +1452,45 @@ function buildExplorerMapHtml(
           if (isDark) {
             return {
               maskColor: '#0B0F17',
-              maskOpacity: 0.64,
-              featherColor: '#000000',
-              featherOpacity: 0.24,
-              casingColor: 'rgba(250, 249, 246, 0.30)',
-              lineColor: '#E07A5F',
+              maskOpacity: 0.62,
+              featherColor: '#142E26',
+              featherOpacity: 0.22,
+              casingColor: 'rgba(255, 255, 255, 0.30)',
+              lineColor: '#20A478',
               lineOpacity: 0.88
             };
           }
           if (isDusk) {
             return {
-              maskColor: '#EBE3D7',
-              maskOpacity: 0.76,
-              featherColor: '#8C7A68',
-              featherOpacity: 0.16,
-              casingColor: '#FAF9F6',
-              lineColor: '#B93815',
-              lineOpacity: 0.84
+              maskColor: '#EDE7DC',
+              maskOpacity: 0.72,
+              featherColor: '#667B73',
+              featherOpacity: 0.14,
+              casingColor: '#FFFFFF',
+              lineColor: '#166E53',
+              lineOpacity: 0.72
             };
           }
           if (isDawn) {
             return {
-              maskColor: '#F3EAE2',
-              maskOpacity: 0.76,
-              featherColor: '#9A8479',
-              featherOpacity: 0.14,
-              casingColor: '#FAF9F6',
-              lineColor: '#B93815',
-              lineOpacity: 0.82
+              maskColor: '#F5F2EA',
+              maskOpacity: 0.72,
+              featherColor: '#667B73',
+              featherOpacity: 0.12,
+              casingColor: '#FFFFFF',
+              lineColor: '#166E53',
+              lineOpacity: 0.72
             };
           }
-          // Warm Alabaster Frosted Veil — harmonized 1:1 with app parchment #FAF9F6 & terracotta #B93815
+          // Sunlit Pearl Frosted Veil — harmonized 1:1 with #FAF9F5, #FFFFFF & #166E53
           return {
-            maskColor: '#F4F2EC',
-            maskOpacity: 0.78,
-            featherColor: '#8A877F',
-            featherOpacity: 0.14,
-            casingColor: '#FAF9F6',
-            lineColor: '#B93815',
-            lineOpacity: 0.82
+            maskColor: '#FAF9F5',
+            maskOpacity: 0.74,
+            featherColor: '#667B73',
+            featherOpacity: 0.12,
+            casingColor: '#FFFFFF',
+            lineColor: '#166E53',
+            lineOpacity: 0.74
           };
         }
 
@@ -1531,7 +1535,7 @@ function buildExplorerMapHtml(
               type: 'fill',
               source: 'shg-outside-vn-mask',
               paint: {
-                'fill-color': '#FFFFFF',
+                'fill-color': '#FAF9F5',
                 'fill-opacity': 1
               }
             }, topSlotProps));
@@ -1551,9 +1555,9 @@ function buildExplorerMapHtml(
               source: 'shg-outside-vn-border',
               layout: { 'line-join': 'round', 'line-cap': 'round' },
               paint: {
-                'line-color': '#B93815',
+                'line-color': '#166E53',
                 'line-width': 1.5,
-                'line-opacity': 0.72
+                'line-opacity': 0.55
               }
             }, topSlotProps));
           }
@@ -1636,8 +1640,8 @@ function buildExplorerMapHtml(
               type: 'fill',
               source: 'shg-radius',
               paint: {
-                'fill-color': '#B93815',
-                'fill-opacity': 0.045
+                'fill-color': '#166E53',
+                'fill-opacity': 0.06
               }
             }, slotProps));
             map.addLayer(Object.assign({
@@ -1645,41 +1649,37 @@ function buildExplorerMapHtml(
               type: 'line',
               source: 'shg-radius',
               paint: {
-                'line-color': '#B93815',
+                'line-color': '#166E53',
                 'line-width': 1.25,
                 'line-dasharray': [4, 4],
-                'line-opacity': 0.48
+                'line-opacity': 0.55
               }
             }, slotProps));
           }
 
           if (!map.getSource('shg-route')) {
-            var isDarkBasemap =
-              currentTile.id === 'mapbox_satellite' ||
-              currentTile.id === 'satellite' ||
-              currentLightPreset === 'night';
-            var routeOuterColor = isDarkBasemap ? '#075985' : '#1E3A8A';
-            var routeCoreColor = isDarkBasemap ? '#38BDF8' : '#2563EB';
-            var routeAccentColor = isDarkBasemap ? '#E0F2FE' : '#DBEAFE';
+            var routeOuterColor = '#0E4D39';
+            var routeCoreColor = '#20A478';
+            var routeAccentColor = '#FFFFFF';
 
             map.addSource('shg-route', {
               type: 'geojson',
               data: { type: 'FeatureCollection', features: [] }
             });
-            // Soft outer halo so route separates crisply from roads & 3D buildings
+            // Soft outer Emerald halo so route separates crisply from roads & 3D buildings
             map.addLayer(Object.assign({
               id: 'shg-route-halo',
               type: 'line',
               source: 'shg-route',
               layout: { 'line-join': 'round', 'line-cap': 'round' },
               paint: {
-                'line-color': isDarkBasemap ? 'rgba(56, 189, 248, 0.28)' : 'rgba(37, 99, 235, 0.20)',
+                'line-color': 'rgba(22, 110, 83, 0.26)',
                 'line-width': ['interpolate', ['linear'], ['zoom'], 9, 13, 14, 17, 18, 22],
                 'line-blur': 3,
-                'line-opacity': 0.9
+                'line-opacity': 0.92
               }
             }, topSlotProps));
-            // Crisp dark-cobalt border casing (never blends into white/cream roads!)
+            // Crisp Deep Emerald outer casing (#0E4D39)
             map.addLayer(Object.assign({
               id: 'shg-route-casing',
               type: 'line',
@@ -1691,7 +1691,7 @@ function buildExplorerMapHtml(
                 'line-opacity': 0.98
               }
             }, topSlotProps));
-            // Vibrant Google/Apple-Maps-grade navigation cobalt core
+            // Luminous Heritage Emerald core (#20A478)
             map.addLayer(Object.assign({
               id: 'shg-route-core',
               type: 'line',
@@ -1703,7 +1703,7 @@ function buildExplorerMapHtml(
                 'line-opacity': 1
               }
             }, topSlotProps));
-            // Walking breadcrumb dots (shown for walking mode; subtle centerline highlight for motorbike/car)
+            // Crisp Pure White walking breadcrumb dots
             map.addLayer(Object.assign({
               id: 'shg-route-dashes',
               type: 'line',
@@ -1711,9 +1711,9 @@ function buildExplorerMapHtml(
               layout: { 'line-join': 'round', 'line-cap': 'round' },
               paint: {
                 'line-color': routeAccentColor,
-                'line-width': ['interpolate', ['linear'], ['zoom'], 9, 1.8, 14, 2.4, 18, 3.0],
-                'line-dasharray': [0.25, 2.4],
-                'line-opacity': 0.92
+                'line-width': ['interpolate', ['linear'], ['zoom'], 9, 1.8, 14, 2.2, 18, 2.8],
+                'line-dasharray': [0.25, 2.6],
+                'line-opacity': 0.78
               }
             }, topSlotProps));
           }
@@ -1743,14 +1743,14 @@ function buildExplorerMapHtml(
               filter: ['!=', ['get', 'isSelectedSite'], 1],
               paint: {
                 'circle-radius': ['interpolate', ['linear'], ['zoom'], 12.8, 3.2, 14.8, 5.2],
-                'circle-color': ['case', ['==', ['get', 'isOverture'], 1], '#B45309', '#B93815'],
+                'circle-color': ['case', ['==', ['get', 'isOverture'], 1], '#D99B26', '#166E53'],
                 'circle-stroke-width': 1.8,
-                'circle-stroke-color': '#FAF9F6',
+                'circle-stroke-color': '#FFFFFF',
                 'circle-opacity': ['interpolate', ['linear'], ['zoom'], 12.8, 0, 13.3, 0.92, 14.9, 0.92, 15.3, 0],
                 'circle-stroke-opacity': ['interpolate', ['linear'], ['zoom'], 12.8, 0, 13.3, 0.95, 14.9, 0.95, 15.3, 0]
               }
             }, topSlotProps));
-            // Street zoom (>= 15.0): crisp GPU Warm-Ivory Rating Pills with automatic WebGL collision detection
+            // Street zoom (>= 15.0): crisp GPU Pure-White Rating Pills with automatic WebGL collision detection
             map.addLayer(Object.assign({
               id: 'shg-res-pills',
               type: 'symbol',
@@ -1769,7 +1769,7 @@ function buildExplorerMapHtml(
                 'symbol-sort-key': ['*', -1, ['get', 'rating']]
               }, gpuTextFontProps),
               paint: {
-                'text-color': '#141413'
+                'text-color': '#142E26'
               }
             }, topSlotProps));
             // Selected site's nearby restaurants ALWAYS appear immediately at any zoom
@@ -1790,7 +1790,7 @@ function buildExplorerMapHtml(
                 'text-allow-overlap': false
               }, gpuTextFontProps),
               paint: {
-                'text-color': '#141413'
+                'text-color': '#142E26'
               }
             }, topSlotProps));
           }
@@ -1813,7 +1813,7 @@ function buildExplorerMapHtml(
               source: 'shg-sites-src',
               filter: ['has', 'point_count'],
               paint: {
-                'circle-color': ['case', ['==', ['get', 'visitedCount'], ['get', 'point_count']], 'rgba(4, 120, 87, 0.16)', 'rgba(185, 56, 21, 0.16)'],
+                'circle-color': ['case', ['==', ['get', 'visitedCount'], ['get', 'point_count']], 'rgba(21, 115, 71, 0.20)', 'rgba(22, 110, 83, 0.22)'],
                 'circle-radius': ['step', ['get', 'point_count'], 21, 8, 24, 18, 27]
               }
             }, topSlotProps));
@@ -1823,10 +1823,10 @@ function buildExplorerMapHtml(
               source: 'shg-sites-src',
               filter: ['has', 'point_count'],
               paint: {
-                'circle-color': ['case', ['==', ['get', 'visitedCount'], ['get', 'point_count']], '#047857', '#B93815'],
+                'circle-color': ['case', ['==', ['get', 'visitedCount'], ['get', 'point_count']], '#157347', '#166E53'],
                 'circle-radius': ['step', ['get', 'point_count'], 15, 8, 17.5, 18, 20],
                 'circle-stroke-width': 2.4,
-                'circle-stroke-color': '#FAF9F6'
+                'circle-stroke-color': '#FFFFFF'
               }
             }, topSlotProps));
             map.addLayer(Object.assign({
@@ -1840,7 +1840,7 @@ function buildExplorerMapHtml(
                 'text-allow-overlap': true
               }, gpuTextFontProps),
               paint: {
-                'text-color': '#FAF9F6'
+                'text-color': '#FFFFFF'
               }
             }, topSlotProps));
             map.addLayer(Object.assign({
@@ -1964,29 +1964,20 @@ function buildExplorerMapHtml(
             }]
           });
 
-          // Tinh chỉnh màu & nét tuyến theo phương tiện & nền bản đồ (sáng / đêm / vệ tinh)
+          // Tinh chỉnh nét tuyến kép Ngọc lục bảo đậm (#0E4D39) + Ngọc sáng (#20A478) nổi bật trên mọi nền bản đồ
           try {
-            var isDarkMap =
-              currentTile.id === 'mapbox_satellite' ||
-              currentTile.id === 'satellite' ||
-              currentLightPreset === 'night';
             var mode = route.travelMode || 'walking';
-            var coreHex = isDarkMap
-              ? (mode === 'car' ? '#60A5FA' : '#38BDF8')
-              : (mode === 'car' ? '#1D4ED8' : '#2563EB');
-            var casingHex = isDarkMap ? '#082F49' : '#1E3A8A';
             if (map.getLayer('shg-route-core')) {
-              map.setPaintProperty('shg-route-core', 'line-color', coreHex);
+              map.setPaintProperty('shg-route-core', 'line-color', '#20A478');
             }
             if (map.getLayer('shg-route-casing')) {
-              map.setPaintProperty('shg-route-casing', 'line-color', casingHex);
+              map.setPaintProperty('shg-route-casing', 'line-color', '#0E4D39');
             }
             if (map.getLayer('shg-route-dashes')) {
-              // Đi bộ hiển thị chấm bước chân rõ nét; xe máy/ô tô hiển thị dải liền mạch sạch mắt
               map.setPaintProperty(
                 'shg-route-dashes',
                 'line-opacity',
-                mode === 'walking' ? 0.92 : 0.22
+                mode === 'walking' ? 0.78 : 0
               );
             }
           } catch (e) {}
@@ -2848,15 +2839,15 @@ function buildExplorerMapHtml(
                 color: '#FFFFFF',
                 weight: 3,
                 opacity: 0.9,
-                fillColor: '#F3F0E9',
-                fillOpacity: 0.72,
+                fillColor: '#FAF9F5',
+                fillOpacity: 0.74,
                 interactive: false
               }).addTo(maskLayer);
               hcmcHoles.forEach(function(hole) {
                 L.polyline(hole, {
-                  color: '#B93815',
+                  color: '#166E53',
                   weight: 1.8,
-                  opacity: 0.85,
+                  opacity: 0.8,
                   interactive: false
                 }).addTo(maskLayer);
               });
@@ -2865,10 +2856,10 @@ function buildExplorerMapHtml(
               return ring.map(function(pt) { return [pt[1], pt[0]]; });
             });
             L.polygon([outer].concat(vnHoles), {
-              color: '#B93815',
+              color: '#166E53',
               weight: 1.5,
-              opacity: 0.75,
-              fillColor: '#FFFFFF',
+              opacity: 0.55,
+              fillColor: '#FAF9F5',
               fillOpacity: 1.0,
               interactive: false
             }).addTo(maskLayer);
@@ -2878,7 +2869,7 @@ function buildExplorerMapHtml(
                 interactive: false,
                 icon: L.divIcon({
                   className: 'custom-heritage-marker',
-                  html: '<div style="display:inline-flex;align-items:center;gap:5px;padding:4px 10px;border-radius:999px;background:#F7F6F2;border:1px solid #E2DFD7;color:#6B6860;font-size:11px;font-weight:700;white-space:nowrap;"><span style="width:6px;height:6px;border-radius:999px;background:#B93815;"></span>Đang phát triển</div>',
+                  html: '<div style="display:inline-flex;align-items:center;gap:5px;padding:4px 10px;border-radius:999px;background:#FFFFFF;border:1px solid #E2E8E4;color:#3E564E;font-size:11px;font-weight:700;white-space:nowrap;"><span style="width:6px;height:6px;border-radius:999px;background:#166E53;"></span>Đang phát triển</div>',
                   iconSize: [124, 26],
                   iconAnchor: [62, 13]
                 })
@@ -2952,8 +2943,8 @@ function buildExplorerMapHtml(
             }
             routeLayer.clearLayers();
             if (state.route && Array.isArray(state.route.coordinates) && state.route.coordinates.length > 1) {
-              L.polyline(state.route.coordinates, { color: '#FAF9F6', weight: 9 }).addTo(routeLayer);
-              L.polyline(state.route.coordinates, { color: '#B93815', weight: 5 }).addTo(routeLayer);
+              L.polyline(state.route.coordinates, { color: '#0E4D39', weight: 9 }).addTo(routeLayer);
+              L.polyline(state.route.coordinates, { color: '#20A478', weight: 5 }).addTo(routeLayer);
             }
           };
 
@@ -3036,15 +3027,15 @@ function buildExplorerMapHtml(
 function renderStepIcon(maneuverType: RouteStep['maneuverType']) {
   switch (maneuverType) {
     case 'turn-left':
-      return <CornerUpLeft size={14} color={COLORS.gpsBlue} />;
+      return <CornerUpLeft size={14} color={COLORS.ink} />;
     case 'turn-right':
-      return <CornerUpRight size={14} color={COLORS.gpsBlue} />;
+      return <CornerUpRight size={14} color={COLORS.ink} />;
     case 'arrive':
       return <Flag size={14} color={COLORS.visited} />;
     case 'depart':
-      return <Navigation size={14} color={COLORS.gpsBlue} />;
+      return <Navigation size={14} color={COLORS.accentDeep} />;
     default:
-      return <ArrowUp size={14} color={COLORS.gpsBlue} />;
+      return <ArrowUp size={14} color={COLORS.ink} />;
   }
 }
 
@@ -3763,11 +3754,11 @@ export const MapExplorer: React.FC<MapExplorerProps> = React.memo(({
               >
                 {autoLightByTime && <View style={styles.realtimeClockDot} />}
                 {lightPreset === 'dawn' ? (
-                  <Sunrise size={12} color={COLORS.accent} />
+                  <Sunrise size={12} color={COLORS.accentDeep} />
                 ) : lightPreset === 'day' ? (
-                  <Sun size={12} color="#D97706" />
+                  <Sun size={12} color={COLORS.amberStar} />
                 ) : lightPreset === 'dusk' ? (
-                  <Sunset size={12} color="#C2410C" />
+                  <Sunset size={12} color={COLORS.accentDeep} />
                 ) : (
                   <Moon size={11.5} color="#FDE68A" />
                 )}
@@ -3858,11 +3849,11 @@ export const MapExplorer: React.FC<MapExplorerProps> = React.memo(({
                 }
               >
                 {lightPreset === 'dawn' ? (
-                  <Sunrise size={16} color={COLORS.accent} />
+                  <Sunrise size={16} color={COLORS.accentDeep} />
                 ) : lightPreset === 'day' ? (
-                  <Sun size={16} color="#D97706" />
+                  <Sun size={16} color={COLORS.amberStar} />
                 ) : lightPreset === 'dusk' ? (
-                  <Sunset size={16} color="#C2410C" />
+                  <Sunset size={16} color={COLORS.accentDeep} />
                 ) : (
                   <Moon size={15} color={COLORS.ink} />
                 )}
@@ -3919,7 +3910,7 @@ export const MapExplorer: React.FC<MapExplorerProps> = React.memo(({
                   >
                     {tile.label}
                   </Text>
-                  {active && <Check size={14} color={COLORS.accent} />}
+                  {active && <Check size={14} color={COLORS.accentDeep} />}
                 </TouchableOpacity>
               );
             })}
@@ -3993,7 +3984,7 @@ export const MapExplorer: React.FC<MapExplorerProps> = React.memo(({
           {activeRoute ? (
             <Compass
               size={19}
-              color={isFollowingNav ? COLORS.white : COLORS.accent}
+              color={isFollowingNav ? COLORS.onAccent : COLORS.accentDeep}
             />
           ) : (
             <LocateFixed size={19} color={COLORS.ink} />
@@ -4009,7 +4000,7 @@ export const MapExplorer: React.FC<MapExplorerProps> = React.memo(({
             onPress={handleRecenterNav3D}
             style={styles.recenterNavBtn}
           >
-            <Compass size={15} color={COLORS.white} />
+            <Compass size={15} color={COLORS.onAccent} />
             <Text style={styles.recenterNavText}>Bám theo hướng đi 3D</Text>
           </TouchableOpacity>
         </View>
@@ -4019,7 +4010,7 @@ export const MapExplorer: React.FC<MapExplorerProps> = React.memo(({
       {isRoutingLoading && (
         <View style={styles.loadingWrap} pointerEvents="none">
           <View style={styles.loadingPill}>
-            <ActivityIndicator size="small" color={COLORS.gpsBlue} />
+            <ActivityIndicator size="small" color={COLORS.accentDeep} />
             <Text style={styles.loadingText}>
               Đang tính lộ trình đi bộ trên bản đồ…
             </Text>
@@ -4064,7 +4055,7 @@ export const MapExplorer: React.FC<MapExplorerProps> = React.memo(({
                 </Text>
 
                 <View style={styles.previewMetricsRow}>
-                  <Footprints size={12} color={COLORS.accent} />
+                  <Footprints size={12} color={COLORS.accentDeep} />
                   <Text style={styles.previewMetricStrong}>
                     {formatWalkingDuration(focusedSiteMetrics.walkingSecs)}
                   </Text>
@@ -4080,7 +4071,7 @@ export const MapExplorer: React.FC<MapExplorerProps> = React.memo(({
                     onPress={() => onSelectSite(focusedSite)}
                     style={styles.btnDark}
                   >
-                    <Volume2 size={13} color={COLORS.white} />
+                    <Volume2 size={13} color={COLORS.accentDeep} />
                     <Text style={styles.btnDarkText}>Thuyết minh</Text>
                   </TouchableOpacity>
                   <TouchableOpacity
@@ -4088,7 +4079,7 @@ export const MapExplorer: React.FC<MapExplorerProps> = React.memo(({
                     onPress={() => onStartRouteToSite(focusedSite)}
                     style={styles.btnAccent}
                   >
-                    <Navigation size={13} color={COLORS.white} />
+                    <Navigation size={13} color={COLORS.onAccent} />
                     <Text style={styles.btnAccentText}>Dẫn đường</Text>
                   </TouchableOpacity>
                 </View>
@@ -4159,10 +4150,10 @@ export const MapExplorer: React.FC<MapExplorerProps> = React.memo(({
                   focusedRestaurant.parentSite
                 )
               }
-              style={[styles.btnDark, { marginTop: SPACING.sm, paddingVertical: 10 }]}
+              style={[styles.btnAccent, { marginTop: SPACING.sm, paddingVertical: 10 }]}
             >
-              <Navigation size={14} color={COLORS.white} />
-              <Text style={styles.btnDarkText}>Chỉ đường đi bộ tới quán</Text>
+              <Navigation size={14} color={COLORS.onAccent} />
+              <Text style={styles.btnAccentText}>Chỉ đường đi bộ tới quán</Text>
             </TouchableOpacity>
           </View>
         </View>
@@ -4174,7 +4165,7 @@ export const MapExplorer: React.FC<MapExplorerProps> = React.memo(({
           <View style={styles.navHudCard}>
             <View style={styles.navHeaderRow}>
               <View style={styles.navIconBadge}>
-                <Navigation size={16} color={COLORS.white} />
+                <Navigation size={16} color={COLORS.onAccent} />
               </View>
 
               <View style={styles.navTitleBlock}>
@@ -4282,7 +4273,7 @@ export const MapExplorer: React.FC<MapExplorerProps> = React.memo(({
                   onPress={onFinishWalkAndCheckIn}
                   style={styles.navPrimaryBtn}
                 >
-                  <Check size={14} color={COLORS.white} />
+                  <Check size={14} color={COLORS.onAccent} />
                   <Text style={styles.navPrimaryBtnText} numberOfLines={1}>
                     Đã đến · Check-in
                   </Text>
@@ -4295,7 +4286,7 @@ export const MapExplorer: React.FC<MapExplorerProps> = React.memo(({
                 style={styles.navExternalBtn}
                 accessibilityLabel="Mở tuyến trên OpenStreetMap"
               >
-                <ExternalLink size={14} color={COLORS.gpsBlue} />
+                <ExternalLink size={14} color={COLORS.ink} />
               </TouchableOpacity>
             </View>
 
@@ -4442,7 +4433,7 @@ const styles = StyleSheet.create({
   root: {
     flex: 1,
     minHeight: 440,
-    backgroundColor: '#F2F0EA',
+    backgroundColor: COLORS.bg,
     position: 'relative',
     overflow: 'hidden',
   },
@@ -4455,7 +4446,7 @@ const styles = StyleSheet.create({
   },
   webView: {
     flex: 1,
-    backgroundColor: '#F2F0EA',
+    backgroundColor: COLORS.bg,
   },
   bootCenter: {
     flex: 1,
@@ -4474,10 +4465,10 @@ const styles = StyleSheet.create({
   scopeSegmentedPill: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: 'rgba(250, 249, 246, 0.92)',
+    backgroundColor: 'rgba(255, 255, 255, 0.95)',
     borderRadius: RADII.pill,
     borderWidth: 1,
-    borderColor: 'rgba(20, 20, 19, 0.08)',
+    borderColor: COLORS.border,
     padding: 3.5,
     gap: 3,
     ...(Platform.OS === 'web'
@@ -4494,7 +4485,7 @@ const styles = StyleSheet.create({
     borderRadius: RADII.pill,
   },
   scopeSegBtnActive: {
-    backgroundColor: COLORS.ink,
+    backgroundColor: COLORS.accent,
   },
   scopeSegText: {
     fontSize: 11.5,
@@ -4503,14 +4494,14 @@ const styles = StyleSheet.create({
     color: COLORS.inkSecondary,
   },
   scopeSegTextActive: {
-    color: COLORS.white,
+    color: COLORS.onAccent,
   },
   tappedPlacePill: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
     maxWidth: '100%',
-    backgroundColor: 'rgba(255, 255, 255, 0.96)',
+    backgroundColor: COLORS.surfaceElevated,
     borderRadius: RADII.pill,
     borderWidth: 1,
     borderColor: COLORS.border,
@@ -4528,7 +4519,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
-    backgroundColor: 'rgba(255, 255, 255, 0.96)',
+    backgroundColor: COLORS.surfaceElevated,
     borderRadius: RADII.pill,
     borderWidth: 1,
     borderColor: COLORS.accentBorder,
@@ -4539,7 +4530,7 @@ const styles = StyleSheet.create({
   mapboxPromptText: {
     fontSize: 11.5,
     fontWeight: '700',
-    color: COLORS.accent,
+    color: COLORS.accentDeep,
   },
   topRightControls: {
     position: 'absolute',
@@ -4552,9 +4543,9 @@ const styles = StyleSheet.create({
   controlDock: {
     width: 42,
     borderRadius: 21,
-    backgroundColor: 'rgba(250, 249, 246, 0.92)',
+    backgroundColor: 'rgba(255, 255, 255, 0.95)',
     borderWidth: 1,
-    borderColor: 'rgba(20, 20, 19, 0.08)',
+    borderColor: COLORS.border,
     overflow: 'hidden',
     ...(Platform.OS === 'web'
       ? ({ backdropFilter: 'blur(16px)', WebkitBackdropFilter: 'blur(16px)' } as object)
@@ -4575,9 +4566,9 @@ const styles = StyleSheet.create({
     width: 6,
     height: 6,
     borderRadius: 3,
-    backgroundColor: '#10B981',
+    backgroundColor: COLORS.accent,
     borderWidth: 1,
-    borderColor: '#FAF9F6',
+    borderColor: COLORS.surface,
   },
   topLeftRow: {
     flexDirection: 'row',
@@ -4592,9 +4583,9 @@ const styles = StyleSheet.create({
     paddingHorizontal: 10,
     paddingVertical: 6,
     borderRadius: 999,
-    backgroundColor: 'rgba(250, 249, 246, 0.92)',
+    backgroundColor: 'rgba(255, 255, 255, 0.95)',
     borderWidth: 1,
-    borderColor: 'rgba(20, 20, 19, 0.09)',
+    borderColor: COLORS.border,
     ...(Platform.OS === 'web'
       ? ({ backdropFilter: 'blur(14px)', WebkitBackdropFilter: 'blur(14px)' } as object)
       : {}),
@@ -4602,13 +4593,13 @@ const styles = StyleSheet.create({
   },
   realtimeClockPillNight: {
     backgroundColor: 'rgba(18, 23, 34, 0.88)',
-    borderColor: 'rgba(253, 230, 138, 0.24)',
+    borderColor: 'rgba(32, 164, 120, 0.35)',
   },
   realtimeClockDot: {
     width: 6,
     height: 6,
     borderRadius: 3,
-    backgroundColor: '#10B981',
+    backgroundColor: COLORS.accent,
   },
   realtimeClockText: {
     fontSize: 11,
@@ -4617,26 +4608,26 @@ const styles = StyleSheet.create({
     letterSpacing: -0.1,
   },
   realtimeClockTextNight: {
-    color: '#FAF9F6',
+    color: COLORS.onDark,
   },
   dockBtnActive: {
-    backgroundColor: COLORS.ink,
+    backgroundColor: COLORS.accent,
   },
   dockBtn3DActive: {
     backgroundColor: COLORS.accent,
   },
   dockDivider: {
     height: 1,
-    backgroundColor: 'rgba(20, 20, 19, 0.08)',
+    backgroundColor: COLORS.hairline,
     marginHorizontal: 9,
   },
   roundControlBtn: {
     width: 42,
     height: 42,
     borderRadius: 21,
-    backgroundColor: 'rgba(250, 249, 246, 0.92)',
+    backgroundColor: 'rgba(255, 255, 255, 0.95)',
     borderWidth: 1,
-    borderColor: 'rgba(20, 20, 19, 0.08)',
+    borderColor: COLORS.border,
     alignItems: 'center',
     justifyContent: 'center',
     ...(Platform.OS === 'web'
@@ -4645,8 +4636,8 @@ const styles = StyleSheet.create({
     ...SHADOWS.floating,
   },
   roundControlBtnActive: {
-    backgroundColor: COLORS.ink,
-    borderColor: COLORS.ink,
+    backgroundColor: COLORS.accent,
+    borderColor: COLORS.accent,
   },
   roundControlBtn3DActive: {
     backgroundColor: COLORS.accent,
@@ -4659,11 +4650,11 @@ const styles = StyleSheet.create({
     letterSpacing: 0.3,
   },
   toggle3DTextActive: {
-    color: COLORS.white,
+    color: COLORS.onAccent,
   },
   stylePopover: {
     width: 186,
-    backgroundColor: 'rgba(255, 255, 255, 0.98)',
+    backgroundColor: COLORS.surfaceElevated,
     borderRadius: RADII.lg,
     borderWidth: 1,
     borderColor: COLORS.border,
@@ -4702,7 +4693,7 @@ const styles = StyleSheet.create({
     color: COLORS.inkSecondary,
   },
   styleOptionTextActive: {
-    color: COLORS.accent,
+    color: COLORS.accentDeep,
     fontWeight: '700',
   },
   popoverDivider: {
@@ -4722,7 +4713,7 @@ const styles = StyleSheet.create({
   tokenActionText: {
     fontSize: 12,
     fontWeight: '700',
-    color: COLORS.gpsBlue,
+    color: COLORS.ink,
   },
   rightControls: {
     position: 'absolute',
@@ -4745,8 +4736,10 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
-    backgroundColor: COLORS.gpsBlue,
+    backgroundColor: COLORS.accent,
     borderRadius: RADII.pill,
+    borderWidth: 1,
+    borderColor: COLORS.accentBorder,
     paddingHorizontal: 14,
     paddingVertical: 9,
     ...SHADOWS.floating,
@@ -4754,12 +4747,12 @@ const styles = StyleSheet.create({
   recenterNavText: {
     fontSize: 12,
     fontWeight: '700',
-    color: COLORS.white,
+    color: COLORS.onAccent,
   },
   zoomGroup: {
     width: 42,
     borderRadius: 21,
-    backgroundColor: 'rgba(255, 255, 255, 0.96)',
+    backgroundColor: COLORS.surfaceElevated,
     borderWidth: 1,
     borderColor: COLORS.border,
     overflow: 'hidden',
@@ -4788,7 +4781,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: SPACING.sm,
-    backgroundColor: 'rgba(255, 255, 255, 0.96)',
+    backgroundColor: COLORS.surfaceElevated,
     borderRadius: RADII.lg,
     borderWidth: 1,
     borderColor: COLORS.border,
@@ -4809,10 +4802,10 @@ const styles = StyleSheet.create({
     zIndex: 20,
   },
   previewCard: {
-    backgroundColor: 'rgba(250, 249, 246, 0.96)',
+    backgroundColor: 'rgba(255, 255, 255, 0.97)',
     borderRadius: 24,
     borderWidth: 1,
-    borderColor: 'rgba(20, 20, 19, 0.08)',
+    borderColor: COLORS.border,
     padding: SPACING.md + 2,
     ...(Platform.OS === 'web'
       ? ({ backdropFilter: 'blur(18px)', WebkitBackdropFilter: 'blur(18px)' } as object)
@@ -4829,7 +4822,7 @@ const styles = StyleSheet.create({
     borderRadius: 16,
     backgroundColor: COLORS.surfaceMuted,
     borderWidth: 1,
-    borderColor: 'rgba(15, 23, 42, 0.06)',
+    borderColor: COLORS.hairline,
   },
   previewInfo: {
     flex: 1,
@@ -4911,15 +4904,17 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     gap: 5,
-    backgroundColor: COLORS.ink,
+    backgroundColor: COLORS.accentSoft,
+    borderWidth: 1,
+    borderColor: COLORS.accentBorder,
     borderRadius: RADII.pill,
     paddingVertical: 9,
     paddingHorizontal: 12,
   },
   btnDarkText: {
     fontSize: 12,
-    fontWeight: '600',
-    color: COLORS.white,
+    fontWeight: '700',
+    color: COLORS.accentDeep,
   },
   btnAccent: {
     flex: 1,
@@ -4934,19 +4929,19 @@ const styles = StyleSheet.create({
   },
   btnAccentText: {
     fontSize: 12,
-    fontWeight: '600',
-    color: COLORS.white,
+    fontWeight: '700',
+    color: COLORS.onAccent,
   },
   restaurantCuisine: {
     fontSize: 10,
     fontWeight: '700',
     textTransform: 'uppercase',
     letterSpacing: 0.5,
-    color: COLORS.accent,
+    color: COLORS.accentDeep,
   },
   overtureBadge: {
-    backgroundColor: '#FFF7ED',
-    borderColor: '#FDBA74',
+    backgroundColor: COLORS.amberBg,
+    borderColor: COLORS.amberBorder,
     borderWidth: 1,
     borderRadius: RADII.pill,
     paddingHorizontal: 6,
@@ -4955,7 +4950,7 @@ const styles = StyleSheet.create({
   overtureBadgeText: {
     fontSize: 9,
     fontWeight: '700',
-    color: '#C2410C',
+    color: COLORS.amber,
   },
   restaurantName: {
     fontSize: 15,
@@ -4978,9 +4973,9 @@ const styles = StyleSheet.create({
     backgroundColor: COLORS.surface,
     borderRadius: RADII.xl,
     borderWidth: 1,
-    borderColor: '#BFDBFE',
+    borderColor: COLORS.border,
     borderTopWidth: 3,
-    borderTopColor: COLORS.gpsBlue,
+    borderTopColor: COLORS.accent,
     padding: SPACING.md,
     ...SHADOWS.floating,
   },
@@ -4993,7 +4988,7 @@ const styles = StyleSheet.create({
     width: 34,
     height: 34,
     borderRadius: RADII.md,
-    backgroundColor: COLORS.gpsBlue,
+    backgroundColor: COLORS.accent,
     alignItems: 'center',
     justifyContent: 'center',
     marginTop: 2,
@@ -5011,7 +5006,7 @@ const styles = StyleSheet.create({
   navStatusLabel: {
     fontSize: 11,
     fontWeight: '700',
-    color: COLORS.gpsBlue,
+    color: COLORS.accentDeep,
   },
   timerBadge: {
     flexDirection: 'row',
@@ -5036,7 +5031,7 @@ const styles = StyleSheet.create({
   navSubMetrics: {
     fontSize: 12.5,
     fontWeight: '700',
-    color: '#1D4ED8',
+    color: COLORS.ink,
     marginTop: 2,
     fontVariant: ['tabular-nums'],
   },
@@ -5081,15 +5076,15 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     gap: 5,
-    backgroundColor: '#2563EB',
+    backgroundColor: COLORS.accent,
     borderRadius: RADII.md,
     paddingVertical: 9,
     paddingHorizontal: 10,
   },
   navPrimaryBtnText: {
     fontSize: 11.5,
-    fontWeight: '600',
-    color: COLORS.white,
+    fontWeight: '700',
+    color: COLORS.onAccent,
   },
   navExternalBtn: {
     width: 38,
@@ -5112,10 +5107,10 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
     gap: SPACING.sm,
-    backgroundColor: '#EFF6FF',
+    backgroundColor: COLORS.surfaceElevated,
     borderRadius: RADII.md,
     borderWidth: 1,
-    borderColor: '#BFDBFE',
+    borderColor: COLORS.border,
     paddingHorizontal: 10,
     paddingVertical: 7,
   },
@@ -5189,7 +5184,7 @@ const styles = StyleSheet.create({
   },
   tokenBackdrop: {
     flex: 1,
-    backgroundColor: 'rgba(20, 20, 19, 0.48)',
+    backgroundColor: COLORS.overlayScrim,
     justifyContent: 'center',
     padding: SPACING.lg,
   },
@@ -5231,7 +5226,7 @@ const styles = StyleSheet.create({
   },
   tokenErrorText: {
     fontSize: 12,
-    color: COLORS.accent,
+    color: COLORS.danger,
     fontWeight: '600',
   },
   tokenHintText: {
@@ -5266,14 +5261,14 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     gap: 6,
-    backgroundColor: COLORS.ink,
+    backgroundColor: COLORS.accent,
     borderRadius: RADII.md,
     paddingVertical: 10,
   },
   tokenPrimaryBtnText: {
     fontSize: 12.5,
     fontWeight: '700',
-    color: COLORS.white,
+    color: COLORS.onAccent,
   },
   travelModeStrip: {
     flexDirection: 'row',
@@ -5294,8 +5289,8 @@ const styles = StyleSheet.create({
     borderColor: COLORS.border,
   },
   travelModeChipActive: {
-    backgroundColor: '#2563EB',
-    borderColor: '#1D4ED8',
+    backgroundColor: COLORS.accent,
+    borderColor: COLORS.accent,
   },
   travelModeChipText: {
     fontSize: 11.5,
@@ -5303,7 +5298,7 @@ const styles = StyleSheet.create({
     color: COLORS.inkSecondary,
   },
   travelModeChipTextActive: {
-    color: COLORS.white,
+    color: COLORS.onAccent,
     fontWeight: '700',
   },
 });

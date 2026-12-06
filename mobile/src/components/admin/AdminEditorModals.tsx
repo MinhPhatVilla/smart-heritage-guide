@@ -1277,7 +1277,7 @@ export const AdminEditorModals: React.FC<AdminEditorModalsProps> = ({
               <View style={styles.langStudioCard}>
                 <View style={styles.langStudioHeader}>
                   <View style={styles.langStudioTitleRow}>
-                    <Globe2 size={15} color={COLORS.accent} />
+                    <Globe2 size={15} color={COLORS.accentDeep} />
                     <Text style={styles.langStudioTitle}>
                       Nội dung Đa ngôn ngữ (5 thứ tiếng)
                     </Text>
@@ -1411,9 +1411,9 @@ export const AdminEditorModals: React.FC<AdminEditorModalsProps> = ({
                     style={styles.aiTranslateBtn}
                   >
                     {isTranslating ? (
-                      <ActivityIndicator size="small" color={COLORS.white} />
+                      <ActivityIndicator size="small" color={COLORS.onAccent} />
                     ) : (
-                      <Globe2 size={13} color={COLORS.white} />
+                      <Globe2 size={13} color={COLORS.onAccent} />
                     )}
                     <Text style={styles.aiTranslateBtnText}>
                       {isTranslating
@@ -1523,7 +1523,7 @@ export const AdminEditorModals: React.FC<AdminEditorModalsProps> = ({
                       ]}
                     >
                       {isPreviewSpeaking ? (
-                        <Square size={11} color={COLORS.white} />
+                        <Square size={11} color={COLORS.onAccent} />
                       ) : (
                         <Volume2 size={12} color={COLORS.accentDeep} />
                       )}
@@ -1749,7 +1749,7 @@ export const AdminEditorModals: React.FC<AdminEditorModalsProps> = ({
                   style={styles.mapPickerCardBtn}
                 >
                   <View style={styles.mapPickerIconCircle}>
-                    <MapIcon size={16} color={COLORS.white} />
+                    <MapIcon size={16} color={COLORS.accent} />
                   </View>
                   <View style={styles.flex}>
                     <Text style={styles.mapPickerTitle}>
@@ -1761,7 +1761,7 @@ export const AdminEditorModals: React.FC<AdminEditorModalsProps> = ({
                         : `${Number(siteForm.lat).toFixed(5)}, ${Number(siteForm.lng).toFixed(5)}`}
                     </Text>
                   </View>
-                  <MapPin size={16} color={COLORS.accent} />
+                  <MapPin size={16} color={COLORS.accentDeep} />
                 </TouchableOpacity>
               </View>
 
@@ -1804,7 +1804,7 @@ export const AdminEditorModals: React.FC<AdminEditorModalsProps> = ({
                     style={styles.photoAddBtn}
                     activeOpacity={0.85}
                   >
-                    <Plus size={14} color={COLORS.white} />
+                    <Plus size={14} color={COLORS.onAccent} />
                     <Text style={styles.photoAddBtnText}>Thêm</Text>
                   </TouchableOpacity>
                 </View>
@@ -1858,9 +1858,9 @@ export const AdminEditorModals: React.FC<AdminEditorModalsProps> = ({
                             <Star
                               size={11}
                               color={
-                                isPrimary ? COLORS.white : COLORS.accentDeep
+                                isPrimary ? COLORS.onAccent : COLORS.accentDeep
                               }
-                              fill={isPrimary ? COLORS.white : 'transparent'}
+                              fill={isPrimary ? COLORS.onAccent : 'transparent'}
                             />
                             <Text
                               style={[
@@ -1898,8 +1898,12 @@ export const AdminEditorModals: React.FC<AdminEditorModalsProps> = ({
                       nationalSpecialMonument: v,
                     }))
                   }
-                  trackColor={{ false: COLORS.border, true: COLORS.accent }}
-                  thumbColor={COLORS.white}
+                  trackColor={{ false: COLORS.border, true: COLORS.ink }}
+                  thumbColor={
+                    siteForm.nationalSpecialMonument
+                      ? COLORS.accent
+                      : COLORS.surfaceElevated
+                  }
                 />
               </View>
 
@@ -1912,8 +1916,12 @@ export const AdminEditorModals: React.FC<AdminEditorModalsProps> = ({
                   onValueChange={(v) =>
                     setSiteForm((prev) => ({ ...prev, unescoRecognized: v }))
                   }
-                  trackColor={{ false: COLORS.border, true: COLORS.accent }}
-                  thumbColor={COLORS.white}
+                  trackColor={{ false: COLORS.border, true: COLORS.ink }}
+                  thumbColor={
+                    siteForm.unescoRecognized
+                      ? COLORS.accent
+                      : COLORS.surfaceElevated
+                  }
                 />
               </View>
             </ScrollView>
@@ -1930,13 +1938,17 @@ export const AdminEditorModals: React.FC<AdminEditorModalsProps> = ({
                 <View
                   style={[
                     styles.cloudSyncDot,
-                    { backgroundColor: cloudConnected ? '#155E56' : '#C48A2C' },
+                    {
+                      backgroundColor: cloudConnected
+                        ? COLORS.visitedDot
+                        : COLORS.amberStar,
+                    },
                   ]}
                 />
                 <Text
                   style={[
                     styles.cloudSyncText,
-                    { color: cloudConnected ? '#155E56' : '#92600E' },
+                    { color: cloudConnected ? COLORS.visited : COLORS.amber },
                   ]}
                 >
                   {cloudConnected ? 'Đồng bộ Cloud' : 'Chỉ lưu cục bộ'}
@@ -1955,9 +1967,9 @@ export const AdminEditorModals: React.FC<AdminEditorModalsProps> = ({
                   style={styles.saveBtn}
                 >
                   {isSaving ? (
-                    <ActivityIndicator size="small" color={COLORS.white} />
+                    <ActivityIndicator size="small" color={COLORS.onAccent} />
                   ) : (
-                    <Check size={15} color={COLORS.white} />
+                    <Check size={15} color={COLORS.onAccent} />
                   )}
                   <Text style={styles.saveBtnText}>
                     {editingSite ? 'Lưu cập nhật' : 'Tạo di tích'}
@@ -2208,7 +2220,7 @@ export const AdminEditorModals: React.FC<AdminEditorModalsProps> = ({
                   style={styles.mapPickerCardBtn}
                 >
                   <View style={styles.mapPickerIconCircle}>
-                    <MapIcon size={16} color={COLORS.white} />
+                    <MapIcon size={16} color={COLORS.accent} />
                   </View>
                   <View style={styles.flex}>
                     <Text style={styles.mapPickerTitle}>
@@ -2220,7 +2232,7 @@ export const AdminEditorModals: React.FC<AdminEditorModalsProps> = ({
                         : `${Number(restForm.lat).toFixed(5)}, ${Number(restForm.lng).toFixed(5)}`}
                     </Text>
                   </View>
-                  <MapPin size={16} color={COLORS.accent} />
+                  <MapPin size={16} color={COLORS.accentDeep} />
                 </TouchableOpacity>
               </View>
 
@@ -2276,13 +2288,17 @@ export const AdminEditorModals: React.FC<AdminEditorModalsProps> = ({
                 <View
                   style={[
                     styles.cloudSyncDot,
-                    { backgroundColor: cloudConnected ? '#155E56' : '#C48A2C' },
+                    {
+                      backgroundColor: cloudConnected
+                        ? COLORS.visitedDot
+                        : COLORS.amberStar,
+                    },
                   ]}
                 />
                 <Text
                   style={[
                     styles.cloudSyncText,
-                    { color: cloudConnected ? '#155E56' : '#92600E' },
+                    { color: cloudConnected ? COLORS.visited : COLORS.amber },
                   ]}
                 >
                   {cloudConnected ? 'Đồng bộ Cloud' : 'Chỉ lưu cục bộ'}
@@ -2301,9 +2317,9 @@ export const AdminEditorModals: React.FC<AdminEditorModalsProps> = ({
                   style={styles.saveBtn}
                 >
                   {isSaving ? (
-                    <ActivityIndicator size="small" color={COLORS.white} />
+                    <ActivityIndicator size="small" color={COLORS.onAccent} />
                   ) : (
-                    <Check size={15} color={COLORS.white} />
+                    <Check size={15} color={COLORS.onAccent} />
                   )}
                   <Text style={styles.saveBtnText}>
                     {editingRestaurant ? 'Lưu quán ăn' : 'Thêm quán ăn'}
@@ -2351,7 +2367,7 @@ export const AdminEditorModals: React.FC<AdminEditorModalsProps> = ({
         <View style={styles.confirmBackdrop}>
           <View style={styles.confirmCard}>
             <View style={styles.confirmIconWrap}>
-              <Trash2 size={20} color="#B91C1C" />
+              <Trash2 size={20} color={COLORS.danger} />
             </View>
             <Text style={styles.confirmTitle}>
               Xác nhận xóa{' '}
@@ -2581,7 +2597,7 @@ const styles = StyleSheet.create({
     fontFamily: ADMIN_SANS_FONT,
     fontSize: 12.5,
     fontWeight: '700',
-    color: COLORS.white,
+    color: COLORS.onAccent,
   },
   geocodeNoticeText: {
     fontFamily: ADMIN_SANS_FONT,
@@ -2728,7 +2744,7 @@ const styles = StyleSheet.create({
     fontFamily: ADMIN_SANS_FONT,
     fontSize: 12.5,
     fontWeight: '700',
-    color: COLORS.white,
+    color: COLORS.onAccent,
   },
   galleryRow: {
     gap: 10,
@@ -2758,7 +2774,7 @@ const styles = StyleSheet.create({
     width: 22,
     height: 22,
     borderRadius: 11,
-    backgroundColor: 'rgba(19, 36, 34, 0.72)',
+    backgroundColor: COLORS.overlayDark,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -2781,7 +2797,7 @@ const styles = StyleSheet.create({
     color: COLORS.accentDeep,
   },
   galleryPrimaryTextActive: {
-    color: COLORS.white,
+    color: COLORS.onAccent,
   },
   emptyGalleryBox: {
     padding: 14,
@@ -2818,7 +2834,7 @@ const styles = StyleSheet.create({
   aiTranslateBtnText: {
     fontSize: 12,
     fontWeight: '700',
-    color: COLORS.white,
+    color: COLORS.onAccent,
   },
   copyViBtn: {
     flexDirection: 'row',
@@ -2863,10 +2879,10 @@ const styles = StyleSheet.create({
   ttsPreviewBtnText: {
     fontSize: 11,
     fontWeight: '700',
-    color: COLORS.accent,
+    color: COLORS.accentDeep,
   },
   ttsPreviewBtnTextActive: {
-    color: COLORS.white,
+    color: COLORS.onAccent,
   },
   fieldGroup: {
     gap: 6,
@@ -2939,7 +2955,7 @@ const styles = StyleSheet.create({
     color: COLORS.inkSecondary,
   },
   filterChipTextActive: {
-    color: COLORS.white,
+    color: COLORS.onAccent,
     fontWeight: '700',
   },
   miniSearchBox: {
@@ -3060,12 +3076,12 @@ const styles = StyleSheet.create({
     borderWidth: 1,
   },
   cloudSyncBadgeOnline: {
-    backgroundColor: COLORS.accentSoft,
-    borderColor: COLORS.accentBorder,
+    backgroundColor: COLORS.visitedBg,
+    borderColor: COLORS.visitedBorder,
   },
   cloudSyncBadgeOffline: {
-    backgroundColor: '#FEF3C7',
-    borderColor: '#FDE68A',
+    backgroundColor: COLORS.amberBg,
+    borderColor: COLORS.amberBorder,
   },
   cloudSyncDot: {
     width: 7,
@@ -3118,7 +3134,7 @@ const styles = StyleSheet.create({
     fontFamily: ADMIN_SANS_FONT,
     fontSize: 13.5,
     fontWeight: '700',
-    color: COLORS.white,
+    color: COLORS.onAccent,
   },
   confirmBackdrop: {
     flex: 1,
@@ -3141,7 +3157,7 @@ const styles = StyleSheet.create({
     width: 44,
     height: 44,
     borderRadius: RADII.pill,
-    backgroundColor: '#FEF2F2',
+    backgroundColor: COLORS.dangerBg,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -3182,14 +3198,14 @@ const styles = StyleSheet.create({
     flex: 1,
     height: 42,
     borderRadius: RADII.md,
-    backgroundColor: '#B91C1C',
+    backgroundColor: COLORS.danger,
     alignItems: 'center',
     justifyContent: 'center',
   },
   confirmDeleteText: {
     fontSize: 13,
     fontWeight: '700',
-    color: COLORS.white,
+    color: COLORS.onDark,
   },
 });
 

@@ -218,7 +218,7 @@ export const AdminSystemTab: React.FC<AdminSystemTabProps> = ({
                 onPress={onEnterUserPreview}
                 style={styles.previewUserBtn}
               >
-                <Eye size={15} color={COLORS.white} strokeWidth={2} />
+                <Eye size={15} color={COLORS.onAccent} strokeWidth={2} />
                 <Text style={styles.previewUserBtnText}>
                   Xem ứng dụng như Du khách
                 </Text>
@@ -284,9 +284,9 @@ export const AdminSystemTab: React.FC<AdminSystemTabProps> = ({
                   style={styles.pwSubmitBtn}
                 >
                   {isChangingPw ? (
-                    <ActivityIndicator size="small" color={COLORS.white} />
+                    <ActivityIndicator size="small" color={COLORS.onAccent} />
                   ) : (
-                    <Check size={14} color={COLORS.white} />
+                    <Check size={14} color={COLORS.onAccent} />
                   )}
                   <Text style={styles.pwSubmitText}>Lưu mật khẩu mới</Text>
                 </TouchableOpacity>
@@ -308,7 +308,7 @@ export const AdminSystemTab: React.FC<AdminSystemTabProps> = ({
                 onPress={onLogout}
                 style={styles.logoutBtn}
               >
-                <LogOut size={15} color="#C53939" strokeWidth={2} />
+                <LogOut size={15} color={COLORS.danger} strokeWidth={2} />
                 <Text style={styles.logoutBtnText}>Đăng xuất</Text>
               </TouchableOpacity>
             )}
@@ -341,9 +341,9 @@ export const AdminSystemTab: React.FC<AdminSystemTabProps> = ({
               ]}
             >
               {isSyncingLocal ? (
-                <ActivityIndicator size="small" color={COLORS.white} />
+                <ActivityIndicator size="small" color={COLORS.onAccent} />
               ) : (
-                <CloudUpload size={15} color={COLORS.white} strokeWidth={2} />
+                <CloudUpload size={15} color={COLORS.onAccent} strokeWidth={2} />
               )}
               <Text style={styles.previewUserBtnText}>
                 {isOnline
@@ -580,7 +580,7 @@ const styles = StyleSheet.create({
     fontFamily: ADMIN_SANS_FONT,
     fontSize: 13.5,
     fontWeight: '700',
-    color: COLORS.white,
+    color: COLORS.onAccent,
   },
   secondaryBtn: {
     flexDirection: 'row',
@@ -606,15 +606,15 @@ const styles = StyleSheet.create({
     gap: 7,
     height: 42,
     borderRadius: RADII.pill,
-    backgroundColor: '#FEF2F2',
+    backgroundColor: COLORS.dangerBg,
     borderWidth: 1,
-    borderColor: '#FECACA',
+    borderColor: COLORS.dangerBorder,
   },
   logoutBtnText: {
     fontFamily: ADMIN_SANS_FONT,
     fontSize: 13,
     fontWeight: '700',
-    color: '#C53939',
+    color: COLORS.danger,
   },
   pwBox: {
     backgroundColor: COLORS.bg,
@@ -641,7 +641,7 @@ const styles = StyleSheet.create({
     fontWeight: '600',
   },
   pwNoticeErr: {
-    color: '#B91C1C',
+    color: COLORS.danger,
   },
   pwSubmitBtn: {
     height: 40,
@@ -656,7 +656,7 @@ const styles = StyleSheet.create({
     fontFamily: ADMIN_SANS_FONT,
     fontSize: 13,
     fontWeight: '700',
-    color: COLORS.white,
+    color: COLORS.onAccent,
   },
   syncDesc: {
     fontFamily: ADMIN_SANS_FONT,
