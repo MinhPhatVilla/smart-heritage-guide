@@ -13,8 +13,8 @@ import {
   CloudLightning,
   CloudRain,
   CloudSun,
+  Compass,
   Droplets,
-  Sparkles,
   Sun,
   Umbrella,
 } from 'lucide-react-native';
@@ -34,17 +34,17 @@ export interface WeatherWidgetCardProps {
 function renderWeatherIcon(kind: WeatherConditionKind, size = 18) {
   switch (kind) {
     case 'sunny':
-      return <Sun size={size} color="#D97706" />;
+      return <Sun size={size} color={COLORS.amberStar} />;
     case 'partly_cloudy':
-      return <CloudSun size={size} color={COLORS.accent} />;
+      return <CloudSun size={size} color={COLORS.accentDeep} />;
     case 'cloudy':
       return <Cloud size={size} color={COLORS.inkSecondary} />;
     case 'rain':
       return <CloudRain size={size} color={COLORS.gpsBlue} />;
     case 'storm':
-      return <CloudLightning size={size} color={COLORS.accent} />;
+      return <CloudLightning size={size} color={COLORS.accentDeep} />;
     default:
-      return <CloudSun size={size} color={COLORS.accent} />;
+      return <CloudSun size={size} color={COLORS.accentDeep} />;
   }
 }
 
@@ -119,7 +119,7 @@ export const WeatherWidgetCard: React.FC<WeatherWidgetCardProps> = ({
             <View style={styles.inlineMetricItem}>
               <Umbrella
                 size={11}
-                color={peakRain >= 50 ? COLORS.accent : COLORS.gpsBlue}
+                color={peakRain >= 50 ? COLORS.accentDeep : COLORS.gpsBlue}
               />
               <Text
                 style={[
@@ -202,7 +202,7 @@ export const WeatherWidgetCard: React.FC<WeatherWidgetCardProps> = ({
             onPress={onPlanTourWithWeather}
             style={styles.aiAdviceRow}
           >
-            <Sparkles size={13} color={COLORS.accent} />
+            <Compass size={13} color={COLORS.accentDeep} />
             <Text style={styles.aiAdviceText} numberOfLines={2}>
               {weather.aiTourAdvice.headlineVi}
             </Text>
@@ -299,7 +299,7 @@ const styles = StyleSheet.create({
     fontVariant: ['tabular-nums'],
   },
   inlineMetricAlert: {
-    color: COLORS.accent,
+    color: COLORS.accentDeep,
     fontWeight: '700',
   },
   dot: {
@@ -429,6 +429,6 @@ const styles = StyleSheet.create({
   aiAdviceLink: {
     fontSize: 11.5,
     fontWeight: '700',
-    color: COLORS.accent,
+    color: COLORS.accentDeep,
   },
 });

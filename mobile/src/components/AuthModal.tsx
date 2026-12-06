@@ -34,6 +34,7 @@ import {
   registerAccount,
 } from '../services/authService';
 import { formatDistance, formatWalkingDuration } from '../utils/geoUtils';
+import { BrandLogo } from './BrandLogo';
 import { COLORS, RADII, SERIF_FONT, SHADOWS, SPACING } from '../theme';
 
 export interface AuthModalProps {
@@ -315,7 +316,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                   </Text>
                   <View style={styles.statsGrid}>
                     <View style={styles.statBox}>
-                      <MapPin size={15} color={COLORS.accent} />
+                      <MapPin size={15} color={COLORS.accentDeep} />
                       <Text style={styles.statValue}>
                         {profile.verified_sites_count}
                       </Text>
@@ -379,8 +380,8 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                       style={styles.adminShortcutBtn}
                       activeOpacity={0.85}
                     >
-                      <ShieldCheck size={16} color={COLORS.white} />
-                      <Text style={styles.primaryBtnText}>
+                      <ShieldCheck size={16} color={COLORS.onAccent} />
+                      <Text style={styles.adminShortcutBtnText}>
                         {profile.role === 'admin'
                           ? 'Mở bảng Quản trị Admin'
                           : 'Mở không gian Biên tập viên'}
@@ -434,7 +435,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                         <Text
                           style={[
                             styles.pwMsgText,
-                            { color: pwNotice.ok ? COLORS.visited : '#B91C1C' },
+                            { color: pwNotice.ok ? COLORS.visited : COLORS.danger },
                           ]}
                         >
                           {pwNotice.text}
@@ -466,7 +467,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                   style={styles.logoutBtn}
                   activeOpacity={0.8}
                 >
-                  <LogOut size={16} color={COLORS.accent} />
+                  <LogOut size={16} color={COLORS.danger} />
                   <Text style={styles.logoutBtnText}>
                     Đăng xuất (Chuyển về chế độ Khách)
                   </Text>
@@ -474,6 +475,15 @@ export const AuthModal: React.FC<AuthModalProps> = ({
               </View>
             ) : (
               <View style={styles.section}>
+                {/* Brand Identity Hero Mark */}
+                <View style={styles.brandHeroWrap}>
+                  <BrandLogo
+                    variant="hero"
+                    size={52}
+                    subtitle="SÀI GÒN · HERITAGE EXHIBITION"
+                  />
+                </View>
+
                 {/* Guest Info Banner */}
                 <View style={styles.guestBanner}>
                   <User size={16} color={COLORS.ink} />
@@ -499,7 +509,9 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                     <LogIn
                       size={14}
                       color={
-                        mode === 'login' ? COLORS.white : COLORS.inkSecondary
+                        mode === 'login'
+                          ? COLORS.accentDeep
+                          : COLORS.inkSecondary
                       }
                     />
                     <Text
@@ -525,7 +537,9 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                     <UserPlus
                       size={14}
                       color={
-                        mode === 'register' ? COLORS.white : COLORS.inkSecondary
+                        mode === 'register'
+                          ? COLORS.accentDeep
+                          : COLORS.inkSecondary
                       }
                     />
                     <Text
@@ -793,7 +807,7 @@ const styles = StyleSheet.create({
   },
   modeSwitch: {
     flexDirection: 'row',
-    backgroundColor: COLORS.surface,
+    backgroundColor: COLORS.surfaceMuted,
     borderWidth: 1,
     borderColor: COLORS.border,
     borderRadius: RADII.lg,
@@ -810,7 +824,8 @@ const styles = StyleSheet.create({
     borderRadius: RADII.md,
   },
   modeBtnActive: {
-    backgroundColor: COLORS.ink,
+    backgroundColor: COLORS.surface,
+    ...SHADOWS.card,
   },
   modeBtnText: {
     fontSize: 13,
@@ -818,7 +833,8 @@ const styles = StyleSheet.create({
     color: COLORS.inkSecondary,
   },
   modeBtnTextActive: {
-    color: COLORS.white,
+    color: COLORS.accentDeep,
+    fontWeight: '700',
   },
   formCard: {
     backgroundColor: COLORS.surface,
@@ -857,7 +873,7 @@ const styles = StyleSheet.create({
   errorText: {
     fontSize: 12.5,
     lineHeight: 17,
-    color: COLORS.accent,
+    color: COLORS.danger,
     fontWeight: '500',
   },
   primaryBtn: {
@@ -865,7 +881,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     gap: 8,
-    backgroundColor: COLORS.ink,
+    backgroundColor: COLORS.accent,
     paddingVertical: 13,
     borderRadius: RADII.md,
   },
@@ -873,7 +889,7 @@ const styles = StyleSheet.create({
     opacity: 0.6,
   },
   primaryBtnText: {
-    color: COLORS.white,
+    color: COLORS.onAccent,
     fontSize: 13.5,
     fontWeight: '700',
   },
@@ -891,6 +907,11 @@ const styles = StyleSheet.create({
     paddingVertical: 13,
     paddingHorizontal: SPACING.lg,
   },
+  adminShortcutBtnText: {
+    color: COLORS.onAccent,
+    fontSize: 13.5,
+    fontWeight: '700',
+  },
   quickAdminBtn: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -906,7 +927,7 @@ const styles = StyleSheet.create({
   quickAdminBtnText: {
     fontSize: 13,
     fontWeight: '700',
-    color: COLORS.accent,
+    color: COLORS.accentDeep,
   },
   continueGuestText: {
     fontSize: 12.5,
@@ -929,7 +950,7 @@ const styles = StyleSheet.create({
     width: 52,
     height: 52,
     borderRadius: RADII.pill,
-    backgroundColor: COLORS.ink,
+    backgroundColor: COLORS.accent,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -1032,21 +1053,26 @@ const styles = StyleSheet.create({
     lineHeight: 18,
     color: COLORS.inkSecondary,
   },
+  brandHeroWrap: {
+    alignItems: 'center',
+    paddingTop: SPACING.xs,
+    paddingBottom: SPACING.xs,
+  },
   logoutBtn: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
     gap: 8,
-    backgroundColor: COLORS.accentSoft,
+    backgroundColor: COLORS.dangerBg,
     borderWidth: 1,
-    borderColor: COLORS.accentBorder,
+    borderColor: COLORS.dangerBorder,
     borderRadius: RADII.md,
     paddingVertical: 12,
   },
   logoutBtnText: {
     fontSize: 13,
     fontWeight: '700',
-    color: COLORS.accent,
+    color: COLORS.danger,
   },
   pwToggleRow: {
     flexDirection: 'row',
@@ -1130,7 +1156,7 @@ const styles = StyleSheet.create({
     backgroundColor: COLORS.accentSoft,
   },
   demoRoleBadgeEditor: {
-    backgroundColor: '#FEF3C7',
+    backgroundColor: COLORS.amberBg,
   },
   demoRoleBadgeUser: {
     backgroundColor: COLORS.surfaceMuted,
@@ -1170,7 +1196,7 @@ const styles = StyleSheet.create({
   demoEnterBtnText: {
     fontSize: 11.5,
     fontWeight: '700',
-    color: COLORS.white,
+    color: COLORS.onAccent,
   },
   demoRoleDesc: {
     fontSize: 12,

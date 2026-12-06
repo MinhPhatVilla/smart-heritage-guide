@@ -251,7 +251,7 @@ export const JourneyAndRankingView: React.FC<JourneyAndRankingViewProps> = ({
     }
     return (
       <View style={styles.verifyPillFlagged}>
-        <AlertTriangle size={11} color={COLORS.accent} />
+        <AlertTriangle size={11} color={COLORS.accentDeep} />
         <Text style={styles.verifyTextFlagged}>Kiểm tra GPS</Text>
       </View>
     );
@@ -416,7 +416,9 @@ export const JourneyAndRankingView: React.FC<JourneyAndRankingViewProps> = ({
               >
                 <BookOpen
                   size={14}
-                  color={journeyTab === 'log' ? COLORS.white : COLORS.inkSecondary}
+                  color={
+                    journeyTab === 'log' ? COLORS.accentDeep : COLORS.inkSecondary
+                  }
                 />
                 <Text
                   style={[
@@ -438,7 +440,9 @@ export const JourneyAndRankingView: React.FC<JourneyAndRankingViewProps> = ({
               >
                 <Images
                   size={14}
-                  color={journeyTab === 'album' ? COLORS.white : COLORS.inkSecondary}
+                  color={
+                    journeyTab === 'album' ? COLORS.accentDeep : COLORS.inkSecondary
+                  }
                 />
                 <Text
                   style={[
@@ -728,7 +732,7 @@ export const JourneyAndRankingView: React.FC<JourneyAndRankingViewProps> = ({
                   size={14}
                   color={
                     rankingTab === 'community'
-                      ? COLORS.white
+                      ? COLORS.accentDeep
                       : COLORS.inkSecondary
                   }
                 />
@@ -754,7 +758,7 @@ export const JourneyAndRankingView: React.FC<JourneyAndRankingViewProps> = ({
                   size={14}
                   color={
                     rankingTab === 'personal'
-                      ? COLORS.white
+                      ? COLORS.accentDeep
                       : COLORS.inkSecondary
                   }
                 />
@@ -1126,7 +1130,7 @@ export const JourneyAndRankingView: React.FC<JourneyAndRankingViewProps> = ({
                                 </TouchableOpacity>
                                 <View style={styles.badgeRow}>
                                   <View style={styles.titlePill}>
-                                    <Award size={11} color={COLORS.accent} />
+                                    <Award size={11} color={COLORS.accentDeep} />
                                     <Text style={styles.titlePillText}>
                                       {badgeTitle}
                                     </Text>
@@ -1139,7 +1143,7 @@ export const JourneyAndRankingView: React.FC<JourneyAndRankingViewProps> = ({
                             </View>
 
                             <View style={styles.metricsRow}>
-                              <Footprints size={12.5} color={COLORS.accent} />
+                              <Footprints size={12.5} color={COLORS.accentDeep} />
                               <Text style={styles.metricStrong}>
                                 {formatWalkingDuration(
                                   record.walkingDurationSeconds
@@ -1164,7 +1168,9 @@ export const JourneyAndRankingView: React.FC<JourneyAndRankingViewProps> = ({
                                   {
                                     width: `${widthPercent}%`,
                                     backgroundColor:
-                                      rank === 1 ? COLORS.accent : COLORS.ink,
+                                      rank === 1
+                                        ? COLORS.amberStar
+                                        : COLORS.accent,
                                   },
                                 ]}
                               />
@@ -1354,9 +1360,9 @@ const styles = StyleSheet.create({
   },
   twoTabBar: {
     flexDirection: 'row',
-    backgroundColor: COLORS.accentSoft,
+    backgroundColor: COLORS.surfaceMuted,
     borderRadius: RADII.pill,
-    padding: 3,
+    padding: 3.5,
     gap: 3,
     borderWidth: 1,
     borderColor: COLORS.border,
@@ -1371,15 +1377,16 @@ const styles = StyleSheet.create({
     borderRadius: RADII.pill,
   },
   twoTabBtnActive: {
-    backgroundColor: COLORS.accent,
+    backgroundColor: COLORS.surface,
+    ...SHADOWS.card,
   },
   twoTabText: {
     fontSize: 12.5,
     fontWeight: '700',
-    color: COLORS.accentDeep,
+    color: COLORS.inkSecondary,
   },
   twoTabTextActive: {
-    color: COLORS.white,
+    color: COLORS.accentDeep,
   },
   section: {
     gap: 12,
@@ -1604,7 +1611,7 @@ const styles = StyleSheet.create({
   checkinChipText: {
     fontSize: 11.5,
     fontWeight: '700',
-    color: COLORS.accent,
+    color: COLORS.accentDeep,
   },
   albumGrid: {
     flexDirection: 'row',
@@ -1676,7 +1683,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 5,
-    backgroundColor: COLORS.ink,
+    backgroundColor: COLORS.accent,
     borderRadius: RADII.pill,
     paddingHorizontal: 12,
     paddingVertical: 9,
@@ -1708,7 +1715,7 @@ const styles = StyleSheet.create({
     fontSize: 10,
     fontWeight: '700',
     letterSpacing: 0.6,
-    color: COLORS.accent,
+    color: COLORS.accentDeep,
   },
   myBoardName: {
     fontSize: 15.5,
@@ -1821,8 +1828,8 @@ const styles = StyleSheet.create({
     borderColor: COLORS.border,
   },
   globalSortChipActive: {
-    backgroundColor: COLORS.ink,
-    borderColor: COLORS.ink,
+    backgroundColor: COLORS.accent,
+    borderColor: COLORS.accent,
   },
   globalSortText: {
     fontSize: 11.5,
@@ -1830,7 +1837,7 @@ const styles = StyleSheet.create({
     color: COLORS.inkSecondary,
   },
   globalSortTextActive: {
-    color: COLORS.white,
+    color: COLORS.onAccent,
   },
   globalRowCard: {
     flexDirection: 'row',
@@ -1889,10 +1896,14 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   rankBadgeFirst: {
-    backgroundColor: COLORS.accent,
+    backgroundColor: COLORS.amberBg,
+    borderWidth: 1,
+    borderColor: COLORS.amberBorder,
   },
   rankBadgeTopThree: {
-    backgroundColor: COLORS.ink,
+    backgroundColor: COLORS.accentSoft,
+    borderWidth: 1,
+    borderColor: COLORS.accentBorder,
   },
   rankNumber: {
     fontSize: 12,
@@ -1901,10 +1912,10 @@ const styles = StyleSheet.create({
     fontVariant: ['tabular-nums'],
   },
   rankNumberFirst: {
-    color: COLORS.white,
+    color: COLORS.amber,
   },
   rankNumberTopThree: {
-    color: COLORS.white,
+    color: COLORS.accentDeep,
   },
   rankMain: {
     flex: 1,
@@ -1933,7 +1944,7 @@ const styles = StyleSheet.create({
   titlePillText: {
     fontSize: 10.5,
     fontWeight: '700',
-    color: COLORS.accent,
+    color: COLORS.accentDeep,
   },
   scoreText: {
     fontSize: 11.5,
@@ -2023,7 +2034,7 @@ const styles = StyleSheet.create({
   verifyTextFlagged: {
     fontSize: 10.5,
     fontWeight: '700',
-    color: COLORS.accent,
+    color: COLORS.accentDeep,
   },
   lightboxOverlay: {
     position: 'absolute',
@@ -2032,7 +2043,7 @@ const styles = StyleSheet.create({
     right: 0,
     bottom: 0,
     zIndex: 999,
-    backgroundColor: 'rgba(14, 14, 13, 0.96)',
+    backgroundColor: COLORS.overlayDark,
   },
   lightboxHeader: {
     flexDirection: 'row',

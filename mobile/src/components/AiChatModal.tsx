@@ -537,7 +537,7 @@ export const AiChatModal: React.FC<AiChatModalProps> = ({
               accessibilityLabel="Gửi câu hỏi"
               activeOpacity={0.85}
             >
-              <Send size={16} color={COLORS.white} />
+              <Send size={16} color={COLORS.onAccent} />
             </TouchableOpacity>
           </View>
         </View>
@@ -610,7 +610,7 @@ const styles = StyleSheet.create({
     fontSize: 10,
     fontWeight: '700',
     letterSpacing: 0.6,
-    color: COLORS.accent,
+    color: COLORS.accentDeep,
   },
   headerTitle: {
     marginTop: 2,
@@ -657,7 +657,7 @@ const styles = StyleSheet.create({
     color: COLORS.inkSecondary,
   },
   langBtnTextActive: {
-    color: COLORS.white,
+    color: COLORS.onAccent,
   },
   contextPill: {
     flexDirection: 'row',
@@ -737,7 +737,7 @@ const styles = StyleSheet.create({
     color: COLORS.ink,
   },
   bubbleTextUser: {
-    color: COLORS.white,
+    color: COLORS.onAccent,
   },
   citationsSection: {
     marginTop: 4,
