@@ -1,5 +1,6 @@
-import React from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import {
+  ActivityIndicator,
   ScrollView,
   StyleSheet,
   Text,
@@ -8,6 +9,7 @@ import {
   useWindowDimensions,
 } from 'react-native';
 import {
+  Activity,
   AlertCircle,
   CheckCircle2,
   ChevronRight,
@@ -15,9 +17,16 @@ import {
   Landmark,
   MapPin,
   Plus,
+  RefreshCw,
+  Star,
+  Users,
   Utensils,
 } from 'lucide-react-native';
-import { BackendHealthStatus } from '../../services/adminService';
+import {
+  AdminAnalyticsResponse,
+  BackendHealthStatus,
+  fetchAdminAnalytics,
+} from '../../services/adminService';
 import { ADMIN_SANS_FONT, COLORS, RADII, SHADOWS, SPACING } from '../../theme';
 import {
   AdminActivityItem,
@@ -74,6 +83,24 @@ export const AdminOverviewTab: React.FC<AdminOverviewTabProps> = ({
 }) => {
   const { width: windowWidth } = useWindowDimensions();
   const isWide = windowWidth >= 900;
+
+  const [analytics, setAnalytics] = useState<AdminAnalyticsResponse | null>(
+    null
+  );
+  const [isLoadingAnalytics, setIsLoadingAnalytics] = useState<boolean>(false);
+
+  const loadAnalytics = useCallback(async () => {
+    setIsLoadingAnalytics(true);
+    const res = await fetchAdminAnalytics();
+    setIsLoadingAnalytics(false);
+    if (res.ok) {
+      setAnalytics(res.data);
+    }
+  }, []);
+
+  useEffect(() => {
+    void loadAnalytics();
+  }, [loadAnalytics]);
 
   const langPct =
     summary.totalSites > 0
@@ -204,6 +231,123 @@ export const AdminOverviewTab: React.FC<AdminOverviewTabProps> = ({
               {needsReview === 0 ? 'Đầy đủ dữ liệu' : 'Điểm chưa có quán ăn'}
             </Text>
           </TouchableOpacity>
+        </View>
+
+        {/* Live Operational Analytics from Backend (`/api/v1/admin/analytics`) */}
+        <View style={styles.panel}>
+          <View style={styles.panelHeader}>
+            <View style={styles.liveTitleRow}>
+              <Activity size={15} color={COLORS.accentDeep} strokeWidth={2.1} />
+              <Text style={styles.panelTitle}>Số liệu vận hành trực tiếp</Text>
+            </View>
+            <TouchableOpacity
+              activeOpacity={0.8}
+              onPress={loadAnalytics}
+              disabled={isLoadingAnalytics}
+              style={styles.liveRefreshBtn}
+            >
+              {isLoadingAnalytics ? (
+                <ActivityIndicator size="small" color={COLORS.accentDeep} />
+              ) : (
+                <RefreshCw size={12.5} color={COLORS.accentDeep} />
+              )}
+              <Text style={styles.liveRefreshText}>Cập nhật</Text>
+            </TouchableOpacity>
+          </View>
+
+          {analytics ? (
+            <>
+              <View style={styles.liveStatsGrid}>
+                <View style={styles.liveStatTile}>
+                  <Users size={14} color={COLORS.accentDeep} />
+                  <Text style={styles.liveStatNum}>{analytics.users_total}</Text>
+                  <Text style={styles.liveStatLbl}>Tài khoản</Text>
+                  <Text style={styles.liveStatSub} numberOfLines={1}>
+                    {analytics.users_by_role.admin || 0} QTV ·{' '}
+                    {analytics.users_by_role.editor || 0} BTV
+                  </Text>
+                </View>
+
+                <View style={styles.liveStatTile}>
+                  <CheckCircle2 size={14} color={COLORS.visited} />
+                  <Text style={styles.liveStatNum}>
+                    {analytics.verified_count}
+                  </Text>
+                  <Text style={styles.liveStatLbl}>Check-in xác thực</Text>
+                  <Text style={styles.liveStatSub} numberOfLines={1}>
+                    Tổng {analytics.journeys_total} lượt
+                  </Text>
+                </View>
+
+                <View style={styles.liveStatTile}>
+                  <AlertCircle size={14} color={COLORS.amber} />
+                  <Text style={styles.liveStatNum}>
+                    {analytics.pending_count + analytics.flagged_count}
+                  </Text>
+                  <Text style={styles.liveStatLbl}>Cần kiểm duyệt</Text>
+                  <Text style={styles.liveStatSub} numberOfLines={1}>
+                    {analytics.flagged_count} gắn cờ ·{' '}
+                    {analytics.hidden_reviews_count} đã ẩn
+                  </Text>
+                </View>
+
+                <View style={styles.liveStatTile}>
+                  <Star
+                    size={14}
+                    color={COLORS.amberStar}
+                    fill={COLORS.amberStar}
+                  />
+                  <Text style={styles.liveStatNum}>
+                    {analytics.average_rating.toFixed(1)}
+                  </Text>
+                  <Text style={styles.liveStatLbl}>Điểm trung bình</Text>
+                  <Text style={styles.liveStatSub} numberOfLines={1}>
+                    {analytics.active_sites_count} điểm hoạt động
+                  </Text>
+                </View>
+              </View>
+
+              {analytics.top_sites.length > 0 && (
+                <View style={styles.topSitesBox}>
+                  <Text style={styles.topSitesHeading}>
+                    Top di tích nổi bật
+                  </Text>
+                  {analytics.top_sites.slice(0, 5).map((ts, idx) => (
+                    <View key={ts.site_id} style={styles.topSiteRow}>
+                      <View style={styles.topSiteRank}>
+                        <Text style={styles.topSiteRankText}>{idx + 1}</Text>
+                      </View>
+                      <View style={styles.topSiteInfo}>
+                        <Text style={styles.topSiteName} numberOfLines={1}>
+                          {ts.site_name}
+                        </Text>
+                        <Text style={styles.topSiteMeta} numberOfLines={1}>
+                          {ts.city} · {ts.checkins_count} check-in ·{' '}
+                          {ts.review_count} đánh giá
+                        </Text>
+                      </View>
+                      <View style={styles.topSiteScore}>
+                        <Star
+                          size={11}
+                          color={COLORS.amberStar}
+                          fill={COLORS.amberStar}
+                        />
+                        <Text style={styles.topSiteScoreText}>
+                          {ts.rating.toFixed(1)}
+                        </Text>
+                      </View>
+                    </View>
+                  ))}
+                </View>
+              )}
+            </>
+          ) : (
+            <Text style={styles.liveOfflineHint}>
+              {isLoadingAnalytics
+                ? 'Đang tải thống kê vận hành từ máy chủ…'
+                : 'Chưa kết nối máy chủ thống kê (đang hiển thị số liệu danh mục cục bộ).'}
+            </Text>
+          )}
         </View>
 
         {/* Regional Distribution Panel (1-tap drill-down into Sites tab) */}
@@ -515,6 +659,128 @@ const styles = StyleSheet.create({
     fontSize: 11.5,
     color: COLORS.inkMuted,
     fontVariant: ['tabular-nums'],
+  },
+  liveTitleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 7,
+  },
+  liveRefreshBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    paddingHorizontal: 10,
+    height: 30,
+    borderRadius: RADII.pill,
+    backgroundColor: COLORS.accentSoft,
+    borderWidth: 1,
+    borderColor: COLORS.accentBorder,
+  },
+  liveRefreshText: {
+    fontFamily: ADMIN_SANS_FONT,
+    fontSize: 11.5,
+    fontWeight: '700',
+    color: COLORS.accentDeep,
+  },
+  liveStatsGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 10,
+  },
+  liveStatTile: {
+    flexGrow: 1,
+    flexBasis: 145,
+    backgroundColor: COLORS.bg,
+    borderRadius: RADII.md,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    padding: 11,
+    gap: 3,
+  },
+  liveStatNum: {
+    fontFamily: ADMIN_SANS_FONT,
+    fontSize: 20,
+    fontWeight: '800',
+    color: COLORS.ink,
+    marginTop: 2,
+    fontVariant: ['tabular-nums'],
+  },
+  liveStatLbl: {
+    fontFamily: ADMIN_SANS_FONT,
+    fontSize: 12,
+    fontWeight: '700',
+    color: COLORS.inkSecondary,
+  },
+  liveStatSub: {
+    fontFamily: ADMIN_SANS_FONT,
+    fontSize: 11,
+    color: COLORS.inkMuted,
+  },
+  topSitesBox: {
+    gap: 8,
+    paddingTop: 4,
+    borderTopWidth: 1,
+    borderTopColor: COLORS.surfaceMuted,
+  },
+  topSitesHeading: {
+    fontFamily: ADMIN_SANS_FONT,
+    fontSize: 12.5,
+    fontWeight: '700',
+    color: COLORS.inkSecondary,
+  },
+  topSiteRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+  },
+  topSiteRank: {
+    width: 24,
+    height: 24,
+    borderRadius: RADII.pill,
+    backgroundColor: COLORS.accentSoft,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  topSiteRankText: {
+    fontFamily: ADMIN_SANS_FONT,
+    fontSize: 11.5,
+    fontWeight: '800',
+    color: COLORS.accentDeep,
+  },
+  topSiteInfo: {
+    flex: 1,
+    minWidth: 0,
+  },
+  topSiteName: {
+    fontFamily: ADMIN_SANS_FONT,
+    fontSize: 13,
+    fontWeight: '700',
+    color: COLORS.ink,
+  },
+  topSiteMeta: {
+    fontFamily: ADMIN_SANS_FONT,
+    fontSize: 11.5,
+    color: COLORS.inkMuted,
+  },
+  topSiteScore: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: RADII.pill,
+    backgroundColor: COLORS.amberBg,
+  },
+  topSiteScoreText: {
+    fontFamily: ADMIN_SANS_FONT,
+    fontSize: 11.5,
+    fontWeight: '700',
+    color: COLORS.amber,
+  },
+  liveOfflineHint: {
+    fontFamily: ADMIN_SANS_FONT,
+    fontSize: 12.5,
+    color: COLORS.inkMuted,
   },
 });
 

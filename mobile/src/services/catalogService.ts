@@ -8,7 +8,11 @@ import {
   SUPPORTED_LANGUAGES,
   SupportedLanguage,
 } from '../types/heritage';
-import { apiRequest, shouldTryBackendProxy } from './apiClient';
+import {
+  apiRequest,
+  resolveBackendAssetUrl,
+  shouldTryBackendProxy,
+} from './apiClient';
 
 export const CATALOG_OVERRIDES_STORAGE_KEY = 'shg_catalog_overrides_v1';
 
@@ -55,6 +59,7 @@ interface BackendHeritageSiteOut {
 interface BackendSiteListResponse {
   total: number;
   items: BackendHeritageSiteOut[];
+  deleted_ids?: string[];
 }
 
 const VALID_CATEGORIES = new Set<HeritageCategory>([
@@ -125,7 +130,7 @@ function mapBackendRestaurant(raw: BackendRestaurantOut): NearbyRestaurant {
     lng: Number(raw.lng) || 0,
     address: raw.address || '',
     openHours: raw.open_hours || '07:00 – 21:00',
-    imageUrl: raw.image_url || '',
+    imageUrl: resolveBackendAssetUrl(raw.image_url) || '',
     source: 'curated',
   };
 }
@@ -135,12 +140,15 @@ export function mapBackendSiteToHeritageSite(
 ): HeritageSite {
   const translations = normalizeTranslations(raw.translations, raw.id);
   const cover =
-    (raw.cover_image || '').trim() ||
+    resolveBackendAssetUrl(raw.cover_image) ||
     'https://images.unsplash.com/photo-1583417319070-4a69db38a482?auto=format&fit=crop&w=1200&q=80';
 
   const mediaGallery: DocumentaryMedia[] =
     Array.isArray(raw.media_gallery) && raw.media_gallery.length > 0
-      ? raw.media_gallery
+      ? raw.media_gallery.map((m) => ({
+          ...m,
+          url: resolveBackendAssetUrl(m.url) || m.url,
+        }))
       : [
           {
             id: `${raw.id}-img-1`,
@@ -248,16 +256,36 @@ function mergeRestaurantLists(
   return Array.from(byId.values());
 }
 
+export async function clearLocalCatalogOverrides(): Promise<void> {
+  await saveLocalCatalogOverrides(emptyOverrides());
+}
+
+export async function getLocalCatalogOverrideCounts(): Promise<{
+  upsertedCount: number;
+  deletedCount: number;
+}> {
+  const current = await loadLocalCatalogOverrides();
+  return {
+    upsertedCount: Object.keys(current.upsertedSites || {}).length,
+    deletedCount: (current.deletedSiteIds || []).length,
+  };
+}
+
 /**
- * Hợp nhất danh mục Offline (HERITAGE_SITES), dữ liệu live từ Backend (`/api/v1/sites`)
- * và thay đổi cục bộ của Admin trong AsyncStorage để cả Admin & Du khách luôn thấy điểm mới ngay lập tức.
+ * Hợp nhất danh mục Offline (HERITAGE_SITES), dữ liệu live từ Backend (`/api/v1/sites`),
+ * danh sách soft-delete từ Cloud (`cloudDeletedIds`) và thay đổi cục bộ của Admin trong AsyncStorage
+ * để cả Admin & Du khách trên mọi thiết bị luôn đồng bộ chính xác (thêm / sửa / xóa).
  */
 export function mergeCatalogSites(
   staticSites: HeritageSite[],
   cloudSites: HeritageSite[],
-  overrides: LocalCatalogOverrides
+  overrides: LocalCatalogOverrides,
+  cloudDeletedIds: string[] = []
 ): HeritageSite[] {
-  const deletedSet = new Set(overrides.deletedSiteIds || []);
+  const deletedSet = new Set<string>([
+    ...(overrides.deletedSiteIds || []),
+    ...(cloudDeletedIds || []),
+  ]);
   const staticMap = new Map<string, HeritageSite>();
   for (const s of staticSites) {
     staticMap.set(s.id, s);
@@ -336,7 +364,7 @@ export async function fetchMergedCatalogSites(
 
   if (!shouldTryBackendProxy()) {
     return {
-      sites: mergeCatalogSites(staticSites, [], overrides),
+      sites: mergeCatalogSites(staticSites, [], overrides, []),
       fromCloud: false,
     };
   }
@@ -349,14 +377,17 @@ export async function fetchMergedCatalogSites(
 
   if (!res.ok || !Array.isArray(res.data?.items)) {
     return {
-      sites: mergeCatalogSites(staticSites, [], overrides),
+      sites: mergeCatalogSites(staticSites, [], overrides, []),
       fromCloud: false,
     };
   }
 
   const cloudSites = res.data.items.map(mapBackendSiteToHeritageSite);
+  const cloudDeletedIds = Array.isArray(res.data.deleted_ids)
+    ? res.data.deleted_ids
+    : [];
   return {
-    sites: mergeCatalogSites(staticSites, cloudSites, overrides),
+    sites: mergeCatalogSites(staticSites, cloudSites, overrides, cloudDeletedIds),
     fromCloud: true,
   };
 }

@@ -44,6 +44,7 @@ export interface AdminSitesTabProps {
   sites: HeritageSite[];
   userLocation?: [number, number];
   initialRegionFilter?: AdminRegionFilter;
+  canDelete?: boolean;
   onCreateSite: () => void;
   onEditSite: (site: HeritageSite) => void;
   onDeleteSite: (site: HeritageSite) => void;
@@ -53,6 +54,7 @@ export interface AdminSitesTabProps {
 interface SiteRowProps {
   site: HeritageSite;
   isGrid: boolean;
+  canDelete: boolean;
   onEdit: (site: HeritageSite) => void;
   onDelete: (site: HeritageSite) => void;
   onInspect: (site: HeritageSite) => void;
@@ -69,7 +71,7 @@ const LANG_CODES: Array<'vi' | 'en' | 'fr' | 'zh' | 'ja'> = [
 ];
 
 const AdminSiteRow = memo<SiteRowProps>(
-  ({ site, isGrid, onEdit, onDelete, onInspect }) => {
+  ({ site, isGrid, canDelete, onEdit, onDelete, onInspect }) => {
     const readyLangs = LANG_CODES.filter((code) => {
       const loc = site.translations?.[code];
       return Boolean(
@@ -121,14 +123,16 @@ const AdminSiteRow = memo<SiteRowProps>(
           >
             <Edit3 size={15} color={COLORS.ink} strokeWidth={2} />
           </TouchableOpacity>
-          <TouchableOpacity
-            onPress={() => onDelete(site)}
-            style={[styles.iconBtn, styles.iconBtnDanger]}
-            activeOpacity={0.8}
-            accessibilityLabel="Xóa di tích"
-          >
-            <Trash2 size={15} color="#C53939" strokeWidth={2} />
-          </TouchableOpacity>
+          {canDelete && (
+            <TouchableOpacity
+              onPress={() => onDelete(site)}
+              style={[styles.iconBtn, styles.iconBtnDanger]}
+              activeOpacity={0.8}
+              accessibilityLabel="Xóa di tích"
+            >
+              <Trash2 size={15} color="#C53939" strokeWidth={2} />
+            </TouchableOpacity>
+          )}
         </View>
       </View>
     );
@@ -141,6 +145,7 @@ export const AdminSitesTab: React.FC<AdminSitesTabProps> = ({
   sites,
   userLocation = DEFAULT_HCMC_CENTER,
   initialRegionFilter = 'all',
+  canDelete = true,
   onCreateSite,
   onEditSite,
   onDeleteSite,
@@ -257,12 +262,13 @@ export const AdminSitesTab: React.FC<AdminSitesTabProps> = ({
       <AdminSiteRow
         site={item}
         isGrid={numColumns > 1}
+        canDelete={canDelete}
         onEdit={onEditSite}
         onDelete={onDeleteSite}
         onInspect={onInspectOnMap}
       />
     ),
-    [numColumns, onDeleteSite, onEditSite, onInspectOnMap]
+    [canDelete, numColumns, onDeleteSite, onEditSite, onInspectOnMap]
   );
 
   const keyExtractor = useCallback((item: HeritageSite) => item.id, []);

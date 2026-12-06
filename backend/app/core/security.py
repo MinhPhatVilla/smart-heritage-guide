@@ -74,6 +74,7 @@ def create_access_token(
         "sub": user_id,
         "email": email,
         "role": role,
+        "typ": "access",
         "aud": "authenticated",
         "iat": int(now.timestamp()),
         "exp": int(exp.timestamp()),
@@ -81,6 +82,28 @@ def create_access_token(
     }
     token = jwt.encode(payload, settings.effective_jwt_secret, algorithm=settings.JWT_ALGORITHM)
     return token, exp_minutes * 60
+
+
+def create_refresh_token(
+    user_id: str,
+    email: Optional[str] = None,
+    role: str = "user",
+    expires_days: int = 30,
+) -> str:
+    """Create a longer-lived HS256 JWT refresh token for silent session renewal."""
+    now = datetime.now(timezone.utc)
+    exp = now + timedelta(days=expires_days)
+    payload: dict[str, Any] = {
+        "sub": user_id,
+        "email": email,
+        "role": role,
+        "typ": "refresh",
+        "aud": "authenticated",
+        "iat": int(now.timestamp()),
+        "exp": int(exp.timestamp()),
+        "iss": "smart-heritage-guide",
+    }
+    return jwt.encode(payload, settings.effective_jwt_secret, algorithm=settings.JWT_ALGORITHM)
 
 
 def decode_access_token(token: str) -> Optional[dict[str, Any]]:
@@ -101,6 +124,26 @@ def decode_access_token(token: str) -> Optional[dict[str, Any]]:
             )
         except jwt.PyJWTError:
             continue
+    return None
+
+
+async def supabase_refresh_session(refresh_token: str) -> Optional[dict[str, Any]]:
+    """Refresh a Supabase Auth (GoTrue) session using its refresh_token."""
+    if not settings.has_supabase_auth or not refresh_token.strip():
+        return None
+    url = f"{settings.SUPABASE_URL.rstrip('/')}/auth/v1/token?grant_type=refresh_token"
+    headers = {
+        "apikey": settings.SUPABASE_ANON_KEY,
+        "Content-Type": "application/json",
+    }
+    body = {"refresh_token": refresh_token.strip()}
+    try:
+        async with httpx.AsyncClient(timeout=10.0) as client:
+            resp = await client.post(url, headers=headers, json=body)
+            if resp.status_code == 200:
+                return resp.json()
+    except Exception:
+        return None
     return None
 
 
@@ -238,10 +281,22 @@ async def get_current_user(
     return profile
 
 
+async def require_editor_or_admin(
+    current_user: Profile = Depends(get_current_user),
+) -> Profile:
+    """FastAPI dependency: enforces `role in ('editor', 'admin')` for content management routes."""
+    if current_user.role not in ("editor", "admin"):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Cần quyền Biên tập viên hoặc Quản trị viên để thực hiện thao tác này.",
+        )
+    return current_user
+
+
 async def require_admin(
     current_user: Profile = Depends(get_current_user),
 ) -> Profile:
-    """FastAPI dependency: enforces `role == 'admin'` for Admin CRUD routes."""
+    """FastAPI dependency: enforces `role == 'admin'` for super-admin routes."""
     if current_user.role != "admin":
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,

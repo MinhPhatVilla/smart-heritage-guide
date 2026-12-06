@@ -56,12 +56,46 @@ async def get_db() -> AsyncGenerator[AsyncSession, None]:
 
 
 async def init_db() -> None:
-    """Create all ORM tables cleanly (idempotent for SQLite local dev and Postgres)."""
+    """Create all ORM tables cleanly and apply safe additive column migrations."""
     # Import entities so all models register on Base.metadata
     import app.models.entities  # noqa: F401
 
     async with engine.begin() as conn:
         await conn.run_sync(Base.metadata.create_all)
+        await _ensure_additive_columns(conn)
+
+
+async def _ensure_additive_columns(conn: Any) -> None:
+    """Idempotently add newly introduced columns on existing SQLite/Postgres databases."""
+    if not settings.is_postgres:
+        site_cols = {
+            row[1]
+            for row in (await conn.execute(text("PRAGMA table_info(heritage_sites)"))).fetchall()
+        }
+        if "is_deleted" not in site_cols:
+            await conn.execute(
+                text("ALTER TABLE heritage_sites ADD COLUMN is_deleted BOOLEAN NOT NULL DEFAULT 0")
+            )
+
+        journey_cols = {
+            row[1]
+            for row in (await conn.execute(text("PRAGMA table_info(visited_journeys)"))).fetchall()
+        }
+        if "is_hidden" not in journey_cols:
+            await conn.execute(
+                text("ALTER TABLE visited_journeys ADD COLUMN is_hidden BOOLEAN NOT NULL DEFAULT 0")
+            )
+    else:
+        await conn.execute(
+            text(
+                "ALTER TABLE heritage_sites ADD COLUMN IF NOT EXISTS is_deleted BOOLEAN NOT NULL DEFAULT FALSE"
+            )
+        )
+        await conn.execute(
+            text(
+                "ALTER TABLE visited_journeys ADD COLUMN IF NOT EXISTS is_hidden BOOLEAN NOT NULL DEFAULT FALSE"
+            )
+        )
 
 
 async def close_db() -> None:
