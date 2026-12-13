@@ -1,3 +1,4 @@
+import { Text, TextInput } from './Typography';
 import React, { useEffect, useState } from 'react';
 import {
   ActivityIndicator,
@@ -8,8 +9,6 @@ import {
   Platform,
   ScrollView,
   StyleSheet,
-  Text,
-  TextInput,
   TouchableOpacity,
   View,
 } from 'react-native';
@@ -534,7 +533,7 @@ export const PhotoCaptureModal: React.FC<PhotoCaptureModalProps> = ({
                       style={styles.openAudioNowBtn}
                       activeOpacity={0.85}
                     >
-                      <Headphones size={14} color={COLORS.white} strokeWidth={2} />
+                      <Headphones size={14} color={COLORS.onAccent} strokeWidth={2} />
                       <Text style={styles.openAudioNowText}>
                         Mở thuyết minh ngay
                       </Text>
@@ -576,9 +575,9 @@ export const PhotoCaptureModal: React.FC<PhotoCaptureModalProps> = ({
               disabled={isSaving}
             >
               {isSaving ? (
-                <ActivityIndicator size="small" color={COLORS.white} />
+                <ActivityIndicator size="small" color={COLORS.onAccent} />
               ) : (
-                <Check size={16} color={COLORS.white} strokeWidth={2.4} />
+                <Check size={16} color={COLORS.onAccent} strokeWidth={2.4} />
               )}
               <Text style={styles.saveBtnText}>
                 {isSaving ? 'Đang lưu…' : 'Gửi đánh giá & Check-in'}
@@ -665,9 +664,9 @@ const styles = StyleSheet.create({
     width: 38,
     height: 38,
     borderRadius: RADII.pill,
-    backgroundColor: COLORS.accentSoft,
+    backgroundColor: COLORS.surfaceMuted,
     borderWidth: 1,
-    borderColor: COLORS.accentBorder,
+    borderColor: COLORS.border,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -774,7 +773,7 @@ const styles = StyleSheet.create({
     width: 24,
     height: 24,
     borderRadius: RADII.pill,
-    backgroundColor: 'rgba(19, 36, 34, 0.78)',
+    backgroundColor: COLORS.overlayDark,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -845,7 +844,7 @@ const styles = StyleSheet.create({
   openAudioNowText: {
     fontSize: 12,
     fontWeight: '700',
-    color: COLORS.white,
+    color: COLORS.onAccent,
   },
   errorBanner: {
     backgroundColor: COLORS.amberBg,
@@ -906,6 +905,6 @@ const styles = StyleSheet.create({
   saveBtnText: {
     fontSize: 13.5,
     fontWeight: '700',
-    color: COLORS.white,
+    color: COLORS.onAccent,
   },
 });

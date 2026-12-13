@@ -181,3 +181,19 @@ export async function logoutAccount(): Promise<void> {
   await setAuthTokens(null, null);
   await persistProfile(null);
 }
+
+export async function changeAccountPassword(
+  currentPassword: string,
+  newPassword: string
+): Promise<ApiResult<{ updated: boolean; message: string }>> {
+  return apiRequest<{ updated: boolean; message: string }>(
+    '/api/v1/auth/change-password',
+    {
+      method: 'POST',
+      body: {
+        current_password: currentPassword,
+        new_password: newPassword,
+      },
+    }
+  );
+}

@@ -1,3 +1,4 @@
+import { Text } from './Typography';
 import React, { useState } from 'react';
 import {
   ActivityIndicator,
@@ -5,21 +6,21 @@ import {
   ScrollView,
   StyleSheet,
   Switch,
-  Text,
   TouchableOpacity,
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import {
+  Award,
   Bike,
   Car,
   Clock,
   CloudSun,
+  Compass,
   Droplets,
   Footprints,
   Navigation,
   Route,
-  Sparkles,
   Umbrella,
   Utensils,
   WifiOff,
@@ -162,7 +163,7 @@ export const SmartTourModal: React.FC<SmartTourModalProps> = ({
         <View style={styles.header}>
           <View style={styles.headerTitleCol}>
             <View style={styles.eyebrowRow}>
-              <Sparkles size={12} color={COLORS.accent} />
+              <Compass size={12} color={COLORS.accentDeep} />
               <Text style={styles.eyebrow}>
                 SMART AI · EXPLAINABLE + 2-OPT TOUR PLANNER
               </Text>
@@ -188,7 +189,7 @@ export const SmartTourModal: React.FC<SmartTourModalProps> = ({
           {weather && (
             <View style={styles.weatherContextBanner}>
               <View style={styles.weatherContextTop}>
-                <CloudSun size={15} color={COLORS.accent} />
+                <CloudSun size={15} color={COLORS.accentDeep} />
                 <Text style={styles.weatherContextTitle}>
                   Ngữ cảnh thời tiết thực tế gửi cho AI: {Math.round(weather.temperatureC)}°C · {weather.conditionLabelVi}
                 </Text>
@@ -201,7 +202,7 @@ export const SmartTourModal: React.FC<SmartTourModalProps> = ({
                   </Text>
                 </View>
                 <View style={styles.weatherContextChip}>
-                  <Umbrella size={11} color={COLORS.accent} />
+                  <Umbrella size={11} color={COLORS.accentDeep} />
                   <Text style={styles.weatherContextChipText}>
                     Mưa {weather.rainProbabilityPercent}% (3h tới: {weather.next3HoursRainMaxPercent}%)
                   </Text>
@@ -304,7 +305,7 @@ export const SmartTourModal: React.FC<SmartTourModalProps> = ({
             <View style={styles.mealToggleRow}>
               <View style={styles.mealToggleTextCol}>
                 <View style={styles.mealLabelRow}>
-                  <Utensils size={14} color={COLORS.accent} />
+                  <Utensils size={14} color={COLORS.accentDeep} />
                   <Text style={styles.mealLabel}>Tự động chèn điểm ẩm thực</Text>
                 </View>
                 <Text style={styles.mealHint}>
@@ -314,7 +315,7 @@ export const SmartTourModal: React.FC<SmartTourModalProps> = ({
               <Switch
                 value={includeMealStop}
                 onValueChange={setIncludeMealStop}
-                trackColor={{ false: COLORS.borderStrong, true: COLORS.ink }}
+                trackColor={{ false: COLORS.borderStrong, true: COLORS.accent }}
                 thumbColor={COLORS.white}
               />
             </View>
@@ -329,9 +330,9 @@ export const SmartTourModal: React.FC<SmartTourModalProps> = ({
               activeOpacity={0.85}
             >
               {isLoading ? (
-                <ActivityIndicator size="small" color={COLORS.white} />
+                <ActivityIndicator size="small" color={COLORS.onAccent} />
               ) : (
-                <Route size={16} color={COLORS.white} />
+                <Route size={16} color={COLORS.onAccent} />
               )}
               <Text style={styles.generateBtnText}>
                 {isLoading
@@ -345,7 +346,7 @@ export const SmartTourModal: React.FC<SmartTourModalProps> = ({
           {errorMsg && (
             <View style={styles.errorCard}>
               <View style={styles.errorHeader}>
-                <WifiOff size={15} color={COLORS.accent} />
+                <WifiOff size={15} color={COLORS.amber} />
                 <Text style={styles.errorTitle}>
                   {isOfflineError
                     ? 'Đang ở chế độ Offline'
@@ -383,7 +384,7 @@ export const SmartTourModal: React.FC<SmartTourModalProps> = ({
                 </View>
 
                 <View style={styles.optBanner}>
-                  <Sparkles size={13} color={COLORS.visited} />
+                  <Award size={13} color={COLORS.visited} />
                   <Text style={styles.optBannerText}>
                     {plan.distance_saved_meters > 0
                       ? `Thuật toán 2-Opt giúp rút ngắn ${formatDistance(
@@ -440,11 +441,11 @@ export const SmartTourModal: React.FC<SmartTourModalProps> = ({
 
                           <View style={styles.walkLegRow}>
                             {activePlanMode === 'walking' ? (
-                              <Footprints size={12} color={COLORS.accent} />
+                              <Footprints size={12} color={COLORS.accentDeep} />
                             ) : activePlanMode === 'motorbike' ? (
-                              <Bike size={12} color={COLORS.accent} />
+                              <Bike size={12} color={COLORS.accentDeep} />
                             ) : (
-                              <Car size={12} color={COLORS.accent} />
+                              <Car size={12} color={COLORS.accentDeep} />
                             )}
                             <Text style={styles.walkLegText}>
                               {activeModeMeta.label} chặng này:{' '}
@@ -488,7 +489,7 @@ export const SmartTourModal: React.FC<SmartTourModalProps> = ({
               style={styles.startTourBtn}
               activeOpacity={0.85}
             >
-              <Navigation size={16} color={COLORS.white} />
+              <Navigation size={16} color={COLORS.onAccent} />
               <Text style={styles.startTourBtnText} numberOfLines={1}>
                 Bắt đầu dẫn đường điểm 1: {firstHeritageStop?.name}
               </Text>
@@ -528,7 +529,7 @@ const styles = StyleSheet.create({
     fontSize: 10,
     fontWeight: '700',
     letterSpacing: 0.6,
-    color: COLORS.accent,
+    color: COLORS.accentDeep,
   },
   headerTitle: {
     marginTop: 2,
@@ -630,8 +631,8 @@ const styles = StyleSheet.create({
     backgroundColor: COLORS.bg,
   },
   budgetChipActive: {
-    backgroundColor: COLORS.ink,
-    borderColor: COLORS.ink,
+    backgroundColor: COLORS.accent,
+    borderColor: COLORS.accent,
   },
   budgetChipText: {
     fontSize: 12,
@@ -664,7 +665,7 @@ const styles = StyleSheet.create({
     color: COLORS.inkSecondary,
   },
   catChipTextActive: {
-    color: COLORS.accent,
+    color: COLORS.accentDeep,
     fontWeight: '700',
   },
   mealToggleRow: {
@@ -707,7 +708,7 @@ const styles = StyleSheet.create({
     opacity: 0.65,
   },
   generateBtnText: {
-    color: COLORS.white,
+    color: COLORS.onAccent,
     fontSize: 13.5,
     fontWeight: '700',
   },
@@ -818,7 +819,7 @@ const styles = StyleSheet.create({
     width: 28,
     height: 28,
     borderRadius: RADII.pill,
-    backgroundColor: COLORS.ink,
+    backgroundColor: COLORS.accent,
     alignItems: 'center',
     justifyContent: 'center',
     marginTop: 2,
@@ -844,7 +845,7 @@ const styles = StyleSheet.create({
   stopTime: {
     fontSize: 12,
     fontWeight: '700',
-    color: COLORS.accent,
+    color: COLORS.accentDeep,
     fontVariant: ['tabular-nums'],
   },
   stopStay: {
@@ -913,13 +914,13 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     gap: 8,
-    backgroundColor: COLORS.ink,
+    backgroundColor: COLORS.accent,
     paddingVertical: 13,
     paddingHorizontal: SPACING.md,
     borderRadius: RADII.md,
   },
   startTourBtnText: {
-    color: COLORS.white,
+    color: COLORS.onAccent,
     fontSize: 13,
     fontWeight: '700',
     flexShrink: 1,

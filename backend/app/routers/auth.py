@@ -4,16 +4,23 @@ from __future__ import annotations
 
 import uuid
 
+from typing import Optional
+
 from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi.security import HTTPAuthorizationCredentials
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
 from app.core.database import get_db
 from app.core.security import (
+    bearer_scheme,
     create_access_token,
+    create_refresh_token,
+    decode_access_token,
     get_current_user,
     hash_password,
+    supabase_refresh_session,
     supabase_sign_in,
     supabase_sign_up,
     verify_password,
@@ -21,9 +28,12 @@ from app.core.security import (
 from app.models.entities import Profile
 from app.schemas.dto import (
     AuthTokenResponse,
+    ChangePasswordRequest,
+    ChangePasswordResponse,
     LoginRequest,
     ProfileOut,
     ProfileUpdateRequest,
+    RefreshTokenRequest,
     RegisterRequest,
 )
 
@@ -80,6 +90,7 @@ async def register(
     else:
         password_hash = hash_password(payload.password)
         access_token, expires_in = create_access_token(user_id=user_id, email=normalized_email, role="user")
+        refresh_token = create_refresh_token(user_id=user_id, email=normalized_email, role="user")
 
     profile = await db.get(Profile, user_id)
     if profile is not None:
@@ -169,13 +180,125 @@ async def login(
         email=profile.email,
         role=profile.role,
     )
+    refresh_token = create_refresh_token(
+        user_id=profile.id,
+        email=profile.email,
+        role=profile.role,
+    )
     return AuthTokenResponse(
         access_token=access_token,
-        refresh_token=None,
+        refresh_token=refresh_token,
         token_type="bearer",
         expires_in=expires_in,
         auth_provider="local",
         profile=ProfileOut.model_validate(profile),
+    )
+
+
+@router.post(
+    "/refresh",
+    response_model=AuthTokenResponse,
+    summary="Gia hạn phiên đăng nhập (JWT / Supabase Refresh Token)",
+)
+async def refresh_session(
+    payload: Optional[RefreshTokenRequest] = None,
+    credentials: Optional[HTTPAuthorizationCredentials] = Depends(bearer_scheme),
+    db: AsyncSession = Depends(get_db),
+) -> AuthTokenResponse:
+    """Issue a fresh access_token + refresh_token with the user's latest DB role."""
+    candidate_refresh = (payload.refresh_token if payload else None) or ""
+    candidate_refresh = candidate_refresh.strip()
+
+    if settings.has_supabase_auth and candidate_refresh:
+        supa_data = await supabase_refresh_session(candidate_refresh)
+        if supa_data and supa_data.get("access_token"):
+            supa_user = supa_data.get("user") or {}
+            user_id = str(supa_user.get("id") or "")
+            profile = await db.get(Profile, user_id) if user_id else None
+            if profile is not None:
+                return AuthTokenResponse(
+                    access_token=str(supa_data["access_token"]),
+                    refresh_token=supa_data.get("refresh_token") or candidate_refresh,
+                    token_type="bearer",
+                    expires_in=int(supa_data.get("expires_in", 3600)),
+                    auth_provider="supabase",
+                    profile=ProfileOut.model_validate(profile),
+                )
+
+    raw_token = candidate_refresh or (credentials.credentials if credentials else "")
+    if not raw_token:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Thiếu refresh token hoặc phiên đăng nhập hợp lệ.",
+        )
+
+    decoded = decode_access_token(raw_token)
+    if not decoded or not decoded.get("sub"):
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.",
+        )
+
+    profile = await db.get(Profile, str(decoded["sub"]))
+    if profile is None:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Tài khoản không còn tồn tại.",
+        )
+
+    new_access, expires_in = create_access_token(
+        user_id=profile.id,
+        email=profile.email,
+        role=profile.role,
+    )
+    new_refresh = create_refresh_token(
+        user_id=profile.id,
+        email=profile.email,
+        role=profile.role,
+    )
+    return AuthTokenResponse(
+        access_token=new_access,
+        refresh_token=new_refresh,
+        token_type="bearer",
+        expires_in=expires_in,
+        auth_provider="local",
+        profile=ProfileOut.model_validate(profile),
+    )
+
+
+@router.post(
+    "/change-password",
+    response_model=ChangePasswordResponse,
+    summary="Đổi mật khẩu tài khoản hiện tại",
+)
+async def change_password(
+    payload: ChangePasswordRequest,
+    current_user: Profile = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+) -> ChangePasswordResponse:
+    """Change password for Local JWT accounts after verifying current password."""
+    if not current_user.password_hash:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Tài khoản này đăng nhập qua Supabase Auth. Vui lòng đổi mật khẩu qua email khôi phục.",
+        )
+    if not verify_password(payload.current_password, current_user.password_hash):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Mật khẩu hiện tại không chính xác.",
+        )
+    if payload.current_password == payload.new_password:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Mật khẩu mới phải khác mật khẩu hiện tại.",
+        )
+
+    current_user.password_hash = hash_password(payload.new_password)
+    db.add(current_user)
+    await db.commit()
+    return ChangePasswordResponse(
+        updated=True,
+        message="Đã cập nhật mật khẩu thành công.",
     )
 
 

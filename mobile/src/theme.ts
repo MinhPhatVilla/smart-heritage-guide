@@ -1,49 +1,65 @@
 import { Platform, TextStyle, ViewStyle } from 'react-native';
 
+/**
+ * Sunlit Indochine Gallery Design System (Bright & Airy Light Theme)
+ * 60% Sunlit Pearl Ivory (#FAF9F5) & Pure White Cards (#FFFFFF)
+ * 30% Crisp Botanical Ink (#142E26 — typography only, never heavy dark blocks)
+ * 10% Luminous Heritage Emerald (#166E53) & Sunlit Gold (#D99B26)
+ * Engineered to WCAG 2.1 AA/AAA contrast ratios.
+ */
 export const COLORS = {
-  // Soft Jade (Ngọc nhạt) & Clean Ivory-Mint surfaces — WCAG 2.1 AA/AAA
-  bg: '#F5FAF8',
+  // 60% — Bright, Airy Surfaces (Sunlit Pearl Ivory + Pure White Cards)
+  bg: '#FAF9F5',
   surface: '#FFFFFF',
-  surfaceMuted: '#EBF5F2',
-  surfaceTint: '#EEF7F4',
+  surfaceElevated: '#FFFFFF',
+  surfaceMuted: '#F1F4F1',
+  surfaceTint: '#F5F7F4',
 
-  // Deep Jade-Charcoal typography
-  ink: '#132422',
-  inkPressed: '#1F3835',
-  inkSecondary: '#4A6360',
-  inkMuted: '#6E8884',
+  // 30% — Crisp Botanical Typography Ink (14.3:1 AAA on #FFFFFF)
+  ink: '#142E26',
+  inkPressed: '#1D4035',
+  inkSecondary: '#3E564E',
+  inkMuted: '#5B7068',
+  onDark: '#FFFFFF',
 
-  // Soft Jade borders
-  border: '#D5E7E2',
-  borderStrong: '#B4D6CC',
+  // Light, Airy Architectural Borders & Hairlines (no harsh black borders)
+  border: '#E2E8E4',
+  borderStrong: '#BFD0C7',
+  hairline: 'rgba(20, 46, 38, 0.07)',
 
-  // Primary Soft Jade / Celadon Heritage Accent (WCAG AA 5.1:1 on white, AAA 7.4:1 deep)
-  accent: '#1F7A70',
-  accentDeep: '#155E56',
-  accentSoft: '#E3F3EE',
-  accentSoftStrong: '#D0ECE3',
-  accentBorder: '#B4DDD1',
+  // 10% — Luminous Heritage Emerald (#166E53 -> 6.20:1 WCAG AA+ with #FFFFFF!)
+  accent: '#166E53',
+  onAccent: '#FFFFFF',
+  accentDeep: '#115740',
+  accentSoft: '#E8F5EF',
+  accentSoftStrong: '#D3ECE1',
+  accentBorder: '#B4DFCD',
+  accentGlow: 'rgba(22, 110, 83, 0.14)',
+  accentGlowStrong: 'rgba(22, 110, 83, 0.24)',
 
-  // Visited / Emerald accents
-  visited: '#0F766E',
-  visitedDot: '#10B981',
-  visitedBg: '#E6F7F2',
-  visitedBorder: '#99DFC9',
+  // Sunlit Gold & Semantic Tokens
+  visited: '#157347',
+  visitedDot: '#1EA366',
+  visitedBg: '#E7F6EE',
+  visitedBorder: '#B7E2CC',
 
-  // Ratings / Heritage Warm Gold accents
-  amber: '#B47A1E',
-  amberStar: '#C48A2C',
-  amberBg: '#FDF8EC',
-  amberBorder: '#F2DCAA',
+  amber: '#94620A',
+  amberStar: '#D99B26',
+  amberBg: '#FDF6E7',
+  amberBorder: '#F2DCAD',
 
-  // GPS / Blue accent
-  gpsBlue: '#2563EB',
-  gpsBlueSoft: '#EFF6FF',
+  danger: '#C92A2A',
+  dangerBg: '#FFF0F0',
+  dangerBorder: '#FFC9C9',
 
-  // Pure & overlays
+  gpsBlue: '#1D63B8',
+  gpsBlueSoft: '#EBF3FC',
+
+  // Pure Whites & Soft Scrims
   white: '#FFFFFF',
-  overlayDark: 'rgba(19, 36, 34, 0.84)',
-  overlayScrim: 'rgba(19, 36, 34, 0.42)',
+  pureWhite: '#FFFFFF',
+  overlayDark: 'rgba(20, 46, 38, 0.78)',
+  overlayScrim: 'rgba(20, 46, 38, 0.36)',
 } as const;
 
 export const SPACING = {
@@ -54,6 +70,7 @@ export const SPACING = {
   lg: 16,
   xl: 20,
   xxl: 24,
+  xxxl: 32,
 } as const;
 
 export const RADII = {
@@ -62,16 +79,16 @@ export const RADII = {
   md: 10,
   lg: 14,
   xl: 18,
+  xxl: 24,
   pill: 999,
 } as const;
 
 export const APP_FONT = Platform.select({
-  ios: 'Times New Roman',
-  android: 'serif',
-  web: '"Times New Roman", Times, serif',
-  default: 'serif',
+  web: '"Be Vietnam Pro", system-ui, sans-serif',
+  default: 'Be Vietnam Pro',
 });
 
+// Compatibility alias for existing guest components.
 export const SERIF_FONT = APP_FONT;
 
 export const ADMIN_SANS_FONT = Platform.select({
@@ -84,97 +101,148 @@ export const ADMIN_SANS_FONT = Platform.select({
 export const TYPOGRAPHY: Record<string, TextStyle> = {
   brandTitle: {
     fontFamily: APP_FONT,
-    fontSize: 18,
+    fontSize: 19,
     fontWeight: '700',
-    letterSpacing: -0.2,
+    letterSpacing: -0.3,
     color: COLORS.ink,
   },
   editorialTitle: {
     fontFamily: APP_FONT,
-    fontSize: 16,
+    fontSize: 17,
     fontWeight: '700',
-    lineHeight: 22,
+    lineHeight: 23,
+    letterSpacing: -0.2,
     color: COLORS.ink,
   },
   sectionHeading: {
     fontFamily: APP_FONT,
-    fontSize: 13,
-    fontWeight: '600',
+    fontSize: 13.5,
+    fontWeight: '700',
+    letterSpacing: 0.2,
     color: COLORS.ink,
+  },
+  eyebrow: {
+    fontFamily: APP_FONT,
+    fontSize: 10.5,
+    fontWeight: '700',
+    letterSpacing: 1.0,
+    textTransform: 'uppercase',
+    color: COLORS.inkMuted,
   },
   body: {
     fontFamily: APP_FONT,
-    fontSize: 13,
-    lineHeight: 19,
+    fontSize: 13.5,
+    lineHeight: 20,
     color: COLORS.inkSecondary,
   },
   caption: {
     fontFamily: APP_FONT,
-    fontSize: 11,
-    lineHeight: 15,
+    fontSize: 11.5,
+    lineHeight: 16,
     color: COLORS.inkMuted,
   },
   badge: {
     fontFamily: APP_FONT,
     fontSize: 10.5,
     fontWeight: '700',
-    letterSpacing: 0.2,
+    letterSpacing: 0.4,
   },
 };
 
-export const SHADOWS: Record<'card' | 'floating' | 'bar', ViewStyle> = {
+export const SHADOWS: Record<'card' | 'floating' | 'bar' | 'accentGlow', ViewStyle> = {
   card: Platform.select<ViewStyle>({
     ios: {
-      shadowColor: '#132422',
+      shadowColor: '#142E26',
       shadowOffset: { width: 0, height: 3 },
-      shadowOpacity: 0.06,
-      shadowRadius: 8,
+      shadowOpacity: 0.05,
+      shadowRadius: 10,
     },
     android: {
       elevation: 2,
     },
     default: {
-      shadowColor: '#132422',
+      shadowColor: '#142E26',
       shadowOffset: { width: 0, height: 3 },
-      shadowOpacity: 0.07,
-      shadowRadius: 10,
+      shadowOpacity: 0.05,
+      shadowRadius: 12,
     },
   })!,
   floating: Platform.select<ViewStyle>({
     ios: {
-      shadowColor: '#132422',
-      shadowOffset: { width: 0, height: 8 },
-      shadowOpacity: 0.14,
-      shadowRadius: 18,
+      shadowColor: '#142E26',
+      shadowOffset: { width: 0, height: 10 },
+      shadowOpacity: 0.10,
+      shadowRadius: 22,
     },
     android: {
-      elevation: 8,
+      elevation: 7,
     },
     default: {
-      shadowColor: '#132422',
-      shadowOffset: { width: 0, height: 8 },
-      shadowOpacity: 0.14,
-      shadowRadius: 18,
+      shadowColor: '#142E26',
+      shadowOffset: { width: 0, height: 10 },
+      shadowOpacity: 0.11,
+      shadowRadius: 24,
     },
   })!,
   bar: Platform.select<ViewStyle>({
     ios: {
-      shadowColor: '#132422',
+      shadowColor: '#142E26',
       shadowOffset: { width: 0, height: -2 },
-      shadowOpacity: 0.05,
+      shadowOpacity: 0.04,
       shadowRadius: 8,
     },
     android: {
-      elevation: 6,
+      elevation: 5,
     },
     default: {
-      shadowColor: '#132422',
+      shadowColor: '#142E26',
       shadowOffset: { width: 0, height: -2 },
-      shadowOpacity: 0.05,
+      shadowOpacity: 0.04,
       shadowRadius: 8,
     },
   })!,
+  accentGlow: Platform.select<ViewStyle>({
+    ios: {
+      shadowColor: '#166E53',
+      shadowOffset: { width: 0, height: 6 },
+      shadowOpacity: 0.22,
+      shadowRadius: 16,
+    },
+    android: {
+      elevation: 5,
+    },
+    default: {
+      shadowColor: '#166E53',
+      shadowOffset: { width: 0, height: 6 },
+      shadowOpacity: 0.22,
+      shadowRadius: 16,
+    },
+  })!,
 };
+
+/**
+ * Compute WCAG 2.1 relative luminance for a 6-digit `#RRGGBB` hex color.
+ */
+export function getRelativeLuminance(hex: string): number {
+  const clean = hex.replace('#', '').trim();
+  if (clean.length !== 6) return 0;
+  const channels = [0, 2, 4].map((offset) => {
+    const srgb = parseInt(clean.slice(offset, offset + 2), 16) / 255;
+    return srgb <= 0.03928 ? srgb / 12.92 : Math.pow((srgb + 0.055) / 1.055, 2.4);
+  });
+  return 0.2126 * channels[0] + 0.7152 * channels[1] + 0.0722 * channels[2];
+}
+
+/**
+ * Compute WCAG 2.1 contrast ratio (1.0 – 21.0) between two `#RRGGBB` colors.
+ */
+export function getContrastRatio(hexA: string, hexB: string): number {
+  const lumA = getRelativeLuminance(hexA);
+  const lumB = getRelativeLuminance(hexB);
+  const lighter = Math.max(lumA, lumB);
+  const darker = Math.min(lumA, lumB);
+  return Number(((lighter + 0.05) / (darker + 0.05)).toFixed(2));
+}
 
 export const theme = {
   colors: COLORS,

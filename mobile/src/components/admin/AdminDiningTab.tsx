@@ -41,6 +41,7 @@ import {
 export interface AdminDiningTabProps {
   sites: HeritageSite[];
   userLocation?: [number, number];
+  canDelete?: boolean;
   onCreateRestaurant: () => void;
   onEditRestaurant: (item: FlattenedRestaurant) => void;
   onDeleteRestaurant: (item: FlattenedRestaurant) => void;
@@ -49,6 +50,7 @@ export interface AdminDiningTabProps {
 interface DiningRowProps {
   item: FlattenedRestaurant;
   isGrid: boolean;
+  canDelete: boolean;
   onEdit: (item: FlattenedRestaurant) => void;
   onDelete: (item: FlattenedRestaurant) => void;
 }
@@ -63,7 +65,7 @@ const RATING_OPTIONS = [
 ] as const;
 
 const AdminDiningRow = memo<DiningRowProps>(
-  ({ item, isGrid, onEdit, onDelete }) => {
+  ({ item, isGrid, canDelete, onEdit, onDelete }) => {
     return (
       <View style={[styles.card, isGrid && styles.cardGrid]}>
         <View style={styles.cardBody}>
@@ -98,14 +100,16 @@ const AdminDiningRow = memo<DiningRowProps>(
           >
             <Edit3 size={15} color={COLORS.ink} strokeWidth={2} />
           </TouchableOpacity>
-          <TouchableOpacity
-            onPress={() => onDelete(item)}
-            style={[styles.iconBtn, styles.iconBtnDanger]}
-            activeOpacity={0.8}
-            accessibilityLabel="Xóa quán ăn"
-          >
-            <Trash2 size={15} color="#C53939" strokeWidth={2} />
-          </TouchableOpacity>
+          {canDelete && (
+            <TouchableOpacity
+              onPress={() => onDelete(item)}
+              style={[styles.iconBtn, styles.iconBtnDanger]}
+              activeOpacity={0.8}
+              accessibilityLabel="Xóa quán ăn"
+            >
+              <Trash2 size={15} color={COLORS.danger} strokeWidth={2} />
+            </TouchableOpacity>
+          )}
         </View>
       </View>
     );
@@ -117,6 +121,7 @@ AdminDiningRow.displayName = 'AdminDiningRow';
 export const AdminDiningTab: React.FC<AdminDiningTabProps> = ({
   sites,
   userLocation = DEFAULT_HCMC_CENTER,
+  canDelete = true,
   onCreateRestaurant,
   onEditRestaurant,
   onDeleteRestaurant,
@@ -240,11 +245,12 @@ export const AdminDiningTab: React.FC<AdminDiningTabProps> = ({
       <AdminDiningRow
         item={item}
         isGrid={numColumns > 1}
+        canDelete={canDelete}
         onEdit={onEditRestaurant}
         onDelete={onDeleteRestaurant}
       />
     ),
-    [numColumns, onDeleteRestaurant, onEditRestaurant]
+    [canDelete, numColumns, onDeleteRestaurant, onEditRestaurant]
   );
 
   const keyExtractor = useCallback(
@@ -287,7 +293,7 @@ export const AdminDiningTab: React.FC<AdminDiningTabProps> = ({
             >
               <Search
                 size={15}
-                color={searchFocused ? COLORS.accent : COLORS.inkMuted}
+                color={searchFocused ? COLORS.accentDeep : COLORS.inkMuted}
               />
               <TextInput
                 value={rawSearch}
@@ -323,7 +329,7 @@ export const AdminDiningTab: React.FC<AdminDiningTabProps> = ({
               }}
               style={styles.addBtn}
             >
-              <Plus size={15} color={COLORS.white} strokeWidth={2.3} />
+              <Plus size={15} color={COLORS.onAccent} strokeWidth={2.3} />
               <Text style={styles.addBtnText}>Thêm</Text>
             </TouchableOpacity>
           </View>
@@ -695,7 +701,7 @@ const styles = StyleSheet.create({
     fontFamily: ADMIN_SANS_FONT,
     fontSize: 13,
     fontWeight: '700',
-    color: COLORS.white,
+    color: COLORS.onAccent,
   },
   filterBarRow: {
     flexDirection: 'row',
@@ -885,7 +891,7 @@ const styles = StyleSheet.create({
     bottom: 0,
     left: 0,
     zIndex: 20,
-    backgroundColor: 'rgba(19, 36, 34, 0.08)',
+    backgroundColor: COLORS.hairline,
   },
   listContent: {
     width: '100%',
@@ -967,8 +973,8 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   iconBtnDanger: {
-    backgroundColor: '#FEF2F2',
-    borderColor: '#FECACA',
+    backgroundColor: COLORS.dangerBg,
+    borderColor: COLORS.dangerBorder,
   },
   emptyBox: {
     backgroundColor: COLORS.surface,

@@ -27,14 +27,14 @@ jobs:
             exit 1
           fi
 
-      - name: Enforce unified Times New Roman font rule (no Georgia fallback)
+      - name: Enforce Be Vietnam Pro typography
         run: |
-          if grep -rn "Georgia" mobile/src/ mobile/index.ts mobile/App.tsx; then
-            echo "::error::Found 'Georgia' font usage. All mobile UI must use 'Times New Roman' only to prevent Vietnamese diacritic glitches."
+          if grep -rnE 'Georgia|Times New Roman' mobile/src/ mobile/index.ts mobile/App.tsx; then
+            echo "::error::Found legacy serif font usage. Guest UI must use bundled Be Vietnam Pro."
             exit 1
           fi
-          grep -q "Times New Roman" mobile/src/theme.ts
-          grep -q "Times New Roman" mobile/index.ts
+          grep -q "Be Vietnam Pro" mobile/src/theme.ts
+          grep -q "Be Vietnam Pro" mobile/index.ts
 
   backend-ci:
     name: Backend FastAPI & AI Suite (Python 3.12)

@@ -1,3 +1,4 @@
+import { Text, TextInput } from './Typography';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
@@ -5,8 +6,6 @@ import {
   Modal,
   Platform,
   StyleSheet,
-  Text,
-  TextInput,
   TouchableOpacity,
   View,
 } from 'react-native';
@@ -100,7 +99,7 @@ function buildPickerHtml(
     * { box-sizing: border-box; font-family: "Be Vietnam Pro", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
     html, body, #picker-map {
       margin: 0; padding: 0; width: 100%; height: 100%;
-      background: #F5FAF8; overflow: hidden;
+      background: #FAF9F5; overflow: hidden;
     }
     .shg-picker-pin {
       display: flex; flex-direction: column; align-items: center;
@@ -108,8 +107,8 @@ function buildPickerHtml(
     }
     .shg-picker-pin-head {
       width: 34px; height: 34px; border-radius: 999px;
-      background: #1F7A70; border: 3px solid #FFFFFF;
-      box-shadow: 0 8px 20px rgba(31,122,112,0.45);
+      background: #166E53; border: 2.5px solid #FFFFFF;
+      box-shadow: 0 8px 20px rgba(20,46,38,0.24), 0 0 0 4px rgba(22,110,83,0.22);
       display: flex; align-items: center; justify-content: center;
       color: #FFFFFF; font-size: 16px; font-weight: 700;
     }
@@ -117,14 +116,14 @@ function buildPickerHtml(
       width: 0; height: 0;
       border-left: 6px solid transparent;
       border-right: 6px solid transparent;
-      border-top: 9px solid #1F7A70;
+      border-top: 9px solid #166E53;
       margin-top: -1px;
     }
     .shg-existing-dot {
       width: 10px; height: 10px; border-radius: 999px;
-      background: #155E56; border: 2px solid #FFFFFF;
-      box-shadow: 0 1px 4px rgba(0,0,0,0.28);
-      opacity: 0.72;
+      background: #166E53; border: 2px solid #FFFFFF;
+      box-shadow: 0 1px 4px rgba(20,46,38,0.24);
+      opacity: 0.82;
     }
   </style>
 </head>
@@ -226,7 +225,7 @@ function buildPickerHtml(
                 id: 'hcmc-outline-line',
                 type: 'line',
                 source: 'hcmc-outline',
-                paint: { 'line-color': '#1F7A70', 'line-width': 1.6, 'line-opacity': 0.55, 'line-dasharray': [4, 2] }
+                paint: { 'line-color': '#166E53', 'line-width': 1.6, 'line-opacity': 0.65, 'line-dasharray': [4, 2] }
               });
             }
           } catch (e) {}
@@ -751,7 +750,7 @@ export const AdminMapPickerModal: React.FC<AdminMapPickerModalProps> = ({
         <View style={styles.footer}>
           <View style={styles.coordInfo}>
             <View style={styles.coordRow}>
-              <MapPin size={15} color={COLORS.accent} />
+              <MapPin size={15} color={COLORS.accentDeep} />
               <Text style={styles.coordText}>
                 {pickedLat.toFixed(5)}, {pickedLng.toFixed(5)}
               </Text>
@@ -762,7 +761,7 @@ export const AdminMapPickerModal: React.FC<AdminMapPickerModalProps> = ({
               </Text>
             ) : (
               <Text style={styles.placeHint}>
-                Chấm đen là {existingPoints.length} địa điểm hiện có trên bản đồ
+                Chấm xanh ngọc là {existingPoints.length} địa điểm hiện có trên bản đồ
               </Text>
             )}
           </View>
@@ -779,7 +778,7 @@ export const AdminMapPickerModal: React.FC<AdminMapPickerModalProps> = ({
             }
             style={styles.confirmBtn}
           >
-            <Check size={16} color={COLORS.white} />
+            <Check size={16} color={COLORS.onAccent} />
             <Text style={styles.confirmBtnText}>Chọn vị trí này</Text>
           </TouchableOpacity>
         </View>
@@ -862,7 +861,7 @@ const styles = StyleSheet.create({
     fontFamily: ADMIN_SANS_FONT,
     fontSize: 12.5,
     fontWeight: '700',
-    color: COLORS.white,
+    color: COLORS.onAccent,
   },
   searchErrorText: {
     fontFamily: ADMIN_SANS_FONT,
@@ -955,7 +954,7 @@ const styles = StyleSheet.create({
   mapWrap: {
     flex: 1,
     position: 'relative',
-    backgroundColor: '#F2F0EA',
+    backgroundColor: COLORS.bg,
   },
   loadingOverlay: {
     position: 'absolute',
@@ -964,7 +963,7 @@ const styles = StyleSheet.create({
     width: 36,
     height: 36,
     borderRadius: 18,
-    backgroundColor: 'rgba(255,255,255,0.92)',
+    backgroundColor: COLORS.surfaceElevated,
     alignItems: 'center',
     justifyContent: 'center',
     ...SHADOWS.card,
@@ -979,7 +978,7 @@ const styles = StyleSheet.create({
     width: 42,
     height: 42,
     borderRadius: 21,
-    backgroundColor: 'rgba(255,255,255,0.96)',
+    backgroundColor: COLORS.surfaceElevated,
     borderWidth: 1,
     borderColor: COLORS.border,
     alignItems: 'center',
@@ -1029,7 +1028,7 @@ const styles = StyleSheet.create({
   confirmBtnText: {
     fontSize: 13,
     fontWeight: '700',
-    color: COLORS.white,
+    color: COLORS.onAccent,
   },
 });
 

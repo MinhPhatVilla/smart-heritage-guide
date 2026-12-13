@@ -1,3 +1,4 @@
+import { Text } from './Typography';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
@@ -8,7 +9,6 @@ import {
   Pressable,
   ScrollView,
   StyleSheet,
-  Text,
   TouchableOpacity,
   View,
 } from 'react-native';
@@ -448,7 +448,7 @@ export const HeritageDetailModal: React.FC<HeritageDetailModalProps> = ({
               >
                 <IconComponent
                   size={13}
-                  color={active ? COLORS.white : COLORS.accentDeep}
+                  color={active ? COLORS.accentDeep : COLORS.inkSecondary}
                   strokeWidth={2}
                 />
                 <Text
@@ -802,8 +802,8 @@ export const HeritageDetailModal: React.FC<HeritageDetailModalProps> = ({
                           <View style={styles.ratingBadge}>
                             <Star
                               size={11}
-                              color={COLORS.accent}
-                              fill={COLORS.accent}
+                              color={COLORS.amberStar}
+                              fill={COLORS.amberStar}
                             />
                             <Text style={styles.ratingBadgeText}>
                               {(res.rating ?? 4.5).toFixed(1)}
@@ -849,7 +849,7 @@ export const HeritageDetailModal: React.FC<HeritageDetailModalProps> = ({
                       style={styles.navRestaurantBtn}
                       activeOpacity={0.8}
                     >
-                      <Navigation size={14} color={COLORS.white} />
+                      <Navigation size={14} color={COLORS.onAccent} />
                       <Text style={styles.navRestaurantBtnText}>
                         Dẫn đường tới quán
                       </Text>
@@ -1227,7 +1227,7 @@ export const HeritageDetailModal: React.FC<HeritageDetailModalProps> = ({
                 accessibilityLabel="Quay lại trình phát thuyết minh đầy đủ"
               >
                 <View style={styles.miniAudioIconBox}>
-                  <Headphones size={14} color={COLORS.white} strokeWidth={2} />
+                  <Headphones size={14} color={COLORS.onAccent} strokeWidth={2.2} />
                 </View>
                 <View style={styles.miniAudioTextCol}>
                   <Text style={styles.miniAudioTitle} numberOfLines={1}>
@@ -1280,12 +1280,12 @@ export const HeritageDetailModal: React.FC<HeritageDetailModalProps> = ({
                   }
                 >
                   {audioSnapshot.playState === 'playing' ? (
-                    <Pause size={15} color={COLORS.white} fill={COLORS.white} />
+                    <Pause size={15} color={COLORS.onAccent} fill={COLORS.onAccent} />
                   ) : (
                     <Play
                       size={15}
-                      color={COLORS.white}
-                      fill={COLORS.white}
+                      color={COLORS.onAccent}
+                      fill={COLORS.onAccent}
                       style={{ marginLeft: 1.5 }}
                     />
                   )}
@@ -1304,7 +1304,7 @@ export const HeritageDetailModal: React.FC<HeritageDetailModalProps> = ({
             style={styles.footerPrimaryBtn}
             activeOpacity={0.85}
           >
-            <Navigation size={15} color={COLORS.white} strokeWidth={2} />
+            <Navigation size={15} color={COLORS.onAccent} strokeWidth={2.2} />
             <Text style={styles.footerPrimaryText}>Dẫn đường</Text>
           </TouchableOpacity>
 
@@ -1474,7 +1474,7 @@ const styles = StyleSheet.create({
     width: '100%',
     maxWidth: 740,
     flexDirection: 'row',
-    backgroundColor: COLORS.accentSoft,
+    backgroundColor: COLORS.surfaceMuted,
     borderRadius: RADII.lg,
     borderWidth: 1,
     borderColor: COLORS.border,
@@ -1492,15 +1492,16 @@ const styles = StyleSheet.create({
     borderRadius: RADII.md,
   },
   tabBtnActive: {
-    backgroundColor: COLORS.accent,
+    backgroundColor: COLORS.surface,
+    ...SHADOWS.card,
   },
   tabLabel: {
     fontSize: 11.5,
     fontWeight: '700',
-    color: COLORS.accentDeep,
+    color: COLORS.inkSecondary,
   },
   tabLabelActive: {
-    color: COLORS.white,
+    color: COLORS.accentDeep,
     fontWeight: '700',
   },
   bodyScroll: {
@@ -1527,7 +1528,7 @@ const styles = StyleSheet.create({
   heroCard: {
     height: 184,
     width: '100%',
-    backgroundColor: COLORS.ink,
+    backgroundColor: COLORS.surfaceMuted,
     position: 'relative',
   },
   heroMetaStrip: {
@@ -1574,7 +1575,6 @@ const styles = StyleSheet.create({
   heroImage: {
     width: '100%',
     height: '100%',
-    opacity: 0.88,
   },
   heroScrim: {
     position: 'absolute',
@@ -1582,7 +1582,7 @@ const styles = StyleSheet.create({
     left: 0,
     right: 0,
     bottom: 0,
-    backgroundColor: 'rgba(20, 20, 19, 0.36)',
+    backgroundColor: 'rgba(14, 34, 27, 0.14)',
   },
   heroTopRow: {
     position: 'absolute',
@@ -1598,7 +1598,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 9,
     paddingVertical: 4,
     borderRadius: RADII.pill,
-    backgroundColor: 'rgba(20, 20, 19, 0.72)',
+    backgroundColor: COLORS.accent,
   },
   heroBadgeAccent: {
     paddingHorizontal: 9,
@@ -1609,7 +1609,7 @@ const styles = StyleSheet.create({
   heroBadgeText: {
     fontSize: 10.5,
     fontWeight: '700',
-    color: COLORS.white,
+    color: COLORS.onAccent,
   },
   heroRatingPill: {
     flexDirection: 'row',
@@ -1618,7 +1618,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 9,
     paddingVertical: 4,
     borderRadius: RADII.pill,
-    backgroundColor: 'rgba(250, 249, 246, 0.94)',
+    backgroundColor: 'rgba(255, 255, 255, 0.95)',
   },
   heroRatingText: {
     fontSize: 11.5,
@@ -1633,7 +1633,7 @@ const styles = StyleSheet.create({
     right: 0,
     paddingHorizontal: 14,
     paddingVertical: 12,
-    backgroundColor: 'rgba(20, 20, 19, 0.62)',
+    backgroundColor: 'rgba(16, 38, 30, 0.56)',
     gap: 4,
   },
   heroEra: {
@@ -2156,7 +2156,7 @@ const styles = StyleSheet.create({
   highlightIndex: {
     fontSize: 11,
     fontWeight: '700',
-    color: COLORS.accent,
+    color: COLORS.accentDeep,
     marginTop: 3,
     fontVariant: ['tabular-nums'],
   },
@@ -2206,7 +2206,7 @@ const styles = StyleSheet.create({
   seeAllLinkText: {
     fontSize: 12,
     fontWeight: '700',
-    color: COLORS.accent,
+    color: COLORS.accentDeep,
   },
   previewFoodList: {
     gap: 10,
@@ -2240,7 +2240,7 @@ const styles = StyleSheet.create({
   previewFoodMeta: {
     fontSize: 11.5,
     fontWeight: '600',
-    color: COLORS.accent,
+    color: COLORS.accentDeep,
   },
   previewFoodDish: {
     fontSize: 11,
@@ -2250,7 +2250,7 @@ const styles = StyleSheet.create({
     width: 34,
     height: 34,
     borderRadius: RADII.pill,
-    backgroundColor: COLORS.ink,
+    backgroundColor: COLORS.accent,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -2271,7 +2271,7 @@ const styles = StyleSheet.create({
   miniMapNavLinkText: {
     fontSize: 12,
     fontWeight: '700',
-    color: COLORS.accent,
+    color: COLORS.accentDeep,
   },
   sectionIntro: {
     gap: 3,
@@ -2416,7 +2416,7 @@ const styles = StyleSheet.create({
     color: COLORS.inkSecondary,
   },
   filterChipTextActive: {
-    color: COLORS.white,
+    color: COLORS.onAccent,
   },
   emptyDiningCard: {
     backgroundColor: COLORS.surface,
@@ -2495,7 +2495,7 @@ const styles = StyleSheet.create({
   restaurantCuisine: {
     fontSize: 11.5,
     fontWeight: '600',
-    color: COLORS.accent,
+    color: COLORS.accentDeep,
   },
   restaurantDishes: {
     fontSize: 12,
@@ -2539,7 +2539,7 @@ const styles = StyleSheet.create({
   navRestaurantBtnText: {
     fontSize: 12,
     fontWeight: '700',
-    color: COLORS.white,
+    color: COLORS.onAccent,
   },
   footerOuter: {
     borderTopWidth: 1,
@@ -2570,7 +2570,7 @@ const styles = StyleSheet.create({
   footerPrimaryText: {
     fontSize: 13,
     fontWeight: '700',
-    color: COLORS.white,
+    color: COLORS.onAccent,
   },
   footerSecondaryBtn: {
     flex: 1,
@@ -2701,6 +2701,6 @@ const styles = StyleSheet.create({
   askAiCtaText: {
     fontSize: 11.5,
     fontWeight: '700',
-    color: COLORS.accent,
+    color: COLORS.accentDeep,
   },
 });

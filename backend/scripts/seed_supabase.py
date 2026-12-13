@@ -8597,6 +8597,23 @@ async def _seed_default_accounts(session: AsyncSession) -> int:
         session.add(admin)
         created_accounts += 1
 
+    # 1b. Editor account (Biên tập viên Di sản — thêm/sửa di tích, không có quyền xóa/phân quyền)
+    editor_email = settings.DEFAULT_EDITOR_EMAIL.strip().lower()
+    res = await session.execute(select(Profile).where(Profile.email == editor_email))
+    editor = res.scalar_one_or_none()
+    if editor is None:
+        editor = Profile(
+            id=str(uuid.uuid5(uuid.NAMESPACE_DNS, "editor.smartheritage.vn")),
+            email=editor_email,
+            password_hash=hash_password(settings.DEFAULT_EDITOR_PASSWORD),
+            display_name="Biên Tập Viên Di Sản",
+            role="editor",
+            preferred_language="vi",
+            preferred_categories=["monument", "temple", "museum"],
+        )
+        session.add(editor)
+        created_accounts += 1
+
     # 2. Demo explorer account with realistic verified HCMC journeys for instant Leaderboard demo
     demo_email = settings.DEFAULT_DEMO_EMAIL.strip().lower()
     res = await session.execute(select(Profile).where(Profile.email == demo_email))
@@ -8803,7 +8820,15 @@ async def ensure_seeded_if_empty(session: Optional[AsyncSession] = None) -> dict
         site_count = (await session.execute(select(func.count(HeritageSite.id)))).scalar() or 0
         badge_count = (await session.execute(select(func.count(Badge.code)))).scalar() or 0
         if site_count >= len(SEED_SITES_DATA) and badge_count >= 6:
-            return {"skipped": 1, "sites_existing": int(site_count), "badges_existing": int(badge_count)}
+            created = await _seed_default_accounts(session)
+            if created > 0:
+                await session.commit()
+            return {
+                "skipped": 1,
+                "sites_existing": int(site_count),
+                "badges_existing": int(badge_count),
+                "accounts_created": created,
+            }
         return await seed_database(session=session, generate_embeddings=False, seed_demo_users=True)
     finally:
         if owns_session:

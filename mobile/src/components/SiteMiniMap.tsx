@@ -1,8 +1,8 @@
+import { Text } from './Typography';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Platform,
   StyleSheet,
-  Text,
   TouchableOpacity,
   View,
 } from 'react-native';
@@ -71,7 +71,7 @@ function buildMiniMapHtml(
   const safeFallback = JSON.stringify(fallbackTile);
   const safeToken = JSON.stringify(mapboxToken);
   const safeLightPreset = JSON.stringify(initialLightPreset);
-  const initialBg = initialLightPreset === 'night' ? '#0E121B' : '#F4F2EC';
+  const initialBg = initialLightPreset === 'night' ? '#0E121B' : '#FAF9F5';
 
   const glCss = useMapbox
     ? 'https://api.mapbox.com/mapbox-gl-js/v3.10.0/mapbox-gl.css'
@@ -244,14 +244,24 @@ function buildMiniMapHtml(
             });
             var slotProps = USE_MAPBOX ? { slot: 'middle' } : {};
             map.addLayer(Object.assign({
+              id: 'mini-connectors-casing',
+              type: 'line',
+              source: 'mini-connectors',
+              paint: {
+                'line-color': '#FFFFFF',
+                'line-width': 4,
+                'line-opacity': 0.9
+              }
+            }, slotProps));
+            map.addLayer(Object.assign({
               id: 'mini-connectors-line',
               type: 'line',
               source: 'mini-connectors',
               paint: {
-                'line-color': '#B93815',
-                'line-width': 2,
+                'line-color': '#166E53',
+                'line-width': 2.2,
                 'line-dasharray': [2, 2],
-                'line-opacity': 0.8
+                'line-opacity': 0.95
               }
             }, slotProps));
           }
@@ -276,8 +286,8 @@ function buildMiniMapHtml(
           var site = payload.site;
           var shortSiteName = site.name.length > 24 ? site.name.slice(0, 22) + '…' : site.name;
           var siteEl = document.createElement('div');
-          siteEl.innerHTML = '<div style="display:inline-flex;align-items:center;gap:6px;padding:4px 10px 4px 6px;border-radius:999px;background:#141413;color:#FFFFFF;border:2px solid #FFFFFF;box-shadow:0 4px 14px rgba(0,0,0,0.28);font-weight:700;font-size:11px;white-space:nowrap;">'
-            + '<span style="width:7px;height:7px;border-radius:999px;background:#FBBF24;flex-shrink:0;"></span>'
+          siteEl.innerHTML = '<div style="display:inline-flex;align-items:center;gap:6px;padding:4px 10px 4px 6px;border-radius:999px;background:#FFFFFF;color:#142E26;border:2px solid #166E53;box-shadow:0 6px 16px rgba(20,46,38,0.16),0 0 0 4px rgba(22,110,83,0.16);font-weight:700;font-size:11px;white-space:nowrap;">'
+            + '<span style="width:7px;height:7px;border-radius:999px;background:#166E53;flex-shrink:0;"></span>'
             + '<span>' + escapeHtml(shortSiteName) + '</span>'
             + '</div>';
           markers.push(new gl.Marker({ element: siteEl, anchor: 'center' }).setLngLat([site.lng, site.lat]).addTo(map));
@@ -286,7 +296,7 @@ function buildMiniMapHtml(
 
           if (Array.isArray(payload.userLocation) && payload.userLocation.length === 2) {
             var uEl = document.createElement('div');
-            uEl.innerHTML = '<div style="width:14px;height:14px;border-radius:999px;background:#1A73E8;border:2.5px solid #FFFFFF;box-shadow:0 2px 8px rgba(26,115,232,0.5);"></div>';
+            uEl.innerHTML = '<div style="width:14px;height:14px;border-radius:999px;background:#1D4ED8;border:2.5px solid #FFFFFF;box-shadow:0 2px 8px rgba(29,78,216,0.5);"></div>';
             markers.push(new gl.Marker({ element: uEl, anchor: 'center' }).setLngLat([payload.userLocation[1], payload.userLocation[0]]).addTo(map));
             if (payload.includeUserInBounds) {
               boundsPoints.push([payload.userLocation[1], payload.userLocation[0]]);
@@ -299,8 +309,8 @@ function buildMiniMapHtml(
             var shortRes = res.name.length > 16 ? res.name.slice(0, 14) + '…' : res.name;
             var rEl = document.createElement('div');
             rEl.style.cursor = 'pointer';
-            rEl.innerHTML = '<div style="display:inline-flex;align-items:center;gap:4px;padding:3px 8px;border-radius:999px;background:#B93815;color:#FFFFFF;border:1.5px solid #FFFFFF;box-shadow:0 4px 10px rgba(0,0,0,0.24);font-size:10px;font-weight:700;white-space:nowrap;">'
-              + '<span>★ ' + Number(res.rating).toFixed(1) + '</span>'
+            rEl.innerHTML = '<div style="display:inline-flex;align-items:center;gap:4px;padding:3px 8px;border-radius:999px;background:#FFFFFF;color:#142E26;border:1.5px solid #B4DFCD;box-shadow:0 4px 10px rgba(20,46,38,0.14);font-size:10px;font-weight:700;white-space:nowrap;">'
+              + '<span style="color:#D99B26;">★ ' + Number(res.rating).toFixed(1) + '</span>'
               + '<span>' + escapeHtml(shortRes) + '</span>'
               + '</div>';
             rEl.addEventListener('click', function(ev) {
@@ -395,7 +405,7 @@ function buildMiniMapHtml(
             L.marker([site.lat, site.lng], {
               icon: L.divIcon({
                 className: 'custom-heritage-marker',
-                html: '<div style="display:inline-flex;align-items:center;gap:6px;padding:4px 10px 4px 6px;border-radius:999px;background:#141413;color:#FFFFFF;border:2px solid #FFFFFF;font-weight:700;font-size:11px;white-space:nowrap;">' + escapeHtml(shortSiteName) + '</div>',
+                html: '<div style="display:inline-flex;align-items:center;gap:6px;padding:4px 10px 4px 6px;border-radius:999px;background:#FFFFFF;color:#142E26;border:2px solid #166E53;font-weight:700;font-size:11px;white-space:nowrap;"><span style="width:6px;height:6px;border-radius:999px;background:#166E53;"></span>' + escapeHtml(shortSiteName) + '</div>',
                 iconSize: [190, 28],
                 iconAnchor: [95, 14]
               })
@@ -407,7 +417,7 @@ function buildMiniMapHtml(
               var m = L.marker([res.lat, res.lng], {
                 icon: L.divIcon({
                   className: 'custom-restaurant-marker',
-                  html: '<div style="padding:3px 8px;border-radius:999px;background:#B93815;color:#FFFFFF;border:1.5px solid #FFFFFF;font-size:10px;font-weight:700;white-space:nowrap;">★ ' + Number(res.rating).toFixed(1) + '</div>',
+                  html: '<div style="padding:3px 8px;border-radius:999px;background:#FFFFFF;color:#142E26;border:1.5px solid #B4DFCD;font-size:10px;font-weight:700;white-space:nowrap;"><span style="color:#D99B26;">★</span> ' + Number(res.rating).toFixed(1) + '</div>',
                   iconSize: [52, 22],
                   iconAnchor: [26, 11]
                 })
@@ -415,7 +425,8 @@ function buildMiniMapHtml(
               m.on('click', function() {
                 postToHost({ type: 'RESTAURANT_CLICK', restaurantId: res.id });
               });
-              L.polyline([[site.lat, site.lng], [res.lat, res.lng]], { color: '#B93815', weight: 2, dashArray: '4 4' }).addTo(overlay);
+              L.polyline([[site.lat, site.lng], [res.lat, res.lng]], { color: '#FFFFFF', weight: 4, opacity: 0.9 }).addTo(overlay);
+              L.polyline([[site.lat, site.lng], [res.lat, res.lng]], { color: '#166E53', weight: 2.2, dashArray: '4 4' }).addTo(overlay);
             });
             lastBoundsPoints = pts;
             fitAll();
@@ -716,12 +727,12 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
     borderWidth: 1,
     borderColor: COLORS.border,
-    backgroundColor: '#F2F0EA',
+    backgroundColor: COLORS.bg,
     position: 'relative',
   },
   webView: {
     flex: 1,
-    backgroundColor: '#F2F0EA',
+    backgroundColor: COLORS.bg,
   },
   fitBtn: {
     position: 'absolute',
@@ -730,7 +741,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 4,
-    backgroundColor: 'rgba(255, 255, 255, 0.95)',
+    backgroundColor: COLORS.surfaceElevated,
     borderRadius: RADII.md,
     borderWidth: 1,
     borderColor: COLORS.border,

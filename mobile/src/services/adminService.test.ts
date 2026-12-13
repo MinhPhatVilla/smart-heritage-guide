@@ -6,6 +6,8 @@ import {
   createEmptyLocalizedDrafts,
   extractLocalizedDraftsFromSite,
   getLanguageCompleteness,
+  isStudioRole,
+  isSuperAdminRole,
 } from './adminService';
 
 describe('adminService 5-language site text helpers', () => {
@@ -118,5 +120,16 @@ describe('adminService 5-language site text helpers', () => {
     expect(generated.fr?.openingHours).toContain('Tous les jours');
     expect(generated.zh?.openingHours).toContain('每日开放');
     expect(generated.ja?.openingHours).toContain('毎日');
+  });
+
+  it('classifies 3-tier RBAC roles accurately', () => {
+    expect(isStudioRole('admin')).toBe(true);
+    expect(isStudioRole('editor')).toBe(true);
+    expect(isStudioRole('user')).toBe(false);
+    expect(isStudioRole(null)).toBe(false);
+
+    expect(isSuperAdminRole('admin')).toBe(true);
+    expect(isSuperAdminRole('editor')).toBe(false);
+    expect(isSuperAdminRole('user')).toBe(false);
   });
 });

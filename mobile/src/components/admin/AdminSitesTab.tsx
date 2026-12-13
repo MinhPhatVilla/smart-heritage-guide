@@ -44,6 +44,7 @@ export interface AdminSitesTabProps {
   sites: HeritageSite[];
   userLocation?: [number, number];
   initialRegionFilter?: AdminRegionFilter;
+  canDelete?: boolean;
   onCreateSite: () => void;
   onEditSite: (site: HeritageSite) => void;
   onDeleteSite: (site: HeritageSite) => void;
@@ -53,6 +54,7 @@ export interface AdminSitesTabProps {
 interface SiteRowProps {
   site: HeritageSite;
   isGrid: boolean;
+  canDelete: boolean;
   onEdit: (site: HeritageSite) => void;
   onDelete: (site: HeritageSite) => void;
   onInspect: (site: HeritageSite) => void;
@@ -69,7 +71,7 @@ const LANG_CODES: Array<'vi' | 'en' | 'fr' | 'zh' | 'ja'> = [
 ];
 
 const AdminSiteRow = memo<SiteRowProps>(
-  ({ site, isGrid, onEdit, onDelete, onInspect }) => {
+  ({ site, isGrid, canDelete, onEdit, onDelete, onInspect }) => {
     const readyLangs = LANG_CODES.filter((code) => {
       const loc = site.translations?.[code];
       return Boolean(
@@ -121,14 +123,16 @@ const AdminSiteRow = memo<SiteRowProps>(
           >
             <Edit3 size={15} color={COLORS.ink} strokeWidth={2} />
           </TouchableOpacity>
-          <TouchableOpacity
-            onPress={() => onDelete(site)}
-            style={[styles.iconBtn, styles.iconBtnDanger]}
-            activeOpacity={0.8}
-            accessibilityLabel="Xóa di tích"
-          >
-            <Trash2 size={15} color="#C53939" strokeWidth={2} />
-          </TouchableOpacity>
+          {canDelete && (
+            <TouchableOpacity
+              onPress={() => onDelete(site)}
+              style={[styles.iconBtn, styles.iconBtnDanger]}
+              activeOpacity={0.8}
+              accessibilityLabel="Xóa di tích"
+            >
+              <Trash2 size={15} color={COLORS.danger} strokeWidth={2} />
+            </TouchableOpacity>
+          )}
         </View>
       </View>
     );
@@ -141,6 +145,7 @@ export const AdminSitesTab: React.FC<AdminSitesTabProps> = ({
   sites,
   userLocation = DEFAULT_HCMC_CENTER,
   initialRegionFilter = 'all',
+  canDelete = true,
   onCreateSite,
   onEditSite,
   onDeleteSite,
@@ -257,12 +262,13 @@ export const AdminSitesTab: React.FC<AdminSitesTabProps> = ({
       <AdminSiteRow
         site={item}
         isGrid={numColumns > 1}
+        canDelete={canDelete}
         onEdit={onEditSite}
         onDelete={onDeleteSite}
         onInspect={onInspectOnMap}
       />
     ),
-    [numColumns, onDeleteSite, onEditSite, onInspectOnMap]
+    [canDelete, numColumns, onDeleteSite, onEditSite, onInspectOnMap]
   );
 
   const keyExtractor = useCallback((item: HeritageSite) => item.id, []);
@@ -305,7 +311,7 @@ export const AdminSitesTab: React.FC<AdminSitesTabProps> = ({
             >
               <Search
                 size={15}
-                color={searchFocused ? COLORS.accent : COLORS.inkMuted}
+                color={searchFocused ? COLORS.accentDeep : COLORS.inkMuted}
               />
               <TextInput
                 value={rawSearch}
@@ -341,7 +347,7 @@ export const AdminSitesTab: React.FC<AdminSitesTabProps> = ({
               }}
               style={styles.addBtn}
             >
-              <Plus size={15} color={COLORS.white} strokeWidth={2.3} />
+              <Plus size={15} color={COLORS.onAccent} strokeWidth={2.3} />
               <Text style={styles.addBtnText}>Thêm</Text>
             </TouchableOpacity>
           </View>
@@ -746,7 +752,7 @@ const styles = StyleSheet.create({
     fontFamily: ADMIN_SANS_FONT,
     fontSize: 13,
     fontWeight: '700',
-    color: COLORS.white,
+    color: COLORS.onAccent,
   },
   filterBarRow: {
     flexDirection: 'row',
@@ -934,7 +940,7 @@ const styles = StyleSheet.create({
     bottom: 0,
     left: 0,
     zIndex: 20,
-    backgroundColor: 'rgba(19, 36, 34, 0.08)',
+    backgroundColor: COLORS.hairline,
   },
   listContent: {
     width: '100%',
@@ -1028,8 +1034,8 @@ const styles = StyleSheet.create({
     borderColor: COLORS.accentBorder,
   },
   iconBtnDanger: {
-    backgroundColor: '#FEF2F2',
-    borderColor: '#FECACA',
+    backgroundColor: COLORS.dangerBg,
+    borderColor: COLORS.dangerBorder,
   },
   emptyBox: {
     backgroundColor: COLORS.surface,

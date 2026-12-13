@@ -1,3 +1,4 @@
+import { Text } from './Typography';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
@@ -7,7 +8,6 @@ import {
   Platform,
   Pressable,
   StyleSheet,
-  Text,
   TouchableOpacity,
   View,
 } from 'react-native';
@@ -469,7 +469,7 @@ export const AudioGuidePlayer: React.FC<AudioGuidePlayerProps> = ({
                     transform: [{ scaleY: bar1 }],
                     backgroundColor:
                       playState === 'playing'
-                        ? COLORS.white
+                        ? COLORS.onAccent
                         : COLORS.accentDeep,
                   },
                 ]}
@@ -482,7 +482,7 @@ export const AudioGuidePlayer: React.FC<AudioGuidePlayerProps> = ({
                     transform: [{ scaleY: bar2 }],
                     backgroundColor:
                       playState === 'playing'
-                        ? COLORS.white
+                        ? COLORS.onAccent
                         : COLORS.accentDeep,
                   },
                 ]}
@@ -495,7 +495,7 @@ export const AudioGuidePlayer: React.FC<AudioGuidePlayerProps> = ({
                     transform: [{ scaleY: bar3 }],
                     backgroundColor:
                       playState === 'playing'
-                        ? COLORS.white
+                        ? COLORS.onAccent
                         : COLORS.accentDeep,
                   },
                 ]}
@@ -667,14 +667,14 @@ export const AudioGuidePlayer: React.FC<AudioGuidePlayerProps> = ({
             activeOpacity={0.85}
           >
             {isBufferingAudio ? (
-              <ActivityIndicator size="small" color={COLORS.white} />
+              <ActivityIndicator size="small" color={COLORS.onAccent} />
             ) : playState === 'playing' ? (
-              <Pause size={22} color={COLORS.white} fill={COLORS.white} />
+              <Pause size={22} color={COLORS.onAccent} fill={COLORS.onAccent} />
             ) : (
               <Play
                 size={22}
-                color={COLORS.white}
-                fill={COLORS.white}
+                color={COLORS.onAccent}
+                fill={COLORS.onAccent}
                 style={{ marginLeft: 2 }}
               />
             )}
@@ -976,7 +976,7 @@ const styles = StyleSheet.create({
     width: '100%',
     height: 6,
     borderRadius: RADII.pill,
-    backgroundColor: COLORS.accentSoft,
+    backgroundColor: COLORS.surfaceMuted,
     overflow: 'hidden',
   },
   progressFill: {
@@ -986,13 +986,13 @@ const styles = StyleSheet.create({
   },
   seekThumb: {
     position: 'absolute',
-    width: 14,
-    height: 14,
-    borderRadius: 7,
-    marginLeft: -7,
-    backgroundColor: COLORS.accentDeep,
-    borderWidth: 2,
-    borderColor: COLORS.surface,
+    width: 15,
+    height: 15,
+    borderRadius: 8,
+    marginLeft: -7.5,
+    backgroundColor: COLORS.surface,
+    borderWidth: 2.5,
+    borderColor: COLORS.accent,
     ...SHADOWS.card,
   },
   progressMetaRow: {
@@ -1049,12 +1049,16 @@ const styles = StyleSheet.create({
     height: 56,
     borderRadius: RADII.pill,
     backgroundColor: COLORS.accent,
+    borderWidth: 1.5,
+    borderColor: COLORS.accentBorder,
     alignItems: 'center',
     justifyContent: 'center',
     ...SHADOWS.floating,
   },
   playCircleBtnPlaying: {
     backgroundColor: COLORS.accentDeep,
+    borderColor: COLORS.accent,
+    ...SHADOWS.accentGlow,
   },
   stopMiniBtn: {
     width: 38,

@@ -4,7 +4,13 @@ import {
   NearbyRestaurant,
 } from '../../types/heritage';
 
-export type AdminTabId = 'overview' | 'sites' | 'dining' | 'audit_map' | 'system';
+export type AdminTabId =
+  | 'overview'
+  | 'sites'
+  | 'dining'
+  | 'audit_map'
+  | 'moderation'
+  | 'system';
 
 export type AdminRegionFilter =
   | 'all'

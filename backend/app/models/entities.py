@@ -85,6 +85,7 @@ class HeritageSite(Base):
     recommended_visit_minutes: Mapped[int] = mapped_column(Integer, nullable=False, default=45)
     translations: Mapped[dict[str, Any]] = mapped_column(JSON, nullable=False, default=dict)
     media_gallery: Mapped[list[dict[str, Any]]] = mapped_column(JSON, nullable=False, default=list)
+    is_deleted: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, index=True)
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, default=_utcnow, onupdate=_utcnow
     )
@@ -167,6 +168,7 @@ class VisitedJourney(Base):
     )  # verified | simulated | flagged
     verification_score: Mapped[float] = mapped_column(Float, nullable=False, default=100.0)
     verification_details: Mapped[dict[str, Any]] = mapped_column(JSON, nullable=False, default=dict)
+    is_hidden: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, index=True)
 
     user: Mapped["Profile"] = relationship("Profile", back_populates="journeys")
     site: Mapped["HeritageSite"] = relationship("HeritageSite", back_populates="journeys")

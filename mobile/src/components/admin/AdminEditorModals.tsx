@@ -54,6 +54,7 @@ import {
   adminTranslateSiteContent,
   adminUpdateRestaurant,
   adminUpdateSite,
+  adminUploadMediaImage,
   buildHeritageSiteFromForm,
   buildLocalFallbackTranslations,
   buildRestaurantFromForm,
@@ -96,6 +97,7 @@ export interface AdminEditorModalsProps {
   pendingDelete: PendingAdminDelete | null;
   sites: HeritageSite[];
   userLocation: [number, number];
+  cloudConnected?: boolean;
   onCloseSiteModal: () => void;
   onCloseRestModal: () => void;
   onCloseDelete: () => void;
@@ -203,6 +205,7 @@ export const AdminEditorModals: React.FC<AdminEditorModalsProps> = ({
   pendingDelete,
   sites,
   userLocation,
+  cloudConnected = false,
   onCloseSiteModal,
   onCloseRestModal,
   onCloseDelete,
@@ -240,6 +243,10 @@ export const AdminEditorModals: React.FC<AdminEditorModalsProps> = ({
     null
   );
   const [newPhotoUrlInput, setNewPhotoUrlInput] = useState<string>('');
+  const [isUploadingSitePhoto, setIsUploadingSitePhoto] =
+    useState<boolean>(false);
+  const [isUploadingRestPhoto, setIsUploadingRestPhoto] =
+    useState<boolean>(false);
 
   const siteGeoAbortRef = useRef<AbortController | null>(null);
   const restGeoAbortRef = useRef<AbortController | null>(null);
@@ -680,23 +687,40 @@ export const AdminEditorModals: React.FC<AdminEditorModalsProps> = ({
       const result = await ImagePicker.launchImageLibraryAsync({
         mediaTypes: ['images'],
         allowsMultipleSelection: true,
-        quality: 0.78,
-        base64: Platform.OS === 'web',
+        quality: 0.75,
+        base64: true,
       });
 
       if (result.canceled || !result.assets || result.assets.length === 0) {
         return;
       }
 
+      setIsUploadingSitePhoto(true);
       const addedUrls: string[] = [];
+      let uploadedCloudCount = 0;
+
       for (const asset of result.assets) {
         const mime = asset.mimeType || 'image/jpeg';
-        if (Platform.OS === 'web' && asset.base64) {
+        const fileName = asset.fileName || `site-${Date.now()}.jpg`;
+        if (asset.base64) {
+          const uploadRes = await adminUploadMediaImage({
+            base64: asset.base64,
+            mimeType: mime,
+            filename: fileName,
+            entityType: 'site',
+          });
+          if (uploadRes.ok && uploadRes.data?.public_url) {
+            addedUrls.push(uploadRes.data.public_url);
+            uploadedCloudCount += 1;
+            continue;
+          }
+          // Fallback cục bộ an toàn khi mất mạng
           addedUrls.push(`data:${mime};base64,${asset.base64}`);
         } else if (asset.uri) {
           addedUrls.push(asset.uri);
         }
       }
+      setIsUploadingSitePhoto(false);
 
       if (addedUrls.length === 0) return;
 
@@ -711,7 +735,75 @@ export const AdminEditorModals: React.FC<AdminEditorModalsProps> = ({
           coverImage: prev.coverImage.trim() ? prev.coverImage : merged[0] || '',
         };
       });
+
+      if (uploadedCloudCount > 0) {
+        onNotify(`Đã tải ${uploadedCloudCount} ảnh di tích lên máy chủ.`);
+      } else {
+        onNotify('Đã thêm ảnh cục bộ (máy chủ đang ngoại tuyến).');
+      }
     } catch {
+      setIsUploadingSitePhoto(false);
+      Alert.alert('Lỗi chọn ảnh', 'Không thể mở thư viện ảnh. Vui lòng thử lại.');
+    }
+  };
+
+  const handlePickRestImageFromDevice = async () => {
+    try {
+      if (Platform.OS !== 'web') {
+        const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
+        if (!perm.granted) {
+          Alert.alert(
+            'Chưa có quyền thư viện ảnh',
+            'Vui lòng cấp quyền truy cập Thư viện ảnh trong Cài đặt.'
+          );
+          return;
+        }
+      }
+
+      const result = await ImagePicker.launchImageLibraryAsync({
+        mediaTypes: ['images'],
+        allowsMultipleSelection: false,
+        quality: 0.75,
+        base64: true,
+      });
+
+      if (result.canceled || !result.assets || result.assets.length === 0) {
+        return;
+      }
+
+      const asset = result.assets[0];
+      const mime = asset.mimeType || 'image/jpeg';
+      const fileName = asset.fileName || `restaurant-${Date.now()}.jpg`;
+      setIsUploadingRestPhoto(true);
+      let finalUrl = asset.uri || '';
+      let uploadedToCloud = false;
+
+      if (asset.base64) {
+        const uploadRes = await adminUploadMediaImage({
+          base64: asset.base64,
+          mimeType: mime,
+          filename: fileName,
+          entityType: 'restaurant',
+        });
+        if (uploadRes.ok && uploadRes.data?.public_url) {
+          finalUrl = uploadRes.data.public_url;
+          uploadedToCloud = true;
+        } else {
+          finalUrl = `data:${mime};base64,${asset.base64}`;
+        }
+      }
+      setIsUploadingRestPhoto(false);
+
+      if (finalUrl) {
+        setRestForm((prev) => ({ ...prev, imageUrl: finalUrl }));
+        onNotify(
+          uploadedToCloud
+            ? 'Đã tải ảnh quán ăn lên máy chủ.'
+            : 'Đã chọn ảnh cục bộ (máy chủ đang ngoại tuyến).'
+        );
+      }
+    } catch {
+      setIsUploadingRestPhoto(false);
       Alert.alert('Lỗi chọn ảnh', 'Không thể mở thư viện ảnh. Vui lòng thử lại.');
     }
   };
@@ -1185,7 +1277,7 @@ export const AdminEditorModals: React.FC<AdminEditorModalsProps> = ({
               <View style={styles.langStudioCard}>
                 <View style={styles.langStudioHeader}>
                   <View style={styles.langStudioTitleRow}>
-                    <Globe2 size={15} color={COLORS.accent} />
+                    <Globe2 size={15} color={COLORS.accentDeep} />
                     <Text style={styles.langStudioTitle}>
                       Nội dung Đa ngôn ngữ (5 thứ tiếng)
                     </Text>
@@ -1319,9 +1411,9 @@ export const AdminEditorModals: React.FC<AdminEditorModalsProps> = ({
                     style={styles.aiTranslateBtn}
                   >
                     {isTranslating ? (
-                      <ActivityIndicator size="small" color={COLORS.white} />
+                      <ActivityIndicator size="small" color={COLORS.onAccent} />
                     ) : (
-                      <Globe2 size={13} color={COLORS.white} />
+                      <Globe2 size={13} color={COLORS.onAccent} />
                     )}
                     <Text style={styles.aiTranslateBtnText}>
                       {isTranslating
@@ -1431,7 +1523,7 @@ export const AdminEditorModals: React.FC<AdminEditorModalsProps> = ({
                       ]}
                     >
                       {isPreviewSpeaking ? (
-                        <Square size={11} color={COLORS.white} />
+                        <Square size={11} color={COLORS.onAccent} />
                       ) : (
                         <Volume2 size={12} color={COLORS.accentDeep} />
                       )}
@@ -1657,7 +1749,7 @@ export const AdminEditorModals: React.FC<AdminEditorModalsProps> = ({
                   style={styles.mapPickerCardBtn}
                 >
                   <View style={styles.mapPickerIconCircle}>
-                    <MapIcon size={16} color={COLORS.white} />
+                    <MapIcon size={16} color={COLORS.accent} />
                   </View>
                   <View style={styles.flex}>
                     <Text style={styles.mapPickerTitle}>
@@ -1669,7 +1761,7 @@ export const AdminEditorModals: React.FC<AdminEditorModalsProps> = ({
                         : `${Number(siteForm.lat).toFixed(5)}, ${Number(siteForm.lng).toFixed(5)}`}
                     </Text>
                   </View>
-                  <MapPin size={16} color={COLORS.accent} />
+                  <MapPin size={16} color={COLORS.accentDeep} />
                 </TouchableOpacity>
               </View>
 
@@ -1681,11 +1773,18 @@ export const AdminEditorModals: React.FC<AdminEditorModalsProps> = ({
                   </Text>
                   <TouchableOpacity
                     onPress={handlePickSiteImagesFromDevice}
+                    disabled={isUploadingSitePhoto}
                     style={styles.pickPhotoBtn}
                     activeOpacity={0.82}
                   >
-                    <ImagePlus size={13} color={COLORS.accentDeep} />
-                    <Text style={styles.pickPhotoBtnText}>Chọn từ máy</Text>
+                    {isUploadingSitePhoto ? (
+                      <ActivityIndicator size="small" color={COLORS.accentDeep} />
+                    ) : (
+                      <ImagePlus size={13} color={COLORS.accentDeep} />
+                    )}
+                    <Text style={styles.pickPhotoBtnText}>
+                      {isUploadingSitePhoto ? 'Đang tải lên…' : 'Tải ảnh từ thiết bị'}
+                    </Text>
                   </TouchableOpacity>
                 </View>
 
@@ -1705,7 +1804,7 @@ export const AdminEditorModals: React.FC<AdminEditorModalsProps> = ({
                     style={styles.photoAddBtn}
                     activeOpacity={0.85}
                   >
-                    <Plus size={14} color={COLORS.white} />
+                    <Plus size={14} color={COLORS.onAccent} />
                     <Text style={styles.photoAddBtnText}>Thêm</Text>
                   </TouchableOpacity>
                 </View>
@@ -1759,9 +1858,9 @@ export const AdminEditorModals: React.FC<AdminEditorModalsProps> = ({
                             <Star
                               size={11}
                               color={
-                                isPrimary ? COLORS.white : COLORS.accentDeep
+                                isPrimary ? COLORS.onAccent : COLORS.accentDeep
                               }
-                              fill={isPrimary ? COLORS.white : 'transparent'}
+                              fill={isPrimary ? COLORS.onAccent : 'transparent'}
                             />
                             <Text
                               style={[
@@ -1799,8 +1898,12 @@ export const AdminEditorModals: React.FC<AdminEditorModalsProps> = ({
                       nationalSpecialMonument: v,
                     }))
                   }
-                  trackColor={{ false: COLORS.border, true: COLORS.accent }}
-                  thumbColor={COLORS.white}
+                  trackColor={{ false: COLORS.border, true: COLORS.ink }}
+                  thumbColor={
+                    siteForm.nationalSpecialMonument
+                      ? COLORS.accent
+                      : COLORS.surfaceElevated
+                  }
                 />
               </View>
 
@@ -1813,33 +1916,66 @@ export const AdminEditorModals: React.FC<AdminEditorModalsProps> = ({
                   onValueChange={(v) =>
                     setSiteForm((prev) => ({ ...prev, unescoRecognized: v }))
                   }
-                  trackColor={{ false: COLORS.border, true: COLORS.accent }}
-                  thumbColor={COLORS.white}
+                  trackColor={{ false: COLORS.border, true: COLORS.ink }}
+                  thumbColor={
+                    siteForm.unescoRecognized
+                      ? COLORS.accent
+                      : COLORS.surfaceElevated
+                  }
                 />
               </View>
             </ScrollView>
 
             <View style={styles.modalFooter}>
-              <TouchableOpacity
-                onPress={onCloseSiteModal}
-                style={styles.cancelBtn}
+              <View
+                style={[
+                  styles.cloudSyncBadge,
+                  cloudConnected
+                    ? styles.cloudSyncBadgeOnline
+                    : styles.cloudSyncBadgeOffline,
+                ]}
               >
-                <Text style={styles.cancelBtnText}>Hủy</Text>
-              </TouchableOpacity>
-              <TouchableOpacity
-                onPress={handleSaveSite}
-                disabled={isSaving}
-                style={styles.saveBtn}
-              >
-                {isSaving ? (
-                  <ActivityIndicator size="small" color={COLORS.white} />
-                ) : (
-                  <Check size={15} color={COLORS.white} />
-                )}
-                <Text style={styles.saveBtnText}>
-                  {editingSite ? 'Lưu cập nhật' : 'Tạo di tích'}
+                <View
+                  style={[
+                    styles.cloudSyncDot,
+                    {
+                      backgroundColor: cloudConnected
+                        ? COLORS.visitedDot
+                        : COLORS.amberStar,
+                    },
+                  ]}
+                />
+                <Text
+                  style={[
+                    styles.cloudSyncText,
+                    { color: cloudConnected ? COLORS.visited : COLORS.amber },
+                  ]}
+                >
+                  {cloudConnected ? 'Đồng bộ Cloud' : 'Chỉ lưu cục bộ'}
                 </Text>
-              </TouchableOpacity>
+              </View>
+              <View style={styles.modalFooterActions}>
+                <TouchableOpacity
+                  onPress={onCloseSiteModal}
+                  style={styles.cancelBtn}
+                >
+                  <Text style={styles.cancelBtnText}>Hủy</Text>
+                </TouchableOpacity>
+                <TouchableOpacity
+                  onPress={handleSaveSite}
+                  disabled={isSaving || isUploadingSitePhoto}
+                  style={styles.saveBtn}
+                >
+                  {isSaving ? (
+                    <ActivityIndicator size="small" color={COLORS.onAccent} />
+                  ) : (
+                    <Check size={15} color={COLORS.onAccent} />
+                  )}
+                  <Text style={styles.saveBtnText}>
+                    {editingSite ? 'Lưu cập nhật' : 'Tạo di tích'}
+                  </Text>
+                </TouchableOpacity>
+              </View>
             </View>
           </KeyboardAvoidingView>
         </SafeAreaView>
@@ -2084,7 +2220,7 @@ export const AdminEditorModals: React.FC<AdminEditorModalsProps> = ({
                   style={styles.mapPickerCardBtn}
                 >
                   <View style={styles.mapPickerIconCircle}>
-                    <MapIcon size={16} color={COLORS.white} />
+                    <MapIcon size={16} color={COLORS.accent} />
                   </View>
                   <View style={styles.flex}>
                     <Text style={styles.mapPickerTitle}>
@@ -2096,32 +2232,100 @@ export const AdminEditorModals: React.FC<AdminEditorModalsProps> = ({
                         : `${Number(restForm.lat).toFixed(5)}, ${Number(restForm.lng).toFixed(5)}`}
                     </Text>
                   </View>
-                  <MapPin size={16} color={COLORS.accent} />
+                  <MapPin size={16} color={COLORS.accentDeep} />
                 </TouchableOpacity>
+              </View>
+
+              <View style={styles.fieldGroup}>
+                <View style={styles.fieldLabelRow}>
+                  <Text style={styles.fieldLabel}>Ảnh đại diện quán ăn</Text>
+                  <TouchableOpacity
+                    onPress={handlePickRestImageFromDevice}
+                    disabled={isUploadingRestPhoto}
+                    style={styles.pickPhotoBtn}
+                    activeOpacity={0.82}
+                  >
+                    {isUploadingRestPhoto ? (
+                      <ActivityIndicator size="small" color={COLORS.accentDeep} />
+                    ) : (
+                      <ImagePlus size={13} color={COLORS.accentDeep} />
+                    )}
+                    <Text style={styles.pickPhotoBtnText}>
+                      {isUploadingRestPhoto ? 'Đang tải lên…' : 'Tải ảnh từ thiết bị'}
+                    </Text>
+                  </TouchableOpacity>
+                </View>
+                <View style={styles.restPhotoPreviewRow}>
+                  {Boolean(restForm.imageUrl.trim()) && (
+                    <Image
+                      source={{ uri: restForm.imageUrl.trim() }}
+                      style={styles.restPhotoThumb}
+                    />
+                  )}
+                  <TextInput
+                    value={restForm.imageUrl}
+                    onChangeText={(txt) =>
+                      setRestForm((prev) => ({ ...prev, imageUrl: txt }))
+                    }
+                    placeholder="https://... hoặc tải ảnh từ thiết bị"
+                    placeholderTextColor={COLORS.inkMuted}
+                    autoCapitalize="none"
+                    style={[styles.input, styles.flex]}
+                  />
+                </View>
               </View>
             </ScrollView>
 
             <View style={styles.modalFooter}>
-              <TouchableOpacity
-                onPress={onCloseRestModal}
-                style={styles.cancelBtn}
+              <View
+                style={[
+                  styles.cloudSyncBadge,
+                  cloudConnected
+                    ? styles.cloudSyncBadgeOnline
+                    : styles.cloudSyncBadgeOffline,
+                ]}
               >
-                <Text style={styles.cancelBtnText}>Hủy</Text>
-              </TouchableOpacity>
-              <TouchableOpacity
-                onPress={handleSaveRestaurant}
-                disabled={isSaving}
-                style={styles.saveBtn}
-              >
-                {isSaving ? (
-                  <ActivityIndicator size="small" color={COLORS.white} />
-                ) : (
-                  <Check size={15} color={COLORS.white} />
-                )}
-                <Text style={styles.saveBtnText}>
-                  {editingRestaurant ? 'Lưu quán ăn' : 'Thêm quán ăn'}
+                <View
+                  style={[
+                    styles.cloudSyncDot,
+                    {
+                      backgroundColor: cloudConnected
+                        ? COLORS.visitedDot
+                        : COLORS.amberStar,
+                    },
+                  ]}
+                />
+                <Text
+                  style={[
+                    styles.cloudSyncText,
+                    { color: cloudConnected ? COLORS.visited : COLORS.amber },
+                  ]}
+                >
+                  {cloudConnected ? 'Đồng bộ Cloud' : 'Chỉ lưu cục bộ'}
                 </Text>
-              </TouchableOpacity>
+              </View>
+              <View style={styles.modalFooterActions}>
+                <TouchableOpacity
+                  onPress={onCloseRestModal}
+                  style={styles.cancelBtn}
+                >
+                  <Text style={styles.cancelBtnText}>Hủy</Text>
+                </TouchableOpacity>
+                <TouchableOpacity
+                  onPress={handleSaveRestaurant}
+                  disabled={isSaving || isUploadingRestPhoto}
+                  style={styles.saveBtn}
+                >
+                  {isSaving ? (
+                    <ActivityIndicator size="small" color={COLORS.onAccent} />
+                  ) : (
+                    <Check size={15} color={COLORS.onAccent} />
+                  )}
+                  <Text style={styles.saveBtnText}>
+                    {editingRestaurant ? 'Lưu quán ăn' : 'Thêm quán ăn'}
+                  </Text>
+                </TouchableOpacity>
+              </View>
             </View>
           </KeyboardAvoidingView>
         </SafeAreaView>
@@ -2163,7 +2367,7 @@ export const AdminEditorModals: React.FC<AdminEditorModalsProps> = ({
         <View style={styles.confirmBackdrop}>
           <View style={styles.confirmCard}>
             <View style={styles.confirmIconWrap}>
-              <Trash2 size={20} color="#B91C1C" />
+              <Trash2 size={20} color={COLORS.danger} />
             </View>
             <Text style={styles.confirmTitle}>
               Xác nhận xóa{' '}
@@ -2393,7 +2597,7 @@ const styles = StyleSheet.create({
     fontFamily: ADMIN_SANS_FONT,
     fontSize: 12.5,
     fontWeight: '700',
-    color: COLORS.white,
+    color: COLORS.onAccent,
   },
   geocodeNoticeText: {
     fontFamily: ADMIN_SANS_FONT,
@@ -2540,7 +2744,7 @@ const styles = StyleSheet.create({
     fontFamily: ADMIN_SANS_FONT,
     fontSize: 12.5,
     fontWeight: '700',
-    color: COLORS.white,
+    color: COLORS.onAccent,
   },
   galleryRow: {
     gap: 10,
@@ -2570,7 +2774,7 @@ const styles = StyleSheet.create({
     width: 22,
     height: 22,
     borderRadius: 11,
-    backgroundColor: 'rgba(19, 36, 34, 0.72)',
+    backgroundColor: COLORS.overlayDark,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -2593,7 +2797,7 @@ const styles = StyleSheet.create({
     color: COLORS.accentDeep,
   },
   galleryPrimaryTextActive: {
-    color: COLORS.white,
+    color: COLORS.onAccent,
   },
   emptyGalleryBox: {
     padding: 14,
@@ -2630,7 +2834,7 @@ const styles = StyleSheet.create({
   aiTranslateBtnText: {
     fontSize: 12,
     fontWeight: '700',
-    color: COLORS.white,
+    color: COLORS.onAccent,
   },
   copyViBtn: {
     flexDirection: 'row',
@@ -2675,10 +2879,10 @@ const styles = StyleSheet.create({
   ttsPreviewBtnText: {
     fontSize: 11,
     fontWeight: '700',
-    color: COLORS.accent,
+    color: COLORS.accentDeep,
   },
   ttsPreviewBtnTextActive: {
-    color: COLORS.white,
+    color: COLORS.onAccent,
   },
   fieldGroup: {
     gap: 6,
@@ -2751,7 +2955,7 @@ const styles = StyleSheet.create({
     color: COLORS.inkSecondary,
   },
   filterChipTextActive: {
-    color: COLORS.white,
+    color: COLORS.onAccent,
     fontWeight: '700',
   },
   miniSearchBox: {
@@ -2845,12 +3049,62 @@ const styles = StyleSheet.create({
   modalFooter: {
     flexDirection: 'row',
     alignItems: 'center',
+    justifyContent: 'space-between',
+    flexWrap: 'wrap',
     gap: 10,
     paddingHorizontal: SPACING.lg,
     paddingVertical: 12,
     borderTopWidth: 1,
     borderTopColor: COLORS.border,
     backgroundColor: COLORS.surface,
+  },
+  modalFooterActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    flex: 1,
+    minWidth: 200,
+    justifyContent: 'flex-end',
+  },
+  cloudSyncBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: RADII.pill,
+    borderWidth: 1,
+  },
+  cloudSyncBadgeOnline: {
+    backgroundColor: COLORS.visitedBg,
+    borderColor: COLORS.visitedBorder,
+  },
+  cloudSyncBadgeOffline: {
+    backgroundColor: COLORS.amberBg,
+    borderColor: COLORS.amberBorder,
+  },
+  cloudSyncDot: {
+    width: 7,
+    height: 7,
+    borderRadius: 4,
+  },
+  cloudSyncText: {
+    fontFamily: ADMIN_SANS_FONT,
+    fontSize: 11.5,
+    fontWeight: '700',
+  },
+  restPhotoPreviewRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+  },
+  restPhotoThumb: {
+    width: 52,
+    height: 52,
+    borderRadius: RADII.md,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    backgroundColor: COLORS.surfaceMuted,
   },
   cancelBtn: {
     height: 44,
@@ -2880,7 +3134,7 @@ const styles = StyleSheet.create({
     fontFamily: ADMIN_SANS_FONT,
     fontSize: 13.5,
     fontWeight: '700',
-    color: COLORS.white,
+    color: COLORS.onAccent,
   },
   confirmBackdrop: {
     flex: 1,
@@ -2903,7 +3157,7 @@ const styles = StyleSheet.create({
     width: 44,
     height: 44,
     borderRadius: RADII.pill,
-    backgroundColor: '#FEF2F2',
+    backgroundColor: COLORS.dangerBg,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -2944,14 +3198,14 @@ const styles = StyleSheet.create({
     flex: 1,
     height: 42,
     borderRadius: RADII.md,
-    backgroundColor: '#B91C1C',
+    backgroundColor: COLORS.danger,
     alignItems: 'center',
     justifyContent: 'center',
   },
   confirmDeleteText: {
     fontSize: 13,
     fontWeight: '700',
-    color: COLORS.white,
+    color: COLORS.onDark,
   },
 });
 

@@ -21,7 +21,7 @@ import {
   LayoutDashboard,
   MapPin,
   Server,
-  ShieldCheck,
+  ShieldAlert,
   Utensils,
 } from 'lucide-react-native';
 import { HeritageSite, NearbyRestaurant } from '../../types/heritage';
@@ -29,7 +29,9 @@ import { AuthSessionState } from '../../services/authService';
 import {
   BackendHealthStatus,
   fetchBackendHealth,
+  isSuperAdminRole,
 } from '../../services/adminService';
+import { BrandLogo } from '../BrandLogo';
 import { ADMIN_SANS_FONT, COLORS, RADII, SHADOWS, SPACING } from '../../theme';
 import {
   AdminActivityItem,
@@ -45,6 +47,7 @@ const LazyAdminOverviewTab = React.lazy(() => import('./AdminOverviewTab'));
 const LazyAdminSitesTab = React.lazy(() => import('./AdminSitesTab'));
 const LazyAdminDiningTab = React.lazy(() => import('./AdminDiningTab'));
 const LazyAdminAuditMapTab = React.lazy(() => import('./AdminAuditMapTab'));
+const LazyAdminModerationTab = React.lazy(() => import('./AdminModerationTab'));
 const LazyAdminSystemTab = React.lazy(() => import('./AdminSystemTab'));
 const LazyAdminEditorModals = React.lazy(() => import('./AdminEditorModals'));
 
@@ -67,6 +70,7 @@ const TAB_ITEMS: Array<{
   label: string;
   pageTitle: string;
   icon: typeof LayoutDashboard;
+  adminOnly?: boolean;
 }> = [
   {
     id: 'overview',
@@ -91,6 +95,13 @@ const TAB_ITEMS: Array<{
     label: 'Bản đồ',
     pageTitle: 'Bản đồ vị trí',
     icon: MapPin,
+  },
+  {
+    id: 'moderation',
+    label: 'Kiểm duyệt',
+    pageTitle: 'Kiểm duyệt & Tài khoản',
+    icon: ShieldAlert,
+    adminOnly: true,
   },
   {
     id: 'system',
@@ -268,20 +279,33 @@ export const AdminWorkspaceShell: React.FC<AdminWorkspaceShellProps> = ({
     []
   );
 
+  const isSuperAdmin = isSuperAdminRole(authState.profile?.role);
+  const roleLabel = isSuperAdmin ? 'Quản trị viên' : 'Biên tập viên';
+  const visibleTabs = useMemo(
+    () => TAB_ITEMS.filter((t) => !t.adminOnly || isSuperAdmin),
+    [isSuperAdmin]
+  );
+
+  useEffect(() => {
+    if (!isSuperAdmin && activeTab === 'moderation') {
+      setActiveTab('overview');
+    }
+  }, [isSuperAdmin, activeTab]);
+
   const isBackendOnline = Boolean(health?.status === 'ok');
   const hasActiveModal =
     siteModalOpen || restModalOpen || Boolean(pendingDelete);
   const activeTabMeta =
-    TAB_ITEMS.find((t) => t.id === activeTab) || TAB_ITEMS[0];
+    visibleTabs.find((t) => t.id === activeTab) || visibleTabs[0];
 
-  const adminName = authState.profile?.display_name || 'Quản trị viên';
+  const adminName = authState.profile?.display_name || roleLabel;
   const adminInitials = adminName
     .trim()
     .split(/\s+/)
     .slice(0, 2)
     .map((p) => p[0] || '')
     .join('')
-    .toUpperCase() || 'AD';
+    .toUpperCase() || (isSuperAdmin ? 'AD' : 'ED');
 
   const renderStage = () => (
     <View style={styles.stage}>
@@ -313,6 +337,7 @@ export const AdminWorkspaceShell: React.FC<AdminWorkspaceShellProps> = ({
             sites={sites}
             userLocation={userLocation}
             initialRegionFilter={sitesRegionFilter}
+            canDelete={isSuperAdmin}
             onCreateSite={handleOpenCreateSite}
             onEditSite={handleOpenEditSite}
             onDeleteSite={handleRequestDeleteSite}
@@ -330,6 +355,7 @@ export const AdminWorkspaceShell: React.FC<AdminWorkspaceShellProps> = ({
           <LazyAdminDiningTab
             sites={sites}
             userLocation={userLocation}
+            canDelete={isSuperAdmin}
             onCreateRestaurant={() => handleOpenCreateRestaurant()}
             onEditRestaurant={handleOpenEditRestaurant}
             onDeleteRestaurant={handleRequestDeleteRestaurant}
@@ -365,6 +391,17 @@ export const AdminWorkspaceShell: React.FC<AdminWorkspaceShellProps> = ({
         </View>
       )}
 
+      {isSuperAdmin && activeTab === 'moderation' && (
+        <Suspense
+          fallback={<TabLoadingFallback label="Đang tải Kiểm duyệt..." />}
+        >
+          <LazyAdminModerationTab
+            currentUserId={authState.profile?.id}
+            onNotify={onNotify}
+          />
+        </Suspense>
+      )}
+
       {activeTab === 'system' && (
         <Suspense
           fallback={<TabLoadingFallback label="Đang tải Hệ thống..." />}
@@ -379,6 +416,7 @@ export const AdminWorkspaceShell: React.FC<AdminWorkspaceShellProps> = ({
             onOpenAuthModal={onOpenAuthModal}
             onLogout={onLogout}
             onEnterUserPreview={onEnterUserPreview}
+            onNotify={onNotify}
           />
         </Suspense>
       )}
@@ -387,25 +425,20 @@ export const AdminWorkspaceShell: React.FC<AdminWorkspaceShellProps> = ({
 
   return (
     <View style={[styles.root, isDesktop && styles.rootDesktop]}>
-      {/* Web Desktop Left Light Sidebar (>= 960px) */}
+      {/* Web Desktop Left Editorial Sidebar (>= 960px) */}
       {isDesktop && (
         <View style={styles.sidebar}>
           <View style={styles.sidebarBrand}>
-            <View style={styles.sidebarLogoBox}>
-              <ShieldCheck size={18} color={COLORS.white} strokeWidth={2.2} />
-            </View>
-            <View style={styles.sidebarBrandTextCol}>
-              <Text style={styles.sidebarBrandTitle} numberOfLines={1}>
-                Smart Heritage
-              </Text>
-              <Text style={styles.sidebarBrandSub} numberOfLines={1}>
-                Quản trị dữ liệu
-              </Text>
-            </View>
+            <BrandLogo
+              variant="lockup"
+              size={56}
+              subtitle="QUẢN TRỊ DI SẢN"
+              useSansFont
+            />
           </View>
 
           <View style={styles.sidebarNav}>
-            {TAB_ITEMS.map((item) => {
+            {visibleTabs.map((item) => {
               const active = activeTab === item.id;
               const IconComponent = item.icon;
               return (
@@ -420,9 +453,10 @@ export const AdminWorkspaceShell: React.FC<AdminWorkspaceShellProps> = ({
                   accessibilityRole="tab"
                   accessibilityState={{ selected: active }}
                 >
+                  {active && <View style={styles.sidebarActiveBar} />}
                   <IconComponent
                     size={18}
-                    strokeWidth={active ? 2.2 : 1.8}
+                    strokeWidth={active ? 2.3 : 1.8}
                     color={active ? COLORS.accentDeep : COLORS.inkSecondary}
                   />
                   <Text
@@ -474,7 +508,7 @@ export const AdminWorkspaceShell: React.FC<AdminWorkspaceShellProps> = ({
               activeOpacity={0.82}
               onPress={onOpenAuthModal}
               style={styles.sidebarProfileBtn}
-              accessibilityLabel="Tài khoản Quản trị viên"
+              accessibilityLabel={`Tài khoản ${roleLabel}`}
             >
               <View style={styles.avatarCircle}>
                 <Text style={styles.avatarText}>{adminInitials}</Text>
@@ -484,7 +518,7 @@ export const AdminWorkspaceShell: React.FC<AdminWorkspaceShellProps> = ({
                   {adminName}
                 </Text>
                 <Text style={styles.sidebarProfileRole} numberOfLines={1}>
-                  Quản trị viên
+                  {roleLabel}
                 </Text>
               </View>
             </TouchableOpacity>
@@ -508,6 +542,9 @@ export const AdminWorkspaceShell: React.FC<AdminWorkspaceShellProps> = ({
               <Text style={styles.headerTitle} numberOfLines={1}>
                 {activeTabMeta.pageTitle}
               </Text>
+              <View style={styles.headerRolePill}>
+                <Text style={styles.headerRolePillText}>{roleLabel}</Text>
+              </View>
               <View
                 style={[
                   styles.statusPill,
@@ -570,7 +607,7 @@ export const AdminWorkspaceShell: React.FC<AdminWorkspaceShellProps> = ({
 
         {renderStage()}
 
-        {/* Clean Light 5-Tab Mobile Bottom Taskbar (zero number badges on icons) */}
+        {/* Clean Light Mobile Bottom Taskbar (zero number badges on icons) */}
         {!isDesktop && (
           <View
             style={[
@@ -578,7 +615,7 @@ export const AdminWorkspaceShell: React.FC<AdminWorkspaceShellProps> = ({
               { paddingBottom: Math.max(insets.bottom, 8) },
             ]}
           >
-            {TAB_ITEMS.map((item) => {
+            {visibleTabs.map((item) => {
               const active = activeTab === item.id;
               const IconComponent = item.icon;
               return (
@@ -593,7 +630,7 @@ export const AdminWorkspaceShell: React.FC<AdminWorkspaceShellProps> = ({
                   {active && <View style={styles.activeIndicator} />}
                   <IconComponent
                     size={20}
-                    strokeWidth={active ? 2.2 : 1.75}
+                    strokeWidth={active ? 2.3 : 1.75}
                     color={active ? COLORS.accent : COLORS.inkMuted}
                   />
                   <Text
@@ -624,6 +661,7 @@ export const AdminWorkspaceShell: React.FC<AdminWorkspaceShellProps> = ({
             pendingDelete={pendingDelete}
             sites={sites}
             userLocation={userLocation}
+            cloudConnected={Boolean(isBackendOnline && authState.isAuthenticated)}
             onCloseSiteModal={() => setSiteModalOpen(false)}
             onCloseRestModal={() => setRestModalOpen(false)}
             onCloseDelete={() => setPendingDelete(null)}
@@ -661,36 +699,10 @@ const styles = StyleSheet.create({
   sidebarBrand: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 10,
-    paddingHorizontal: 6,
-    paddingBottom: 12,
+    paddingHorizontal: 4,
+    paddingBottom: 14,
     borderBottomWidth: 1,
     borderBottomColor: COLORS.border,
-  },
-  sidebarLogoBox: {
-    width: 36,
-    height: 36,
-    borderRadius: 11,
-    backgroundColor: COLORS.accent,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  sidebarBrandTextCol: {
-    flex: 1,
-    minWidth: 0,
-  },
-  sidebarBrandTitle: {
-    fontFamily: ADMIN_SANS_FONT,
-    fontSize: 15,
-    fontWeight: '700',
-    color: COLORS.ink,
-    letterSpacing: -0.2,
-  },
-  sidebarBrandSub: {
-    fontFamily: ADMIN_SANS_FONT,
-    fontSize: 11.5,
-    fontWeight: '500',
-    color: COLORS.inkMuted,
   },
   sidebarNav: {
     flex: 1,
@@ -704,9 +716,23 @@ const styles = StyleSheet.create({
     height: 42,
     paddingHorizontal: 12,
     borderRadius: RADII.lg,
+    position: 'relative',
+    overflow: 'hidden',
   },
   sidebarNavItemActive: {
     backgroundColor: COLORS.accentSoft,
+    borderWidth: 1,
+    borderColor: COLORS.accentBorder,
+  },
+  sidebarActiveBar: {
+    position: 'absolute',
+    left: 0,
+    top: 8,
+    bottom: 8,
+    width: 3.5,
+    borderTopRightRadius: 4,
+    borderBottomRightRadius: 4,
+    backgroundColor: COLORS.accent,
   },
   sidebarNavLabel: {
     fontFamily: ADMIN_SANS_FONT,
@@ -810,6 +836,20 @@ const styles = StyleSheet.create({
     color: COLORS.ink,
     letterSpacing: -0.3,
     flexShrink: 1,
+  },
+  headerRolePill: {
+    paddingHorizontal: 9,
+    paddingVertical: 3,
+    borderRadius: RADII.pill,
+    backgroundColor: COLORS.accentSoft,
+    borderWidth: 1,
+    borderColor: COLORS.accentBorder,
+  },
+  headerRolePillText: {
+    fontFamily: ADMIN_SANS_FONT,
+    fontSize: 11,
+    fontWeight: '700',
+    color: COLORS.accentDeep,
   },
   statusPill: {
     flexDirection: 'row',
@@ -950,7 +990,7 @@ const styles = StyleSheet.create({
     color: COLORS.inkMuted,
   },
   tabLabelActive: {
-    color: COLORS.accent,
+    color: COLORS.accentDeep,
     fontWeight: '700',
   },
 });

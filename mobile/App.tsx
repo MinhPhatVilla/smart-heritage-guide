@@ -1,3 +1,4 @@
+import { Text, TextInput } from './src/components/Typography';
 import React, {
   Suspense,
   useCallback,
@@ -18,13 +19,13 @@ import {
   ScrollView,
   StyleSheet,
   Switch,
-  Text,
-  TextInput,
   TouchableOpacity,
   View,
   useWindowDimensions,
 } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
+import { useFonts } from 'expo-font';
+import { GUEST_FONT_FAMILY } from './src/fonts';
 import * as Haptics from 'expo-haptics';
 import {
   SafeAreaProvider,
@@ -45,6 +46,7 @@ import {
   Footprints,
   Globe,
   Headphones,
+  Home,
   Landmark,
   LocateFixed,
   Map as MapIcon,
@@ -137,11 +139,18 @@ import { SiteCard } from './src/components/SiteCard';
 import { SmartTourModal } from './src/components/SmartTourModal';
 import { AiChatModal } from './src/components/AiChatModal';
 import { AuthModal } from './src/components/AuthModal';
+import { BrandLogo } from './src/components/BrandLogo';
+import { EditorialArrowButton } from './src/components/PressableScale';
 import { COLORS, RADII, SERIF_FONT, SHADOWS, SPACING } from './src/theme';
 
 // Code-split toàn bộ Admin Studio: du khách không tải code Admin, Admin tải từng tab theo nhu cầu
 const LazyAdminWorkspaceShell = React.lazy(
   () => import('./src/components/admin/AdminWorkspaceShell')
+);
+
+// Code-split toàn bộ giao diện Web thuần: thiết bị Mobile native không tải bundle Web
+const LazyWebAppShell = React.lazy(
+  () => import('./src/components/WebAppShell')
 );
 
 type MainTab = 'explore' | 'map' | 'journey' | 'ranking';
@@ -206,7 +215,31 @@ function SmartHeritageAppContent() {
   >('all');
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [searchFocused, setSearchFocused] = useState<boolean>(false);
-  const [activeTab, setActiveTab] = useState<MainTab>('explore');
+  const [activeTab, setActiveTab] = useState<MainTab>(() => {
+    if (Platform.OS === 'web' && typeof window !== 'undefined') {
+      const h = window.location?.hash;
+      if (h === '#map') return 'map';
+      if (h === '#journey') return 'journey';
+      if (h === '#ranking') return 'ranking';
+    }
+    return 'explore';
+  });
+  const [showWebHome, setShowWebHome] = useState<boolean>(() => {
+    if (Platform.OS !== 'web') return false;
+    if (typeof window !== 'undefined') {
+      const h = window.location?.hash;
+      if (
+        h === '#app' ||
+        h === '#explore' ||
+        h === '#map' ||
+        h === '#journey' ||
+        h === '#ranking'
+      ) {
+        return false;
+      }
+    }
+    return true;
+  });
   const [exploreSection, setExploreSection] = useState<'sites' | 'dining'>('sites');
   const [isMapMounted, setIsMapMounted] = useState<boolean>(false);
 
@@ -802,6 +835,65 @@ function SmartHeritageAppContent() {
     [stopGpsWatch, stopWalkSimulation]
   );
 
+  // Đồng bộ lịch sử hash (#home / #explore / #map / #journey / #ranking) trên Web
+  useEffect(() => {
+    if (Platform.OS !== 'web' || typeof window === 'undefined') return;
+    const onHashChange = () => {
+      const h = window.location.hash;
+      if (h === '#explore' || h === '#app') {
+        setActiveTab('explore');
+        setShowWebHome(false);
+      } else if (h === '#map') {
+        setActiveTab('map');
+        setIsMapMounted(true);
+        setShowWebHome(false);
+      } else if (h === '#journey') {
+        setActiveTab('journey');
+        setShowWebHome(false);
+      } else if (h === '#ranking') {
+        setActiveTab('ranking');
+        setShowWebHome(false);
+      } else {
+        setShowWebHome(true);
+      }
+    };
+    window.addEventListener('hashchange', onHashChange);
+    return () => window.removeEventListener('hashchange', onHashChange);
+  }, []);
+
+  const handleWebRouteChange = useCallback(
+    (route: 'home' | MainTab) => {
+      if (Platform.OS !== 'web') return;
+      setMenuPopoverVisible(false);
+      setSearchFocused(false);
+      if (route === 'home') {
+        setShowWebHome(true);
+      } else {
+        setActiveTab(route);
+        if (route === 'map') {
+          setIsMapMounted(true);
+        }
+        setShowWebHome(false);
+      }
+      if (typeof window !== 'undefined') {
+        const nextHash = `#${route}`;
+        if (window.location.hash !== nextHash) {
+          try {
+            window.history.pushState(null, '', nextHash);
+          } catch {
+            window.location.hash = nextHash;
+          }
+        }
+      }
+      triggerHaptic('selection');
+    },
+    []
+  );
+
+  const handleReturnToWebHome = useCallback(() => {
+    handleWebRouteChange('home');
+  }, [handleWebRouteChange]);
+
   const handleStartNavigationToSite = useCallback(
     async (site: HeritageSite, explicitMode?: TravelMode) => {
       stopWalkSimulation();
@@ -826,6 +918,16 @@ function SmartHeritageAppContent() {
       }
 
       setSelectedSite(null);
+      if (Platform.OS === 'web') {
+        setShowWebHome(false);
+        if (typeof window !== 'undefined' && window.location.hash !== '#app') {
+          try {
+            window.history.pushState(null, '', '#app');
+          } catch {
+            window.location.hash = '#app';
+          }
+        }
+      }
       setActiveTab('map');
       setIsRoutingLoading(true);
       triggerHaptic('light');
@@ -868,6 +970,16 @@ function SmartHeritageAppContent() {
       }
 
       setSelectedSite(null);
+      if (Platform.OS === 'web') {
+        setShowWebHome(false);
+        if (typeof window !== 'undefined' && window.location.hash !== '#app') {
+          try {
+            window.history.pushState(null, '', '#app');
+          } catch {
+            window.location.hash = '#app';
+          }
+        }
+      }
       setActiveTab('map');
       setIsRoutingLoading(true);
       triggerHaptic('light');
@@ -1175,7 +1287,9 @@ function SmartHeritageAppContent() {
     ]
   );
 
-  const isAdminUser = authState.isAuthenticated && authState.profile?.role === 'admin';
+  const isAdminUser =
+    authState.isAuthenticated &&
+    (authState.profile?.role === 'admin' || authState.profile?.role === 'editor');
   const isAdminWorkspaceActive = isAdminUser && !adminPreviewAsUser;
 
   const handleAuthSuccess = useCallback((profile: UserProfile) => {
@@ -1187,7 +1301,10 @@ function SmartHeritageAppContent() {
     setAuthModalVisible(false);
     if (profile.role === 'admin') {
       setAdminPreviewAsUser(false);
-      setToastMessage(`Xin chào Admin ${profile.display_name}! Đã mở Admin Studio.`);
+      setToastMessage(`Xin chào Quản trị viên ${profile.display_name}! Đã mở Admin Studio.`);
+    } else if (profile.role === 'editor') {
+      setAdminPreviewAsUser(false);
+      setToastMessage(`Xin chào Biên tập viên ${profile.display_name}! Đã mở Admin Studio.`);
     } else {
       setAdminPreviewAsUser(false);
       setToastMessage(`Xin chào ${profile.display_name}! Đã bật đồng bộ Cloud.`);
@@ -1546,25 +1663,26 @@ function SmartHeritageAppContent() {
     SUPPORTED_LANGUAGES.find((l) => l.code === selectedLanguage) ||
     SUPPORTED_LANGUAGES[0];
 
-  // Clean Scrollable List Header: Unified Soft Jade Concierge Card + Segmented Switcher + Slim Category Pills
+  // Clean Scrollable List Header: Editorial Exhibition Concierge Card + Segmented Switcher + Category Pills
   const exploreListHeader = (
     <View style={styles.listHeaderWrap}>
-      {/* Unified Soft Jade Concierge Card (replaces scattered AI buttons & duplicate Weather block) */}
+      {/* Editorial Exhibition Concierge Card */}
       <View
         style={[
           styles.conciergeBanner,
           isWideWeb && styles.conciergeBannerWide,
         ]}
       >
+        <View style={styles.conciergeAccentBar} />
         <View style={styles.conciergeTextCol}>
           <View style={styles.conciergeEyebrowRow}>
-            <Compass size={13} color={COLORS.accentDeep} strokeWidth={2} />
+            <View style={styles.goldTinyDot} />
             <Text style={styles.conciergeEyebrow}>
-              TRỢ LÝ HÀNH TRÌNH THÔNG MINH
+              TRỢ LÝ HÀNH TRÌNH · 5 NGÔN NGỮ
             </Text>
           </View>
           <Text style={styles.conciergeHeadline}>
-            Lập lịch trình theo thời tiết hoặc hỏi đáp lịch sử 5 ngôn ngữ
+            Lập lịch trình tham quan theo thời tiết hoặc hỏi đáp tư liệu di sản
           </Text>
         </View>
 
@@ -1574,17 +1692,15 @@ function SmartHeritageAppContent() {
             isWideWeb && styles.conciergeActionsWide,
           ]}
         >
-          <TouchableOpacity
-            activeOpacity={0.85}
+          <EditorialArrowButton
+            label="Lập lịch trình"
+            tone="emerald"
+            compact
             onPress={() => {
               setSmartTourVisible(true);
               triggerHaptic('light');
             }}
-            style={styles.conciergePrimaryBtn}
-          >
-            <Route size={14} color={COLORS.white} strokeWidth={2} />
-            <Text style={styles.conciergePrimaryText}>Lập lịch trình</Text>
-          </TouchableOpacity>
+          />
 
           <TouchableOpacity
             activeOpacity={0.82}
@@ -1628,7 +1744,9 @@ function SmartHeritageAppContent() {
             <Landmark
               size={13}
               color={
-                exploreSection === 'sites' ? COLORS.white : COLORS.accentDeep
+                exploreSection === 'sites'
+                  ? COLORS.accentDeep
+                  : COLORS.inkSecondary
               }
               strokeWidth={2}
             />
@@ -1656,7 +1774,9 @@ function SmartHeritageAppContent() {
             <Utensils
               size={13}
               color={
-                exploreSection === 'dining' ? COLORS.white : COLORS.accentDeep
+                exploreSection === 'dining'
+                  ? COLORS.accentDeep
+                  : COLORS.inkSecondary
               }
               strokeWidth={2}
             />
@@ -1692,6 +1812,7 @@ function SmartHeritageAppContent() {
                     active && styles.catPillActive,
                   ]}
                 >
+                  {active && <View style={styles.catPillDot} />}
                   <Text
                     style={[
                       styles.catPillText,
@@ -1716,7 +1837,7 @@ function SmartHeritageAppContent() {
                 }}
                 style={styles.quickResetPill}
               >
-                <X size={12} color={COLORS.accentDeep} strokeWidth={2.2} />
+                <X size={12} color={COLORS.ink} strokeWidth={2.2} />
                 <Text style={styles.quickResetPillText}>Đặt lại</Text>
               </TouchableOpacity>
             )}
@@ -1754,7 +1875,7 @@ function SmartHeritageAppContent() {
             onPress={() => setQuickAudioSite(closestSiteItem.site)}
             style={styles.proximityPlayBtn}
           >
-            <Headphones size={14} color={COLORS.white} strokeWidth={2} />
+            <Headphones size={14} color={COLORS.onAccent} strokeWidth={2.2} />
             <Text style={styles.proximityPlayText}>Nghe</Text>
           </TouchableOpacity>
         </View>
@@ -1766,7 +1887,7 @@ function SmartHeritageAppContent() {
   if (isAdminWorkspaceActive) {
     return (
       <View style={styles.adminShellRoot}>
-        <StatusBar style="light" />
+        <StatusBar style="dark" />
         <Suspense
           fallback={
             <View style={styles.adminLoadingBox}>
@@ -1789,6 +1910,7 @@ function SmartHeritageAppContent() {
             onLogout={handleLogout}
             onEnterUserPreview={() => {
               setAdminPreviewAsUser(true);
+              setShowWebHome(false);
               setActiveTab('explore');
               setToastMessage('Đang xem ứng dụng như Du khách.');
               triggerHaptic('selection');
@@ -1837,25 +1959,143 @@ function SmartHeritageAppContent() {
     <View style={styles.root}>
       <StatusBar style="dark" />
 
-      {/* Ultra-Clean 1-Line Soft Jade Header (Zero GPS coords, unified 100% Lucide icons) */}
-      <View
-        style={[
-          styles.header,
-          { paddingTop: Math.max(insets.top, 8) + 4 },
-        ]}
-      >
-        <View style={styles.headerInner}>
-          <View style={styles.brandRow}>
-            <View style={styles.brandMark}>
-              <Landmark size={16} color={COLORS.accentDeep} strokeWidth={2} />
+      {Platform.OS === 'web' ? (
+        <Suspense
+          fallback={
+            <View style={styles.adminLoadingBox}>
+              <ActivityIndicator size="small" color={COLORS.accent} />
+              <Text style={styles.adminLoadingText}>
+                Đang tải DiGo Web...
+              </Text>
             </View>
-            <Text style={styles.brandTitle} numberOfLines={1}>
-              Smart Heritage
-            </Text>
-          </View>
+          }
+        >
+          <LazyWebAppShell
+            activeRoute={showWebHome ? 'home' : activeTab}
+            onChangeRoute={handleWebRouteChange}
+            sites={catalogSites}
+            visitedRecords={visitedRecords}
+            selectedLanguage={selectedLanguage}
+            userLocation={userLocation}
+            weather={weather}
+            authState={authState}
+            onSelectSite={(site) => {
+              setSelectedSiteInitialTab('overview');
+              setSelectedSite(site);
+            }}
+            onNavigateToSite={handleStartNavigationToSite}
+            onNavigateToRestaurant={handleNavigateToRestaurant}
+            onRequestPhotoCheckIn={handleRequestPhotoCheckIn}
+            onDetectRealGps={handleDetectRealGps}
+            onOpenSmartTour={() => setSmartTourVisible(true)}
+            onOpenAiChat={handleOpenGlobalAiChat}
+            onOpenAuth={() => setAuthModalVisible(true)}
+            onOpenWeather={() => setWeatherSheetVisible(true)}
+            onOpenSettings={() => setMenuPopoverVisible(true)}
+            renderMapView={() => (
+              <MapExplorer
+                isVisible={!showWebHome && activeTab === 'map'}
+                userLocation={userLocation}
+                userHeading={userHeading}
+                sites={mapSites}
+                selectedSiteId={selectedSite?.id || activeRoute?.targetId}
+                visitedRecords={visitedRecords}
+                selectedLanguage={selectedLanguage}
+                activeRoute={activeRoute}
+                travelMode={travelMode}
+                onChangeTravelMode={handleChangeTravelMode}
+                isRoutingLoading={isRoutingLoading}
+                activeWalkSeconds={activeWalkSeconds}
+                isSimulatingWalk={isSimulatingWalk}
+                searchRadiusMeters={searchRadiusMeters}
+                focusHcmcOnly={focusHcmcOnly}
+                onToggleFocusHcmcOnly={handleToggleFocusHcmcOnly}
+                onSelectSite={setSelectedSite}
+                onStartRouteToSite={handleStartNavigationToSite}
+                onStartRouteToRestaurant={handleNavigateToRestaurant}
+                onSimulateWalkAlongRoute={handleSimulateWalkAlongRoute}
+                onFinishWalkAndCheckIn={handleFinishWalkAndCheckIn}
+                onCancelRoute={handleCancelRoute}
+                onDetectRealGps={handleDetectRealGps}
+                onMoveUserLocation={handleMoveUserLocation}
+              />
+            )}
+            renderJourneyView={() => (
+              <JourneyAndRankingView
+                viewMode="journey"
+                records={visitedRecords}
+                allSites={catalogSites}
+                userLocation={userLocation}
+                selectedLanguage={selectedLanguage}
+                authState={authState}
+                isSyncing={isSyncingCloud}
+                onSelectSiteById={(siteId) => {
+                  const target = catalogSites.find((s) => s.id === siteId);
+                  if (target) {
+                    setSelectedSiteInitialTab('overview');
+                    setSelectedSite(target);
+                  }
+                }}
+                onOpenReviewsForSite={(siteId) => {
+                  const target = catalogSites.find((s) => s.id === siteId);
+                  if (target) {
+                    setSelectedSiteInitialTab('reviews');
+                    setSelectedSite(target);
+                  }
+                }}
+                onOpenCaptureForSite={(siteId) => {
+                  const target = catalogSites.find((s) => s.id === siteId);
+                  if (target) handleRequestPhotoCheckIn(target);
+                }}
+                onOpenAuthModal={() => setAuthModalVisible(true)}
+              />
+            )}
+            renderRankingView={() => (
+              <JourneyAndRankingView
+                viewMode="ranking"
+                records={visitedRecords}
+                allSites={catalogSites}
+                userLocation={userLocation}
+                selectedLanguage={selectedLanguage}
+                authState={authState}
+                isSyncing={isSyncingCloud}
+                onSelectSiteById={(siteId) => {
+                  const target = catalogSites.find((s) => s.id === siteId);
+                  if (target) {
+                    setSelectedSiteInitialTab('overview');
+                    setSelectedSite(target);
+                  }
+                }}
+                onOpenReviewsForSite={(siteId) => {
+                  const target = catalogSites.find((s) => s.id === siteId);
+                  if (target) {
+                    setSelectedSiteInitialTab('reviews');
+                    setSelectedSite(target);
+                  }
+                }}
+                onOpenCaptureForSite={(siteId) => {
+                  const target = catalogSites.find((s) => s.id === siteId);
+                  if (target) handleRequestPhotoCheckIn(target);
+                }}
+                onOpenAuthModal={() => setAuthModalVisible(true)}
+              />
+            )}
+          />
+        </Suspense>
+      ) : (
+        <>
+          {/* Editorial 1-Line Header with BrandLogo Lockup */}
+          <View
+            style={[
+              styles.header,
+              { paddingTop: Math.max(insets.top, 8) + 4 },
+            ]}
+          >
+            <View style={styles.headerInner}>
+              <BrandLogo variant="lockup" size={56} />
 
-          <View style={styles.headerActions}>
-            {/* Compact Weather Pill (opens 4h forecast sheet) */}
+              <View style={styles.headerActions}>
+                {/* Compact Weather Pill (opens 4h forecast sheet) */}
             <TouchableOpacity
               activeOpacity={0.8}
               onPress={() => {
@@ -1907,10 +2147,17 @@ function SmartHeritageAppContent() {
               {menuPopoverVisible ? (
                 <X size={17} color={COLORS.accentDeep} strokeWidth={2.2} />
               ) : (
-                <Menu size={17} color={COLORS.accentDeep} strokeWidth={2.2} />
+                <Menu size={17} color={COLORS.ink} strokeWidth={2.2} />
               )}
               {isWideWeb && (
-                <Text style={styles.headerMenuLabel}>Cài đặt</Text>
+                <Text
+                  style={[
+                    styles.headerMenuLabel,
+                    menuPopoverVisible && styles.headerMenuLabelOpen,
+                  ]}
+                >
+                  Cài đặt
+                </Text>
               )}
               {authState.isAuthenticated && <View style={styles.onlineDot} />}
             </TouchableOpacity>
@@ -1985,8 +2232,8 @@ function SmartHeritageAppContent() {
                     size={14}
                     color={
                       activeFilterCount > 0
-                        ? COLORS.white
-                        : COLORS.accentDeep
+                        ? COLORS.accentDeep
+                        : COLORS.ink
                     }
                     strokeWidth={2}
                   />
@@ -2003,7 +2250,7 @@ function SmartHeritageAppContent() {
                     size={13}
                     color={
                       activeFilterCount > 0
-                        ? COLORS.white
+                        ? COLORS.accentDeep
                         : COLORS.inkSecondary
                     }
                     strokeWidth={2}
@@ -2429,8 +2676,8 @@ function SmartHeritageAppContent() {
                           >
                             <Navigation
                               size={12}
-                              color={COLORS.white}
-                              strokeWidth={2}
+                              color={COLORS.onAccent}
+                              strokeWidth={2.2}
                             />
                             <Text style={styles.diningFeedGoText}>
                               Chỉ đường
@@ -2598,7 +2845,7 @@ function SmartHeritageAppContent() {
           ]}
           accessibilityLabel="Quay lại giao diện Admin Studio"
         >
-          <ShieldCheck size={14} color="#FDBA74" />
+          <ShieldCheck size={14} color={COLORS.onAccent} />
           <Text style={styles.returnAdminPillText}>Quay lại Admin Studio</Text>
         </TouchableOpacity>
       )}
@@ -2613,7 +2860,7 @@ function SmartHeritageAppContent() {
           ]}
         >
           <View style={styles.toastPill}>
-            <Check size={14} color={COLORS.visitedDot} strokeWidth={2.8} />
+            <Check size={14} color={COLORS.accent} strokeWidth={2.8} />
             <Text style={styles.toastText} numberOfLines={2}>
               {toastMessage}
             </Text>
@@ -2621,7 +2868,7 @@ function SmartHeritageAppContent() {
         </View>
       )}
 
-      {/* Clean Bottom Tab Bar (3 Primary Tabs) */}
+      {/* Clean Editorial Bottom Tab Bar */}
       <View
         style={[
           styles.tabBar,
@@ -2638,10 +2885,11 @@ function SmartHeritageAppContent() {
           accessibilityRole="tab"
           accessibilityState={{ selected: activeTab === 'explore' }}
         >
+          {activeTab === 'explore' && <View style={styles.tabActiveBar} />}
           <Compass
             size={21}
-            strokeWidth={activeTab === 'explore' ? 2.2 : 1.7}
-            color={activeTab === 'explore' ? COLORS.accentDeep : COLORS.inkMuted}
+            strokeWidth={activeTab === 'explore' ? 2.3 : 1.7}
+            color={activeTab === 'explore' ? COLORS.accent : COLORS.inkMuted}
           />
           <Text
             style={[
@@ -2663,18 +2911,19 @@ function SmartHeritageAppContent() {
           accessibilityRole="tab"
           accessibilityState={{ selected: activeTab === 'map' }}
         >
+          {activeTab === 'map' && <View style={styles.tabActiveBar} />}
           <View style={styles.tabIconBox}>
             {activeRoute ? (
               <Navigation
                 size={21}
-                strokeWidth={2.2}
+                strokeWidth={2.3}
                 color={COLORS.accent}
               />
             ) : (
               <MapIcon
                 size={21}
-                strokeWidth={activeTab === 'map' ? 2.2 : 1.7}
-                color={activeTab === 'map' ? COLORS.accentDeep : COLORS.inkMuted}
+                strokeWidth={activeTab === 'map' ? 2.3 : 1.7}
+                color={activeTab === 'map' ? COLORS.accent : COLORS.inkMuted}
               />
             )}
             {activeRoute && <View style={styles.routeActiveDot} />}
@@ -2699,11 +2948,12 @@ function SmartHeritageAppContent() {
           accessibilityRole="tab"
           accessibilityState={{ selected: activeTab === 'journey' }}
         >
+          {activeTab === 'journey' && <View style={styles.tabActiveBar} />}
           <View style={styles.tabIconBox}>
             <BookOpen
               size={21}
-              strokeWidth={activeTab === 'journey' ? 2.2 : 1.7}
-              color={activeTab === 'journey' ? COLORS.accentDeep : COLORS.inkMuted}
+              strokeWidth={activeTab === 'journey' ? 2.3 : 1.7}
+              color={activeTab === 'journey' ? COLORS.accent : COLORS.inkMuted}
             />
             {visitedRecords.length > 0 && (
               <View style={styles.journeyBadge}>
@@ -2733,10 +2983,11 @@ function SmartHeritageAppContent() {
           accessibilityRole="tab"
           accessibilityState={{ selected: activeTab === 'ranking' }}
         >
+          {activeTab === 'ranking' && <View style={styles.tabActiveBar} />}
           <Trophy
             size={21}
-            strokeWidth={activeTab === 'ranking' ? 2.2 : 1.7}
-            color={activeTab === 'ranking' ? COLORS.accentDeep : COLORS.inkMuted}
+            strokeWidth={activeTab === 'ranking' ? 2.3 : 1.7}
+            color={activeTab === 'ranking' ? COLORS.accent : COLORS.inkMuted}
           />
           <Text
             style={[
@@ -2748,6 +2999,8 @@ function SmartHeritageAppContent() {
           </Text>
         </TouchableOpacity>
       </View>
+        </>
+      )}
 
       {/* Filter & Location Bottom Sheet */}
       <Modal
@@ -3392,6 +3645,16 @@ function SmartHeritageAppContent() {
 }
 
 export function App() {
+  const [fontsLoaded, fontError] = useFonts(GUEST_FONT_FAMILY);
+
+  if (!fontsLoaded && !fontError) {
+    return (
+      <View style={{ flex: 1, backgroundColor: COLORS.bg, alignItems: 'center', justifyContent: 'center' }}>
+        <ActivityIndicator color={COLORS.accent} accessibilityLabel="Đang tải giao diện" />
+      </View>
+    );
+  }
+
   return (
     <SafeAreaProvider>
       <SmartHeritageAppContent />
@@ -3409,7 +3672,7 @@ const styles = StyleSheet.create({
     borderBottomWidth: 1,
     borderBottomColor: COLORS.border,
     paddingHorizontal: SPACING.lg,
-    paddingBottom: 10,
+    paddingBottom: 11,
     alignItems: 'center',
   },
   headerInner: {
@@ -3430,9 +3693,7 @@ const styles = StyleSheet.create({
     width: 34,
     height: 34,
     borderRadius: 11,
-    backgroundColor: COLORS.accentSoft,
-    borderWidth: 1,
-    borderColor: COLORS.accentBorder,
+    backgroundColor: COLORS.accent,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -3447,12 +3708,28 @@ const styles = StyleSheet.create({
     width: 7,
     height: 7,
     borderRadius: RADII.pill,
-    backgroundColor: COLORS.visitedDot,
+    backgroundColor: COLORS.accent,
   },
   headerActions: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
+  },
+  headerHomeBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    height: 38,
+    paddingHorizontal: 12,
+    borderRadius: RADII.pill,
+    backgroundColor: COLORS.accentSoft,
+    borderWidth: 1,
+    borderColor: COLORS.accentBorder,
+  },
+  headerHomeBtnText: {
+    fontSize: 12.5,
+    fontWeight: '700',
+    color: COLORS.accentDeep,
   },
   headerWeatherBtn: {
     flexDirection: 'row',
@@ -3461,13 +3738,13 @@ const styles = StyleSheet.create({
     height: 38,
     paddingHorizontal: 12,
     borderRadius: RADII.pill,
-    backgroundColor: COLORS.bg,
+    backgroundColor: COLORS.surface,
     borderWidth: 1,
     borderColor: COLORS.border,
   },
   headerWeatherBtnRain: {
     backgroundColor: COLORS.gpsBlueSoft,
-    borderColor: '#BFDBFE',
+    borderColor: COLORS.border,
   },
   headerWeatherText: {
     fontSize: 12.5,
@@ -3479,9 +3756,9 @@ const styles = StyleSheet.create({
     width: 38,
     height: 38,
     borderRadius: RADII.pill,
-    backgroundColor: COLORS.accentSoft,
+    backgroundColor: COLORS.surface,
     borderWidth: 1,
-    borderColor: COLORS.accentBorder,
+    borderColor: COLORS.border,
     alignItems: 'center',
     justifyContent: 'center',
     flexDirection: 'row',
@@ -3493,12 +3770,15 @@ const styles = StyleSheet.create({
     paddingHorizontal: 14,
   },
   headerMenuBtnOpen: {
-    backgroundColor: COLORS.accentSoftStrong,
-    borderColor: COLORS.accent,
+    backgroundColor: COLORS.accentSoft,
+    borderColor: COLORS.accentBorder,
   },
   headerMenuLabel: {
     fontSize: 12.5,
     fontWeight: '700',
+    color: COLORS.ink,
+  },
+  headerMenuLabelOpen: {
     color: COLORS.accentDeep,
   },
   onlineDot: {
@@ -3508,7 +3788,7 @@ const styles = StyleSheet.create({
     width: 8,
     height: 8,
     borderRadius: RADII.pill,
-    backgroundColor: COLORS.visitedDot,
+    backgroundColor: COLORS.accent,
     borderWidth: 1.5,
     borderColor: COLORS.surface,
   },
@@ -3543,7 +3823,7 @@ const styles = StyleSheet.create({
   stickySearchArea: {
     backgroundColor: COLORS.bg,
     borderBottomWidth: 1,
-    borderBottomColor: COLORS.border,
+    borderBottomColor: COLORS.hairline,
     paddingTop: 10,
     paddingBottom: 10,
     paddingHorizontal: SPACING.lg,
@@ -3572,6 +3852,7 @@ const styles = StyleSheet.create({
   searchPillFocused: {
     borderColor: COLORS.accent,
     borderWidth: 1.5,
+    backgroundColor: COLORS.surfaceElevated,
   },
   searchOverlayBackdrop: {
     position: 'absolute',
@@ -3580,7 +3861,7 @@ const styles = StyleSheet.create({
     right: 0,
     bottom: 0,
     zIndex: 35,
-    backgroundColor: 'rgba(19, 36, 34, 0.22)',
+    backgroundColor: COLORS.overlayScrim,
   },
   searchDropdownAnchor: {
     position: 'absolute',
@@ -3729,17 +4010,17 @@ const styles = StyleSheet.create({
     ...SHADOWS.card,
   },
   areaChipBtnActive: {
-    backgroundColor: COLORS.accent,
-    borderColor: COLORS.accent,
+    backgroundColor: COLORS.accentSoft,
+    borderColor: COLORS.accentBorder,
   },
   areaChipText: {
     fontSize: 12.5,
     fontWeight: '700',
-    color: COLORS.accentDeep,
+    color: COLORS.ink,
     flexShrink: 1,
   },
   areaChipTextActive: {
-    color: COLORS.white,
+    color: COLORS.accentDeep,
   },
   listHeaderWrap: {
     paddingHorizontal: SPACING.lg,
@@ -3748,18 +4029,36 @@ const styles = StyleSheet.create({
     gap: 12,
   },
   conciergeBanner: {
-    backgroundColor: COLORS.accentSoft,
+    position: 'relative',
+    overflow: 'hidden',
+    backgroundColor: COLORS.surface,
     borderRadius: RADII.xl,
     borderWidth: 1,
-    borderColor: COLORS.accentBorder,
-    padding: 15,
+    borderColor: COLORS.border,
+    padding: 16,
+    paddingLeft: 20,
     gap: 12,
+    ...SHADOWS.card,
+  },
+  conciergeAccentBar: {
+    position: 'absolute',
+    left: 0,
+    top: 0,
+    bottom: 0,
+    width: 4,
+    backgroundColor: COLORS.accent,
+  },
+  goldTinyDot: {
+    width: 6,
+    height: 6,
+    borderRadius: RADII.pill,
+    backgroundColor: COLORS.amberStar,
   },
   conciergeBannerWide: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingHorizontal: 20,
+    paddingHorizontal: 22,
     paddingVertical: 16,
   },
   conciergeTextCol: {
@@ -3774,14 +4073,14 @@ const styles = StyleSheet.create({
   conciergeEyebrow: {
     fontSize: 10.5,
     fontWeight: '700',
-    letterSpacing: 0.7,
-    color: COLORS.accentDeep,
+    letterSpacing: 1.0,
+    color: COLORS.inkMuted,
   },
   conciergeHeadline: {
     fontFamily: SERIF_FONT,
-    fontSize: 15,
+    fontSize: 16,
     fontWeight: '700',
-    lineHeight: 21,
+    lineHeight: 22,
     color: COLORS.ink,
   },
   conciergeActions: {
@@ -3806,14 +4105,13 @@ const styles = StyleSheet.create({
   conciergePrimaryText: {
     fontSize: 12.5,
     fontWeight: '700',
-    color: COLORS.white,
+    color: COLORS.onAccent,
   },
   conciergeSecondaryBtn: {
-    flex: 1,
-    height: 40,
-    paddingHorizontal: 16,
+    height: 36,
+    paddingHorizontal: 15,
     borderRadius: RADII.pill,
-    backgroundColor: COLORS.surface,
+    backgroundColor: COLORS.accentSoft,
     borderWidth: 1,
     borderColor: COLORS.accentBorder,
     flexDirection: 'row',
@@ -3822,7 +4120,7 @@ const styles = StyleSheet.create({
     gap: 6,
   },
   conciergeSecondaryText: {
-    fontSize: 12.5,
+    fontSize: 12,
     fontWeight: '700',
     color: COLORS.accentDeep,
   },
@@ -3837,9 +4135,9 @@ const styles = StyleSheet.create({
   },
   segmentedControl: {
     flexDirection: 'row',
-    backgroundColor: COLORS.accentSoft,
-    borderRadius: RADII.lg,
-    padding: 4,
+    backgroundColor: COLORS.surfaceMuted,
+    borderRadius: RADII.pill,
+    padding: 3.5,
     gap: 4,
     borderWidth: 1,
     borderColor: COLORS.border,
@@ -3854,19 +4152,20 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     gap: 6,
-    paddingVertical: 9,
-    borderRadius: RADII.md,
+    paddingVertical: 8.5,
+    borderRadius: RADII.pill,
   },
   segBtnActive: {
-    backgroundColor: COLORS.accent,
+    backgroundColor: COLORS.surface,
+    ...SHADOWS.card,
   },
   segBtnText: {
     fontSize: 12.5,
     fontWeight: '700',
-    color: COLORS.accentDeep,
+    color: COLORS.inkSecondary,
   },
   segBtnTextActive: {
-    color: COLORS.white,
+    color: COLORS.accentDeep,
   },
   categoryPillsRow: {
     gap: 8,
@@ -3874,6 +4173,9 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   catPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
     paddingHorizontal: 14,
     paddingVertical: 8,
     borderRadius: RADII.pill,
@@ -3882,8 +4184,14 @@ const styles = StyleSheet.create({
     borderColor: COLORS.border,
   },
   catPillActive: {
-    backgroundColor: COLORS.ink,
-    borderColor: COLORS.ink,
+    backgroundColor: COLORS.accent,
+    borderColor: COLORS.accent,
+  },
+  catPillDot: {
+    width: 6,
+    height: 6,
+    borderRadius: RADII.pill,
+    backgroundColor: '#FFE082',
   },
   catPillText: {
     fontSize: 12.5,
@@ -3891,16 +4199,16 @@ const styles = StyleSheet.create({
     color: COLORS.inkSecondary,
   },
   catPillTextActive: {
-    color: COLORS.white,
+    color: COLORS.onAccent,
     fontWeight: '700',
   },
   quickResetPill: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 4,
-    backgroundColor: COLORS.accentSoft,
+    backgroundColor: COLORS.surfaceMuted,
     borderWidth: 1,
-    borderColor: COLORS.accentBorder,
+    borderColor: COLORS.border,
     paddingHorizontal: 11,
     paddingVertical: 8,
     borderRadius: RADII.pill,
@@ -3908,7 +4216,7 @@ const styles = StyleSheet.create({
   quickResetPillText: {
     fontSize: 12,
     fontWeight: '700',
-    color: COLORS.accentDeep,
+    color: COLORS.ink,
   },
   gridRow: {
     paddingHorizontal: SPACING.lg,
@@ -3991,7 +4299,7 @@ const styles = StyleSheet.create({
   diningFeedCuisine: {
     fontSize: 12,
     fontWeight: '600',
-    color: COLORS.accent,
+    color: COLORS.accentDeep,
   },
   diningFeedDish: {
     fontSize: 12,
@@ -4029,12 +4337,12 @@ const styles = StyleSheet.create({
     backgroundColor: COLORS.accent,
     borderRadius: RADII.pill,
     paddingHorizontal: 13,
-    paddingVertical: 8,
+    paddingVertical: 7,
   },
   diningFeedGoText: {
     fontSize: 12,
     fontWeight: '700',
-    color: COLORS.white,
+    color: COLORS.onAccent,
   },
   aiStripRow: {
     flexDirection: 'row',
@@ -4068,7 +4376,7 @@ const styles = StyleSheet.create({
     width: 32,
     height: 32,
     borderRadius: RADII.md,
-    backgroundColor: COLORS.ink,
+    backgroundColor: COLORS.accent,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -4118,7 +4426,7 @@ const styles = StyleSheet.create({
     fontFamily: SERIF_FONT,
     fontSize: 11,
     fontWeight: '700',
-    color: COLORS.accent,
+    color: COLORS.accentDeep,
   },
   proximityTitle: {
     fontFamily: SERIF_FONT,
@@ -4138,7 +4446,7 @@ const styles = StyleSheet.create({
   },
   proximityPlayText: {
     fontFamily: SERIF_FONT,
-    color: COLORS.white,
+    color: COLORS.onAccent,
     fontSize: 12,
     fontWeight: '700',
   },
@@ -4156,7 +4464,7 @@ const styles = StyleSheet.create({
   clearFilterText: {
     fontSize: 12,
     fontWeight: '700',
-    color: COLORS.accent,
+    color: COLORS.accentDeep,
   },
   foodShowcaseWrap: {
     gap: 10,
@@ -4202,7 +4510,7 @@ const styles = StyleSheet.create({
   foodShowcaseMapLinkText: {
     fontSize: 11.5,
     fontWeight: '700',
-    color: COLORS.accent,
+    color: COLORS.accentDeep,
   },
   foodCarouselContent: {
     gap: 10,
@@ -4261,7 +4569,7 @@ const styles = StyleSheet.create({
   foodCarouselPrice: {
     fontSize: 11,
     fontWeight: '600',
-    color: COLORS.accent,
+    color: COLORS.accentDeep,
     flexShrink: 1,
   },
   foodCarouselDish: {
@@ -4294,7 +4602,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 4,
-    backgroundColor: COLORS.ink,
+    backgroundColor: COLORS.accent,
     borderRadius: RADII.pill,
     paddingHorizontal: 10,
     paddingVertical: 5,
@@ -4340,7 +4648,7 @@ const styles = StyleSheet.create({
     fontSize: 10.5,
     fontWeight: '700',
     letterSpacing: 0.5,
-    color: COLORS.accent,
+    color: COLORS.accentDeep,
   },
   quickAudioCloseBtn: {
     paddingHorizontal: 6,
@@ -4383,7 +4691,7 @@ const styles = StyleSheet.create({
   },
   emptyResetBtnText: {
     fontFamily: SERIF_FONT,
-    color: COLORS.white,
+    color: COLORS.onAccent,
     fontSize: 13,
     fontWeight: '700',
   },
@@ -4398,7 +4706,9 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
-    backgroundColor: COLORS.ink,
+    backgroundColor: COLORS.surface,
+    borderWidth: 1,
+    borderColor: COLORS.accentBorder,
     borderRadius: RADII.pill,
     paddingHorizontal: 16,
     paddingVertical: 10,
@@ -4407,9 +4717,9 @@ const styles = StyleSheet.create({
   },
   toastText: {
     fontFamily: SERIF_FONT,
-    color: COLORS.white,
+    color: COLORS.ink,
     fontSize: 12.5,
-    fontWeight: '500',
+    fontWeight: '600',
     flexShrink: 1,
   },
   tabBar: {
@@ -4424,6 +4734,16 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     gap: 4,
+    position: 'relative',
+  },
+  tabActiveBar: {
+    position: 'absolute',
+    top: -10,
+    width: 26,
+    height: 3,
+    borderBottomLeftRadius: 3,
+    borderBottomRightRadius: 3,
+    backgroundColor: COLORS.accent,
   },
   tabIconBox: {
     position: 'relative',
@@ -4444,7 +4764,7 @@ const styles = StyleSheet.create({
     width: 8,
     height: 8,
     borderRadius: RADII.pill,
-    backgroundColor: COLORS.accent,
+    backgroundColor: COLORS.amberStar,
     borderWidth: 1.5,
     borderColor: COLORS.surface,
   },
@@ -4455,7 +4775,7 @@ const styles = StyleSheet.create({
     minWidth: 16,
     height: 16,
     borderRadius: RADII.pill,
-    backgroundColor: COLORS.ink,
+    backgroundColor: COLORS.accent,
     alignItems: 'center',
     justifyContent: 'center',
     paddingHorizontal: 4,
@@ -4565,7 +4885,7 @@ const styles = StyleSheet.create({
     color: COLORS.inkSecondary,
   },
   sheetChipTextActive: {
-    color: COLORS.white,
+    color: COLORS.onAccent,
   },
   sheetSwitchRow: {
     flexDirection: 'row',
@@ -4601,7 +4921,7 @@ const styles = StyleSheet.create({
   },
   sheetApplyText: {
     fontFamily: SERIF_FONT,
-    color: COLORS.white,
+    color: COLORS.onAccent,
     fontSize: 14,
     fontWeight: '700',
   },
@@ -4760,7 +5080,7 @@ const styles = StyleSheet.create({
   // Floating ☰ Menu Popover Styles
   menuBackdrop: {
     flex: 1,
-    backgroundColor: 'rgba(19, 36, 34, 0.30)',
+    backgroundColor: COLORS.overlayScrim,
     paddingHorizontal: SPACING.md,
     alignItems: 'flex-end',
   },
@@ -4834,7 +5154,7 @@ const styles = StyleSheet.create({
   menuAuthBtnText: {
     fontSize: 12,
     fontWeight: '700',
-    color: COLORS.white,
+    color: COLORS.onAccent,
   },
   menuSettingsGroup: {
     paddingHorizontal: 14,
@@ -4962,19 +5282,19 @@ const styles = StyleSheet.create({
   },
   adminShellRoot: {
     flex: 1,
-    backgroundColor: '#141413',
+    backgroundColor: COLORS.bg,
   },
   adminLoadingBox: {
     flex: 1,
     alignItems: 'center',
     justifyContent: 'center',
     gap: 10,
-    backgroundColor: '#141413',
+    backgroundColor: COLORS.bg,
   },
   adminLoadingText: {
     fontSize: 13,
     fontWeight: '600',
-    color: '#D6D3D1',
+    color: COLORS.inkSecondary,
   },
   returnAdminPill: {
     position: 'absolute',
@@ -4986,15 +5306,15 @@ const styles = StyleSheet.create({
     paddingHorizontal: 14,
     paddingVertical: 10,
     borderRadius: RADII.pill,
-    backgroundColor: '#141413',
+    backgroundColor: COLORS.accent,
     borderWidth: 1,
-    borderColor: 'rgba(253,186,116,0.45)',
+    borderColor: COLORS.accentBorder,
     ...SHADOWS.floating,
   },
   returnAdminPillText: {
     fontSize: 12,
     fontWeight: '700',
-    color: COLORS.white,
+    color: COLORS.onAccent,
   },
 });
 
