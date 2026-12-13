@@ -73,6 +73,12 @@ import {
   venueTypeLabelVi,
 } from '../utils/recommendationEngine';
 import { formatDistance, normalizeVietnamese } from '../utils/geoUtils';
+import {
+  MAX_LEG_DISTANCE_M,
+  SAIGON_CENTER_COORDS,
+  estimateTravelMinutesByMode,
+  suggestPracticalModeForDistance,
+} from '../utils/travelTimeUtils';
 import { COLORS, RADII, SERIF_FONT, SHADOWS, SPACING } from '../theme';
 
 export interface SmartTourModalProps {
@@ -111,6 +117,7 @@ export const SmartTourModal: React.FC<SmartTourModalProps> = ({
   onSelectSite,
 }) => {
   const [travelMode, setTravelMode] = useState<TravelMode>(initialTravelMode);
+  const [useSaigonCenterOrigin, setUseSaigonCenterOrigin] = useState<boolean>(false);
   const [plannerMode, setPlannerMode] = useState<'ai' | 'manual'>('ai');
   const [manualSearch, setManualSearch] = useState<string>('');
   const [manualSiteIds, setManualSiteIds] = useState<string[]>([]);
@@ -150,6 +157,35 @@ export const SmartTourModal: React.FC<SmartTourModalProps> = ({
     };
   }, [visible, userLocation]);
 
+  const effectiveOrigin: [number, number] = useSaigonCenterOrigin
+    ? SAIGON_CENTER_COORDS
+    : userLocation;
+
+  const nearestSiteDistM = useMemo(() => {
+    if (allSites.length === 0) return 0;
+    const toRad = (deg: number) => (deg * Math.PI) / 180;
+    let best = Number.POSITIVE_INFINITY;
+    for (const s of allSites) {
+      const dLat = toRad(s.lat - effectiveOrigin[0]);
+      const dLng = toRad(s.lng - effectiveOrigin[1]);
+      const a =
+        Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+        Math.cos(toRad(effectiveOrigin[0])) *
+          Math.cos(toRad(s.lat)) *
+          Math.sin(dLng / 2) *
+          Math.sin(dLng / 2);
+      const d = 6371000 * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+      if (d < best) best = d;
+    }
+    return Number.isFinite(best) ? best : 0;
+  }, [allSites, effectiveOrigin]);
+
+  const isOriginTooFarForMode = nearestSiteDistM > MAX_LEG_DISTANCE_M[travelMode];
+  const suggestedPracticalMode = suggestPracticalModeForDistance(
+    nearestSiteDistM,
+    travelMode
+  );
+
   const selectedDayForecast = useMemo(
     () => dailyForecasts.find((d) => d.dateIso === selectedDateIso) || dailyForecasts[0] || null,
     [dailyForecasts, selectedDateIso]
@@ -183,8 +219,8 @@ export const SmartTourModal: React.FC<SmartTourModalProps> = ({
       : toWeatherContextPayload(weather);
 
     const res = await fetchSmartTourPlan({
-      lat: userLocation[0],
-      lng: userLocation[1],
+      lat: effectiveOrigin[0],
+      lng: effectiveOrigin[1],
       available_minutes: availableMinutes,
       start_hour: new Date().getHours(),
       preferred_categories: selectedCategories,
@@ -205,7 +241,7 @@ export const SmartTourModal: React.FC<SmartTourModalProps> = ({
       // Seamless local fallback so AI tour planning ALWAYS succeeds even offline or if backend is unreachable
       const fallbackPlan = buildLocalTourPlan({
         allSites,
-        userLocation,
+        userLocation: effectiveOrigin,
         availableMinutes,
         startHour: new Date().getHours(),
         travelMode,
@@ -276,7 +312,7 @@ export const SmartTourModal: React.FC<SmartTourModalProps> = ({
       : toWeatherContextPayload(weather);
     const manualPlan = buildManualTourPlan({
       selectedSites: manualSelectedSites,
-      userLocation,
+      userLocation: effectiveOrigin,
       startHour: manualStartHour,
       travelMode,
       language: selectedLanguage,
@@ -540,6 +576,51 @@ export const SmartTourModal: React.FC<SmartTourModalProps> = ({
                 );
               })}
             </View>
+
+            {isOriginTooFarForMode && (
+              <View style={styles.dayWeatherAlert}>
+                <AlertTriangle size={15} color={COLORS.accentDeep} />
+                <View style={{ flex: 1, gap: 6 }}>
+                  <Text style={styles.dayWeatherAlertTitle}>
+                    Điểm di tích gần nhất cách bạn {formatDistance(nearestSiteDistM)} — vượt bán kính hợp lý cho {TRAVEL_MODE_OPTIONS.find((m) => m.id === travelMode)?.label}.
+                  </Text>
+                  <View style={styles.savedActionsRow}>
+                    {suggestedPracticalMode && nearestSiteDistM <= MAX_LEG_DISTANCE_M[suggestedPracticalMode] && (
+                      <TouchableOpacity
+                        onPress={() => setTravelMode(suggestedPracticalMode)}
+                        style={styles.savedBtnPrimary}
+                      >
+                        <Text style={styles.savedBtnPrimaryText}>
+                          Đổi sang {TRAVEL_MODE_OPTIONS.find((m) => m.id === suggestedPracticalMode)?.label} (~{estimateTravelMinutesByMode(nearestSiteDistM, suggestedPracticalMode)}p)
+                        </Text>
+                      </TouchableOpacity>
+                    )}
+                    {!useSaigonCenterOrigin && (
+                      <TouchableOpacity
+                        onPress={() => setUseSaigonCenterOrigin(true)}
+                        style={styles.savedBtnOutline}
+                      >
+                        <Text style={styles.savedBtnOutlineText}>
+                          Xuất phát từ Quận 1 (Trung tâm TP.HCM)
+                        </Text>
+                      </TouchableOpacity>
+                    )}
+                  </View>
+                </View>
+              </View>
+            )}
+
+            {useSaigonCenterOrigin && (
+              <View style={styles.feedbackBanner}>
+                <Navigation size={13} color={COLORS.accentDeep} />
+                <Text style={styles.feedbackBannerText}>
+                  Đang lập lịch xuất phát từ Trung tâm Quận 1, TP.HCM
+                </Text>
+                <TouchableOpacity onPress={() => setUseSaigonCenterOrigin(false)}>
+                  <Text style={styles.savedBtnOutlineText}>Dùng GPS thật</Text>
+                </TouchableOpacity>
+              </View>
+            )}
 
             <Text style={styles.sectionLabel}>Ngày đi</Text>
             <ScrollView

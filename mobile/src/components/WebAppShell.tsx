@@ -46,6 +46,7 @@ import {
 import { AuthSessionState } from '../services/authService';
 import { WeatherSnapshot } from '../services/weatherService';
 import { normalizeVietnamese } from '../utils/geoUtils';
+import { formatSmartTravelLabel } from '../utils/travelTimeUtils';
 import { COLORS, SPACING } from '../theme';
 
 export type WebShellRoute = 'home' | 'explore' | 'map' | 'journey' | 'ranking';
@@ -694,8 +695,7 @@ export const WebAppShell: React.FC<WebAppShellProps> = ({
                                 {site.city}
                               </Text>
                               <Text style={styles.cardDistText} numberOfLines={1}>
-                                {formatWalkMinutes(distanceMeters)} ·{' '}
-                                {formatDistanceLabel(distanceMeters)}
+                                {formatSmartTravelLabel(distanceMeters).fullLabel}
                               </Text>
                             </View>
 

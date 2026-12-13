@@ -40,6 +40,8 @@ from app.schemas.dto import (
     WeatherSeverity,
 )
 from app.services.geo_service import (
+    MAX_LEG_DISTANCE_M,
+    MAX_TRAVEL_TIME_RATIO,
     estimate_travel_minutes,
     estimate_walking_minutes,
     filter_and_sort_by_distance,
@@ -1121,43 +1123,52 @@ def build_walking_tour(
     reserved_meal_budget = DEFAULT_MEAL_STAY_MINUTES + 6 if can_have_meal else 0
     heritage_budget = max(30, budget - reserved_meal_budget)
 
-    # Step 2: Time-constrained greedy selection of highest-value nearby candidates
+    # Step 2: Time & distance-constrained greedy selection of realistic nearby candidates
     selected: list[RecommendedSiteItem] = []
     remaining = list(scored_candidates)
     stay_overrides: dict[str, int] = {}
 
+    max_leg_m = MAX_LEG_DISTANCE_M.get(travel_mode, 3500.0)
+    max_travel_budget = max(20, int(round(budget * MAX_TRAVEL_TIME_RATIO)))
+
     curr_lat, curr_lng = origin
     used_minutes = 0
+    used_travel_minutes = 0
 
     while remaining and len(selected) < req.max_stops:
-        best_choice: Optional[tuple[float, RecommendedSiteItem, int]] = None
+        best_choice: Optional[tuple[float, RecommendedSiteItem, int, int]] = None
         for cand in remaining:
             d = haversine_meters(curr_lat, curr_lng, cand.lat, cand.lng)
+            if d > max_leg_m:
+                continue
             w_min = estimate_travel_minutes(d, travel_mode)
             v_min = cand.recommended_visit_minutes
             step_cost = w_min + v_min
             if used_minutes + step_cost > heritage_budget:
                 continue
+            if used_travel_minutes + w_min > max_travel_budget and len(selected) > 0:
+                continue
             # Value-density utility balancing explainable score and time compactness
             utility = cand.score / ((max(10, step_cost) / 30.0) ** 0.45)
             if best_choice is None or utility > best_choice[0]:
-                best_choice = (utility, cand, step_cost)
+                best_choice = (utility, cand, step_cost, w_min)
 
         if best_choice is None:
             break
-        _, chosen, step_cost = best_choice
+        _, chosen, step_cost, chosen_w_min = best_choice
         selected.append(chosen)
         remaining.remove(chosen)
         used_minutes += step_cost
+        used_travel_minutes += chosen_w_min
         curr_lat, curr_lng = chosen.lat, chosen.lng
 
     # If budget is very tight and nothing fit with default visit time (e.g. 30-40 min),
-    # select the closest high-scoring site and cap its visit duration to fit strictly within budget.
+    # select the closest high-scoring site within the realistic leg limit.
     if not selected:
         closest = min(scored_candidates, key=lambda c: (c.distance_meters, -c.score))
         walk_m = closest.distance_meters
         walk_min = estimate_travel_minutes(walk_m, travel_mode)
-        if walk_min < budget:
+        if walk_m <= max_leg_m and walk_min < budget:
             stay_overrides[closest.site_id] = max(10, min(closest.recommended_visit_minutes, budget - walk_min))
             selected.append(closest)
 

@@ -12,6 +12,11 @@ import {
   findBestClearDay,
 } from '../services/weatherService';
 import { TourPlanResponse, TourStopItem, VenueType } from '../services/aiService';
+import {
+  MAX_LEG_DISTANCE_M,
+  MAX_TRAVEL_TIME_RATIO,
+  estimateTravelMinutesByMode,
+} from './travelTimeUtils';
 
 const SAVED_TOURS_STORAGE_KEY = 'smart_heritage_saved_tours_v1';
 
@@ -587,7 +592,6 @@ export function buildManualTourPlan(params: {
     weatherContext,
   } = params;
 
-  const speed = speedMetersPerMin(travelMode);
   let clockMin = startHour * 60;
   let prevLat = userLocation[0];
   let prevLng = userLocation[1];
@@ -600,7 +604,7 @@ export function buildManualTourPlan(params: {
     const tr = site.translations[language] || site.translations.vi;
     const vType = classifySiteVenueType(site);
     const legM = Math.round(haversineMeters(prevLat, prevLng, site.lat, site.lng));
-    const legMin = Math.max(1, Math.round(legM / speed));
+    const legMin = estimateTravelMinutesByMode(legM, travelMode);
     const stayMin = 45;
 
     const arrival = clockMin + legMin;
@@ -733,30 +737,36 @@ export function buildLocalTourPlan(params: {
     if (sheltered.length >= 2) candidates = sheltered;
   }
 
-  // Greedy nearest-neighbor selection fitting inside availableMinutes
-  const speed = speedMetersPerMin(travelMode);
+  // Greedy nearest-neighbor selection strictly respecting mode leg limit & 40% travel ratio
+  const maxLegM = MAX_LEG_DISTANCE_M[travelMode];
+  const maxTravelBudget = Math.max(20, Math.round(availableMinutes * MAX_TRAVEL_TIME_RATIO));
   const chosen: HeritageSite[] = [];
   const remaining = [...candidates];
   let currLat = userLocation[0];
   let currLng = userLocation[1];
   let usedMin = 0;
+  let usedTravelMin = 0;
 
   while (remaining.length > 0 && chosen.length < maxStops) {
     let bestIdx = -1;
     let bestUtility = -1;
     let bestCost = 0;
+    let bestTravel = 0;
 
     for (let i = 0; i < remaining.length; i++) {
       const c = remaining[i];
       const d = haversineMeters(currLat, currLng, c.site.lat, c.site.lng);
-      const tMin = Math.max(2, Math.round(d / speed));
+      if (d > maxLegM) continue;
+      const tMin = estimateTravelMinutesByMode(d, travelMode);
       const cost = tMin + 40;
       if (usedMin + cost > availableMinutes && chosen.length > 0) continue;
+      if (usedTravelMin + tMin > maxTravelBudget && chosen.length > 0) continue;
       const utility = c.score / Math.pow(Math.max(10, cost) / 30, 0.45);
       if (utility > bestUtility) {
         bestUtility = utility;
         bestIdx = i;
         bestCost = cost;
+        bestTravel = tMin;
       }
     }
 
@@ -766,6 +776,7 @@ export function buildLocalTourPlan(params: {
     currLat = picked.site.lat;
     currLng = picked.site.lng;
     usedMin += bestCost;
+    usedTravelMin += bestTravel;
   }
 
   const built = buildManualTourPlan({
