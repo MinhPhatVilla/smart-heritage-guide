@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useMemo } from 'react';
 import {
   Image,
   Platform,
@@ -13,7 +13,6 @@ import {
   ArrowRight,
   CloudRain,
   Compass,
-  Info,
   Navigation,
   ShieldAlert,
   Star,
@@ -66,7 +65,6 @@ export const RecommendedForYouSection: React.FC<RecommendedForYouSectionProps> =
   onNavigateToSite,
 }) => {
   const { width } = useWindowDimensions();
-  const [expandedScoreId, setExpandedScoreId] = useState<string | null>(null);
 
   const weatherCtx = useMemo(() => toWeatherContextPayload(weather), [weather]);
   const rec = useMemo(
@@ -95,14 +93,12 @@ export const RecommendedForYouSection: React.FC<RecommendedForYouSectionProps> =
       <View style={styles.webWrap}>
         <View style={styles.webHeaderRow}>
           <View style={styles.webHeaderLeft}>
-            <View style={styles.webEyebrowRow}>
-              <Compass size={13} color={COLORS.accentDeep} strokeWidth={2.2} />
-              <Text style={styles.webEyebrow}>
-                ĐỀ XUẤT CÁ NHÂN HÓA · HÀNH TRÌNH & THỜI TIẾT
-              </Text>
-            </View>
             <Text style={styles.webTitle}>Gợi ý dành riêng cho bạn</Text>
-            <Text style={styles.webSubtitle}>{rec.headlineReason}</Text>
+            <Text style={styles.webSubtitle}>
+              {rec.basedOnVisitedNames.length > 0
+                ? 'Chọn lọc từ hành trình bạn đã đi và điều kiện thời tiết hiện tại'
+                : 'Chọn lọc các điểm nổi bật phù hợp thời tiết hiện tại'}
+            </Text>
           </View>
 
           {rec.weatherAdapted && (
@@ -113,9 +109,9 @@ export const RecommendedForYouSection: React.FC<RecommendedForYouSectionProps> =
               ]}
             >
               {rec.weatherSeverity === 'severe_storm' ? (
-                <ShieldAlert size={15} color={COLORS.danger} strokeWidth={2.2} />
+                <ShieldAlert size={14} color={COLORS.danger} strokeWidth={2.2} />
               ) : (
-                <CloudRain size={15} color={COLORS.accentDeep} strokeWidth={2.2} />
+                <CloudRain size={14} color={COLORS.accentDeep} strokeWidth={2.2} />
               )}
               <Text
                 style={[
@@ -124,8 +120,8 @@ export const RecommendedForYouSection: React.FC<RecommendedForYouSectionProps> =
                 ]}
               >
                 {rec.weatherSeverity === 'severe_storm'
-                  ? 'Cảnh báo mưa dông · Ưu tiên tuyệt đối trong nhà'
-                  : 'Đang thích ứng trời mưa · Ưu tiên điểm trong nhà'}
+                  ? 'Cảnh báo mưa dông · Ưu tiên trong nhà'
+                  : 'Trời mưa · Ưu tiên điểm trong nhà'}
               </Text>
             </View>
           )}
@@ -134,8 +130,7 @@ export const RecommendedForYouSection: React.FC<RecommendedForYouSectionProps> =
         <View style={styles.webGridRow}>
           {rec.items.map((item) => {
             const tr = item.site.translations[language] || item.site.translations.vi;
-            const showBreakdown = expandedScoreId === item.site.id;
-            const scorePct = Math.round(item.score * 100);
+            const displayReason = tr.shortSummary || item.primaryReason;
             return (
               <View
                 key={`rec-${item.site.id}`}
@@ -156,9 +151,6 @@ export const RecommendedForYouSection: React.FC<RecommendedForYouSectionProps> =
                       <Text style={styles.webVenueTagText}>
                         {venueTypeLabelVi(item.venueType)}
                       </Text>
-                    </View>
-                    <View style={styles.webScoreTag}>
-                      <Text style={styles.webScoreTagText}>Phù hợp {scorePct}%</Text>
                     </View>
                   </Pressable>
 
@@ -187,18 +179,8 @@ export const RecommendedForYouSection: React.FC<RecommendedForYouSectionProps> =
                     </Pressable>
 
                     <Text style={styles.webReasonText} numberOfLines={2}>
-                      {item.primaryReason}
+                      {displayReason}
                     </Text>
-
-                    {showBreakdown && (
-                      <View style={styles.webBreakdownBox}>
-                        <Text style={styles.webBreakdownText}>
-                          Khoảng cách: {Math.round(item.breakdown.distance * 100)}% · Hành trình:{' '}
-                          {Math.round(item.breakdown.similarity * 100)}% · Thời tiết:{' '}
-                          {Math.round(item.breakdown.weather * 100)}%
-                        </Text>
-                      </View>
-                    )}
 
                     <View style={styles.webCardActions}>
                       <Pressable
@@ -210,19 +192,6 @@ export const RecommendedForYouSection: React.FC<RecommendedForYouSectionProps> =
                         <View {...webData({ digoArrow: 'true' })}>
                           <ArrowRight size={14} color={COLORS.onAccent} strokeWidth={2.2} />
                         </View>
-                      </Pressable>
-
-                      <Pressable
-                        onPress={() =>
-                          setExpandedScoreId((prev) =>
-                            prev === item.site.id ? null : item.site.id
-                          )
-                        }
-                        style={styles.webIconSquare}
-                        accessibilityLabel="Xem giải thích điểm đề xuất"
-                        {...webData({ digoBtn: 'outline' })}
-                      >
-                        <Info size={14} color={COLORS.accentDeep} strokeWidth={2} />
                       </Pressable>
 
                       <Pressable
@@ -286,11 +255,6 @@ export const RecommendedForYouSection: React.FC<RecommendedForYouSectionProps> =
                 <View style={styles.mobileBadge}>
                   <Text style={styles.mobileBadgeText}>
                     {venueTypeLabelVi(item.venueType)}
-                  </Text>
-                </View>
-                <View style={styles.mobileScoreBadge}>
-                  <Text style={styles.mobileScoreText}>
-                    {Math.round(item.score * 100)}%
                   </Text>
                 </View>
               </View>

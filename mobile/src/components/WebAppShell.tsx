@@ -444,7 +444,7 @@ export const WebAppShell: React.FC<WebAppShellProps> = ({
           scrollEventThrottle={16}
         >
           <View style={styles.container}>
-            {/* Editorial Page Header */}
+            {/* Clean Editorial Page Header (no duplicate CTA or verbose filler) */}
             <View
               style={[
                 styles.exploreHeaderRow,
@@ -452,38 +452,19 @@ export const WebAppShell: React.FC<WebAppShellProps> = ({
               ]}
             >
               <View style={styles.exploreHeaderText}>
-                <Text style={styles.sectionEyebrow}>
-                  KHÁM PHÁ DI SẢN · THƯ VIỆN TRỰC TUYẾN
-                </Text>
                 <Text style={styles.exploreTitle}>
                   Di tích lịch sử & ẩm thực bản địa
-                </Text>
-                <Text style={styles.exploreSubtitle}>
-                  Sắp xếp tự động theo khoảng cách gần vị trí của bạn nhất. Nhấn vào từng
-                  công trình để nghe thuyết minh 5 ngôn ngữ hoặc dẫn đường 3D.
                 </Text>
               </View>
 
               <View style={styles.exploreHeaderActions}>
-                <Pressable
-                  onPress={onOpenSmartTour}
-                  style={styles.webBtnPrimary}
-                  {...webData({ digoBtn: 'primary' })}
-                >
-                  <Route size={15} color={COLORS.onAccent} strokeWidth={2.2} />
-                  <Text style={styles.webBtnPrimaryText}>Lập lịch trình AI</Text>
-                  <View {...webData({ digoArrow: 'true' })}>
-                    <ArrowRight size={14} color={COLORS.onAccent} strokeWidth={2.2} />
-                  </View>
-                </Pressable>
-
                 <Pressable
                   onPress={onOpenAiChat}
                   style={styles.webBtnOutline}
                   {...webData({ digoBtn: 'outline' })}
                 >
                   <MessageSquareText size={15} color={COLORS.accentDeep} strokeWidth={2} />
-                  <Text style={styles.webBtnOutlineText}>Hỏi trợ lý</Text>
+                  <Text style={styles.webBtnOutlineText}>Hỏi trợ lý AI</Text>
                 </Pressable>
               </View>
             </View>

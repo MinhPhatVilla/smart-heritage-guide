@@ -121,17 +121,23 @@ async def _build_ranked_entries(
         if not active_uids:
             return []
         profiles = (
-            await db.execute(select(Profile).where(Profile.id.in_(active_uids)))
+            await db.execute(
+                select(Profile).where(
+                    Profile.id.in_(active_uids),
+                    Profile.role == "user",
+                )
+            )
         ).scalars().all()
     else:
         profiles = (
             await db.execute(
                 select(Profile).where(
+                    Profile.role == "user",
                     or_(
                         Profile.verified_sites_count > 0,
                         Profile.total_verified_walking_seconds > 0,
                         Profile.total_verified_walking_meters > 0,
-                    )
+                    ),
                 )
             )
         ).scalars().all()
