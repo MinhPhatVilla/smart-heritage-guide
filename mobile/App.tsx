@@ -146,6 +146,8 @@ import { AudioGuidePlayer } from './src/components/AudioGuidePlayer';
 import { SiteCard } from './src/components/SiteCard';
 import { RecommendedForYouSection } from './src/components/RecommendedForYouSection';
 import { SmartTourModal } from './src/components/SmartTourModal';
+import { ItineraryTabView } from './src/components/ItineraryTabView';
+import { listSavedItineraries } from './src/services/savedItineraryService';
 import { AiChatModal } from './src/components/AiChatModal';
 import { AuthModal } from './src/components/AuthModal';
 import { BrandLogo } from './src/components/BrandLogo';
@@ -248,9 +250,16 @@ function SmartHeritageAppContent() {
     seq: number;
   } | null>(null);
   const [avatarSubModal, setAvatarSubModal] = useState<
-    'journey' | 'ranking' | null
+    'itinerary' | 'journey' | 'ranking' | null
   >(null);
+  const [savedItinerariesCount, setSavedItinerariesCount] = useState<number>(0);
   const focusSeqRef = useRef<number>(0);
+
+  useEffect(() => {
+    void listSavedItineraries().then((items) =>
+      setSavedItinerariesCount(items.length)
+    );
+  }, []);
 
   // Floating ☰ Menu Popover & Clean Sheets
   const [menuPopoverVisible, setMenuPopoverVisible] = useState<boolean>(false);
@@ -2168,6 +2177,7 @@ function SmartHeritageAppContent() {
           onCancelRoute={handleCancelRoute}
           onDetectRealGps={handleDetectRealGps}
           onMoveUserLocation={handleMoveUserLocation}
+          weather={weather}
         />
 
         {/* Step 2: Google Maps–style Floating Search Bar + Autocomplete + Quick Filter Chips + Avatar */}
@@ -2200,6 +2210,11 @@ function SmartHeritageAppContent() {
               handleRequestOpenSmartTour();
               triggerHaptic('light');
             }}
+            onOpenMultiDayItinerary={() => {
+              setAvatarSubModal('itinerary');
+              triggerHaptic('selection');
+            }}
+            savedItinerariesCount={savedItinerariesCount}
             onSelectSite={(site) => handleFocusSiteOnMap(site, false)}
             onSelectRestaurant={(restaurant, parentSite) => {
               focusSeqRef.current += 1;
@@ -2319,14 +2334,14 @@ function SmartHeritageAppContent() {
         )}
       </View>
 
-      {/* Journey & Badges / Leaderboard Modal (Apple Flat Sheet / Centered Dialog · 5 Languages) */}
+      {/* Itinerary / Journey & Badges / Leaderboard Modal (Apple Flat Sheet / Centered Dialog · 5 Languages) */}
       {(() => {
         const subModalCopy = {
-          vi: { journey: 'Hành trình', ranking: 'Xếp hạng', close: 'Đóng' },
-          en: { journey: 'Journey', ranking: 'Leaderboard', close: 'Close' },
-          fr: { journey: 'Parcours', ranking: 'Classement', close: 'Fermer' },
-          zh: { journey: '行程', ranking: '排行榜', close: '关闭' },
-          ja: { journey: '履歴', ranking: 'ランキング', close: '閉じる' },
+          vi: { itinerary: 'Lịch trình', journey: 'Hành trình', ranking: 'Xếp hạng', close: 'Đóng' },
+          en: { itinerary: 'Itineraries', journey: 'Journey', ranking: 'Leaderboard', close: 'Close' },
+          fr: { itinerary: 'Itinéraires', journey: 'Parcours', ranking: 'Classement', close: 'Fermer' },
+          zh: { itinerary: '多日行程', journey: '行程', ranking: '排行榜', close: '关闭' },
+          ja: { itinerary: 'プラン', journey: '履歴', ranking: 'ランキング', close: '閉じる' },
         }[selectedLanguage];
         return (
           <Modal
@@ -2405,9 +2420,40 @@ function SmartHeritageAppContent() {
                       borderRadius: 11,
                       padding: 3,
                       gap: 3,
-                      maxWidth: 260,
+                      maxWidth: 340,
                     }}
                   >
+                    <TouchableOpacity
+                      activeOpacity={0.8}
+                      onPress={() => setAvatarSubModal('itinerary')}
+                      style={{
+                        flex: 1,
+                        alignItems: 'center',
+                        paddingVertical: 6.5,
+                        borderRadius: 8.5,
+                        backgroundColor:
+                          avatarSubModal === 'itinerary'
+                            ? COLORS.surface
+                            : 'transparent',
+                        ...(avatarSubModal === 'itinerary' ? SHADOWS.card : {}),
+                      }}
+                    >
+                      <Text
+                        style={{
+                          fontSize: 12.5,
+                          fontWeight:
+                            avatarSubModal === 'itinerary' ? '700' : '600',
+                          color:
+                            avatarSubModal === 'itinerary'
+                              ? COLORS.ink
+                              : COLORS.inkMuted,
+                        }}
+                        numberOfLines={1}
+                      >
+                        {subModalCopy.itinerary}
+                      </Text>
+                    </TouchableOpacity>
+
                     <TouchableOpacity
                       activeOpacity={0.8}
                       onPress={() => setAvatarSubModal('journey')}
@@ -2489,41 +2535,62 @@ function SmartHeritageAppContent() {
                 </View>
 
                 <View style={{ flex: 1 }}>
-                  <JourneyAndRankingView
-                    viewMode={avatarSubModal === 'ranking' ? 'ranking' : 'journey'}
-                    records={authState.isAuthenticated ? visitedRecords : []}
-                    allSites={catalogSites}
-                    userLocation={userLocation}
-                    selectedLanguage={selectedLanguage}
-                    authState={authState}
-                    isSyncing={isSyncingCloud}
-                    onSelectSiteById={(siteId) => {
-                      const target = catalogSites.find((s) => s.id === siteId);
-                      if (target) {
+                  {avatarSubModal === 'itinerary' ? (
+                    <ItineraryTabView
+                      userLocation={userLocation}
+                      selectedLanguage={selectedLanguage}
+                      visitedSiteIds={visitedRecords.map((r) => r.siteId)}
+                      allSites={catalogSites}
+                      weather={weather}
+                      initialTravelMode={travelMode}
+                      onStartNavigateStop={(site, mode) => {
                         setAvatarSubModal(null);
-                        handleFocusSiteOnMap(target, false);
-                      }
-                    }}
-                    onOpenReviewsForSite={(siteId) => {
-                      const target = catalogSites.find((s) => s.id === siteId);
-                      if (target) {
+                        if (mode) setTravelMode(mode);
+                        void handleStartNavigationToSite(site);
+                      }}
+                      onSelectSite={(site) => {
                         setAvatarSubModal(null);
-                        setSelectedSiteInitialTab('reviews');
-                        setSelectedSite(target);
-                      }
-                    }}
-                    onOpenCaptureForSite={(siteId) => {
-                      const target = catalogSites.find((s) => s.id === siteId);
-                      if (target) {
+                        handleFocusSiteOnMap(site, false);
+                      }}
+                      onSavedCountChange={setSavedItinerariesCount}
+                    />
+                  ) : (
+                    <JourneyAndRankingView
+                      viewMode={avatarSubModal === 'ranking' ? 'ranking' : 'journey'}
+                      records={authState.isAuthenticated ? visitedRecords : []}
+                      allSites={catalogSites}
+                      userLocation={userLocation}
+                      selectedLanguage={selectedLanguage}
+                      authState={authState}
+                      isSyncing={isSyncingCloud}
+                      onSelectSiteById={(siteId) => {
+                        const target = catalogSites.find((s) => s.id === siteId);
+                        if (target) {
+                          setAvatarSubModal(null);
+                          handleFocusSiteOnMap(target, false);
+                        }
+                      }}
+                      onOpenReviewsForSite={(siteId) => {
+                        const target = catalogSites.find((s) => s.id === siteId);
+                        if (target) {
+                          setAvatarSubModal(null);
+                          setSelectedSiteInitialTab('reviews');
+                          setSelectedSite(target);
+                        }
+                      }}
+                      onOpenCaptureForSite={(siteId) => {
+                        const target = catalogSites.find((s) => s.id === siteId);
+                        if (target) {
+                          setAvatarSubModal(null);
+                          handleRequestPhotoCheckIn(target);
+                        }
+                      }}
+                      onOpenAuthModal={() => {
                         setAvatarSubModal(null);
-                        handleRequestPhotoCheckIn(target);
-                      }
-                    }}
-                    onOpenAuthModal={() => {
-                      setAvatarSubModal(null);
-                      setAuthModalVisible(true);
-                    }}
-                  />
+                        setAuthModalVisible(true);
+                      }}
+                    />
+                  )}
                 </View>
               </View>
             </View>
@@ -3143,6 +3210,7 @@ function SmartHeritageAppContent() {
         authState={authState}
         isAdminPreviewMode={Boolean(isAdminUser && adminPreviewAsUser)}
         visitedCount={visitedRecords.length}
+        savedItinerariesCount={savedItinerariesCount}
         totalSitesCount={catalogSites.length}
         selectedLanguage={selectedLanguage}
         onSelectLanguage={(lang) => {
@@ -3170,6 +3238,10 @@ function SmartHeritageAppContent() {
         onOpenAuthModal={() => setAuthModalVisible(true)}
         onReturnToAdminStudio={() => {
           setAdminPreviewAsUser(false);
+          triggerHaptic('selection');
+        }}
+        onOpenItineraryModal={() => {
+          setAvatarSubModal('itinerary');
           triggerHaptic('selection');
         }}
         onOpenJourneyModal={() => {

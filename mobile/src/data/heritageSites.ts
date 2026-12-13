@@ -1,4 +1,8 @@
 import { HeritageSite } from '../types/heritage';
+import {
+  inferRestaurantMealSlots,
+  inferSiteTourMeta,
+} from '../constants/tourTaxonomy';
 import { HCM_CENTRAL_SITES } from './hcmCentralSites';
 import { HCM_EXTENDED_SITES } from './hcmExtendedSites';
 import { HCM_ICONIC_PHOTO_SITES } from './hcmIconicPhotoSites';
@@ -520,9 +524,31 @@ export const HERITAGE_SITES: HeritageSite[] = BASE_HERITAGE_SITES.map((site) => 
   const curated = site.nearbyRestaurants.map((res) => ({
     ...res,
     source: res.source ?? ('curated' as const),
+    mealSlots:
+      res.mealSlots && res.mealSlots.length > 0
+        ? res.mealSlots
+        : inferRestaurantMealSlots(res.name, res.cuisine),
   }));
-  const overture = OVERTURE_RESTAURANTS_BY_SITE[site.id] ?? [];
+  const overture = (OVERTURE_RESTAURANTS_BY_SITE[site.id] ?? []).map((res) => ({
+    ...res,
+    mealSlots:
+      res.mealSlots && res.mealSlots.length > 0
+        ? res.mealSlots
+        : inferRestaurantMealSlots(res.name, res.cuisine),
+  }));
   const wiki = WIKIPEDIA_ENRICHMENT_BY_SITE[site.id];
+  const mergedTourMeta = inferSiteTourMeta({
+    siteId: site.id,
+    nameVi: (wiki?.translations?.vi || site.translations.vi).name,
+    category: site.category,
+    city: site.city,
+    district: site.district,
+    lat: site.lat,
+    lng: site.lng,
+    openingHours: (wiki?.translations?.vi || site.translations.vi).openingHours,
+    ticketPrice: site.ticketPrice,
+    explicit: site.tourMeta,
+  });
 
   if (wiki?.translations) {
     return {
@@ -534,6 +560,7 @@ export const HERITAGE_SITES: HeritageSite[] = BASE_HERITAGE_SITES.map((site) => 
           : site.mediaGallery,
       translations: wiki.translations,
       nearbyRestaurants: [...curated, ...overture],
+      tourMeta: mergedTourMeta,
     };
   }
 
@@ -583,5 +610,6 @@ export const HERITAGE_SITES: HeritageSite[] = BASE_HERITAGE_SITES.map((site) => 
       },
     },
     nearbyRestaurants: [...curated, ...overture],
+    tourMeta: mergedTourMeta,
   };
 });

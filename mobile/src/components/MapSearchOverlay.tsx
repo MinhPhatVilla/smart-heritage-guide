@@ -10,6 +10,7 @@ import {
   View,
 } from 'react-native';
 import {
+  CalendarDays,
   Compass,
   MapPin,
   Sparkles,
@@ -65,6 +66,8 @@ export interface MapSearchOverlayProps {
   showRestaurantsOnMap: boolean;
   onToggleRestaurantsOnMap: () => void;
   onOpenSmartTour: () => void;
+  onOpenMultiDayItinerary?: () => void;
+  savedItinerariesCount?: number;
   onSelectSite: (site: HeritageSite) => void;
   onSelectRestaurant: (
     restaurant: NearbyRestaurant,
@@ -84,6 +87,7 @@ interface SearchOverlayCopy {
   emptyResult: (q: string) => string;
   nearPrefix: string;
   aiTourChip: string;
+  multiDayChip: string;
   nearbyChip: string;
   foodChip: string;
   categories: Record<HeritageCategory, string>;
@@ -99,6 +103,7 @@ const SEARCH_OVERLAY_COPY: Record<SupportedLanguage, SearchOverlayCopy> = {
     emptyResult: (q) => `Không tìm thấy "${q}".`,
     nearPrefix: 'Gần',
     aiTourChip: 'Lập lịch trình',
+    multiDayChip: 'Lịch trình 1–7 ngày',
     nearbyChip: 'Gần tôi',
     foodChip: 'Quán ngon',
     categories: {
@@ -118,6 +123,7 @@ const SEARCH_OVERLAY_COPY: Record<SupportedLanguage, SearchOverlayCopy> = {
     emptyResult: (q) => `No results for "${q}".`,
     nearPrefix: 'Near',
     aiTourChip: 'Plan Tour',
+    multiDayChip: '1–7d Trip',
     nearbyChip: 'Near me',
     foodChip: 'Dining',
     categories: {
@@ -137,6 +143,7 @@ const SEARCH_OVERLAY_COPY: Record<SupportedLanguage, SearchOverlayCopy> = {
     emptyResult: (q) => `Aucun résultat pour « ${q} ».`,
     nearPrefix: 'Près de',
     aiTourChip: 'Itinéraire',
+    multiDayChip: 'Séjour 1–7j',
     nearbyChip: 'Près de moi',
     foodChip: 'Cuisine',
     categories: {
@@ -156,6 +163,7 @@ const SEARCH_OVERLAY_COPY: Record<SupportedLanguage, SearchOverlayCopy> = {
     emptyResult: (q) => `未找到"${q}"相关地点。`,
     nearPrefix: '靠近',
     aiTourChip: '规划行程',
+    multiDayChip: '多日行程',
     nearbyChip: '附近',
     foodChip: '美食',
     categories: {
@@ -175,6 +183,7 @@ const SEARCH_OVERLAY_COPY: Record<SupportedLanguage, SearchOverlayCopy> = {
     emptyResult: (q) => `「${q}」は見つかりませんでした。`,
     nearPrefix: '近く：',
     aiTourChip: 'ルート作成',
+    multiDayChip: '複数日プラン',
     nearbyChip: '現在地周辺',
     foodChip: 'グルメ',
     categories: {
@@ -212,6 +221,8 @@ export const MapSearchOverlay: React.FC<MapSearchOverlayProps> = ({
   showRestaurantsOnMap,
   onToggleRestaurantsOnMap,
   onOpenSmartTour,
+  onOpenMultiDayItinerary,
+  savedItinerariesCount = 0,
   onSelectSite,
   onSelectRestaurant,
   authState,
@@ -470,6 +481,25 @@ export const MapSearchOverlay: React.FC<MapSearchOverlayProps> = ({
               />
               <Text style={styles.chipTourAiText}>{copy.aiTourChip}</Text>
             </TouchableOpacity>
+
+            {/* Multi-Day Saved & TOPTW+ILS Itinerary Hub */}
+            {onOpenMultiDayItinerary && (
+              <TouchableOpacity
+                activeOpacity={0.84}
+                onPress={onOpenMultiDayItinerary}
+                style={styles.chip}
+              >
+                <CalendarDays
+                  size={12.5}
+                  color={COLORS.accent}
+                  strokeWidth={2}
+                />
+                <Text style={styles.chipText}>
+                  {copy.multiDayChip}
+                  {savedItinerariesCount > 0 ? ` (${savedItinerariesCount})` : ''}
+                </Text>
+              </TouchableOpacity>
+            )}
 
             {/* Nearby < 3km Toggle */}
             <TouchableOpacity
