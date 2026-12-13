@@ -120,7 +120,14 @@ import { speechService } from './src/services/speechService';
 import {
   WeatherSnapshot,
   fetchLiveWeather,
+  fetchSevenDayForecast,
 } from './src/services/weatherService';
+import {
+  SavedTourPlan,
+  TourWeatherEvaluation,
+  evaluateSavedTourWeather,
+  loadSavedTourPlans,
+} from './src/utils/recommendationEngine';
 import {
   CATALOG_OVERRIDES_STORAGE_KEY,
   fetchMergedCatalogSites,
@@ -270,9 +277,14 @@ function SmartHeritageAppContent() {
   const [toastMessage, setToastMessage] = useState<string | null>(null);
 
   const [catalogSites, setCatalogSites] = useState<HeritageSite[]>(HERITAGE_SITES);
-  const [visitedRecords, setVisitedRecords] = useState<VisitedSiteRecord[]>(
-    INITIAL_SAMPLE_JOURNEYS
-  );
+  const [visitedRecords, setVisitedRecords] = useState<VisitedSiteRecord[]>([]);
+  const [pendingOpenSmartTour, setPendingOpenSmartTour] = useState<boolean>(false);
+  const [proactiveTourAlert, setProactiveTourAlert] = useState<{
+    savedPlan: SavedTourPlan;
+    evaluation: TourWeatherEvaluation;
+  } | null>(null);
+  const dismissedTourAlertIdsRef = useRef<Set<string>>(new Set());
+  const notifiedTourAlertIdsRef = useRef<Set<string>>(new Set());
 
   const [authState, setAuthState] = useState<AuthSessionState>({
     isAuthenticated: false,
@@ -1293,25 +1305,101 @@ function SmartHeritageAppContent() {
     (authState.profile?.role === 'admin' || authState.profile?.role === 'editor');
   const isAdminWorkspaceActive = isAdminUser && !adminPreviewAsUser;
 
-  const handleAuthSuccess = useCallback((profile: UserProfile) => {
-    setAuthState({
-      isAuthenticated: true,
-      isGuest: false,
-      profile,
-    });
-    setAuthModalVisible(false);
-    if (profile.role === 'admin') {
-      setAdminPreviewAsUser(false);
-      setToastMessage(`Xin chào Quản trị viên ${profile.display_name}! Đã mở Admin Studio.`);
-    } else if (profile.role === 'editor') {
-      setAdminPreviewAsUser(false);
-      setToastMessage(`Xin chào Biên tập viên ${profile.display_name}! Đã mở Admin Studio.`);
-    } else {
-      setAdminPreviewAsUser(false);
-      setToastMessage(`Xin chào ${profile.display_name}! Đã bật đồng bộ Cloud.`);
+  const handleRequestOpenSmartTour = useCallback(() => {
+    if (!authState.isAuthenticated) {
+      setPendingOpenSmartTour(true);
+      setToastMessage('Vui lòng đăng nhập để tạo và lưu lịch trình của bạn.');
+      setAuthModalVisible(true);
+      return;
     }
-    triggerHaptic('success');
-  }, []);
+    setSmartTourVisible(true);
+  }, [authState.isAuthenticated]);
+
+  // Proactive Weather Watch: check active saved tours against 7-day Open-Meteo forecast on app open / after saving
+  useEffect(() => {
+    if (!authState.isAuthenticated || smartTourVisible) return;
+    let active = true;
+    void (async () => {
+      const [plans, days] = await Promise.all([
+        loadSavedTourPlans(),
+        fetchSevenDayForecast(userLocation[0], userLocation[1]),
+      ]);
+      if (!active) return;
+
+      const todayIso = new Date().toISOString().slice(0, 10);
+      const upcomingActive = plans
+        .filter((p) => p.status !== 'cancelled' && p.targetDate >= todayIso)
+        .sort((a, b) => a.targetDate.localeCompare(b.targetDate));
+
+      let found: { savedPlan: SavedTourPlan; evaluation: TourWeatherEvaluation } | null = null;
+      for (const saved of upcomingActive) {
+        if (dismissedTourAlertIdsRef.current.has(saved.id)) continue;
+        const dayForecast = days.find((d) => d.dateIso === saved.targetDate) || null;
+        if (!dayForecast) continue;
+        const ev = evaluateSavedTourWeather(saved, dayForecast, days, catalogSites);
+        if (
+          ev.actionRecommended === 'swap_indoor' ||
+          ev.actionRecommended === 'cancel_or_reschedule'
+        ) {
+          found = { savedPlan: saved, evaluation: ev };
+          break;
+        }
+      }
+
+      setProactiveTourAlert(found);
+
+      // Fire native Browser Notification once per affected plan if permission already granted
+      if (
+        found &&
+        Platform.OS === 'web' &&
+        typeof window !== 'undefined' &&
+        'Notification' in window &&
+        window.Notification.permission === 'granted' &&
+        !notifiedTourAlertIdsRef.current.has(found.savedPlan.id)
+      ) {
+        notifiedTourAlertIdsRef.current.add(found.savedPlan.id);
+        try {
+          new window.Notification(found.evaluation.headlineVi, {
+            body: found.evaluation.detailVi,
+          });
+        } catch {
+          // ignore browser notification restrictions
+        }
+      }
+    })();
+    return () => {
+      active = false;
+    };
+  }, [authState.isAuthenticated, smartTourVisible, userLocation, catalogSites]);
+
+  const handleAuthSuccess = useCallback(
+    (profile: UserProfile) => {
+      setAuthState({
+        isAuthenticated: true,
+        isGuest: false,
+        profile,
+      });
+      setAuthModalVisible(false);
+      if (profile.role === 'admin') {
+        setAdminPreviewAsUser(false);
+        setPendingOpenSmartTour(false);
+        setToastMessage(`Xin chào Quản trị viên ${profile.display_name}! Đã mở Admin Studio.`);
+      } else if (profile.role === 'editor') {
+        setAdminPreviewAsUser(false);
+        setPendingOpenSmartTour(false);
+        setToastMessage(`Xin chào Biên tập viên ${profile.display_name}! Đã mở Admin Studio.`);
+      } else {
+        setAdminPreviewAsUser(false);
+        setToastMessage(`Xin chào ${profile.display_name}! Đã bật đồng bộ Cloud.`);
+        if (pendingOpenSmartTour) {
+          setPendingOpenSmartTour(false);
+          setSmartTourVisible(true);
+        }
+      }
+      triggerHaptic('success');
+    },
+    [pendingOpenSmartTour]
+  );
 
   const handleLogout = useCallback(async () => {
     await logoutAccount();
@@ -1321,6 +1409,8 @@ function SmartHeritageAppContent() {
       profile: null,
     });
     setVisitedRecords([]);
+    setProactiveTourAlert(null);
+    setPendingOpenSmartTour(false);
     setAdminPreviewAsUser(false);
     setActiveTab('explore');
     setToastMessage('Đã chuyển về chế độ Khách (Offline).');
@@ -1699,7 +1789,7 @@ function SmartHeritageAppContent() {
             tone="emerald"
             compact
             onPress={() => {
-              setSmartTourVisible(true);
+              handleRequestOpenSmartTour();
               triggerHaptic('light');
             }}
           />
@@ -2007,7 +2097,7 @@ function SmartHeritageAppContent() {
             onNavigateToRestaurant={handleNavigateToRestaurant}
             onRequestPhotoCheckIn={handleRequestPhotoCheckIn}
             onDetectRealGps={handleDetectRealGps}
-            onOpenSmartTour={() => setSmartTourVisible(true)}
+            onOpenSmartTour={handleRequestOpenSmartTour}
             onOpenAiChat={handleOpenGlobalAiChat}
             onOpenAuth={() => setAuthModalVisible(true)}
             onOpenWeather={() => setWeatherSheetVisible(true)}
@@ -3022,6 +3112,62 @@ function SmartHeritageAppContent() {
         </>
       )}
 
+      {/* Proactive Weather Alert Banner for Saved Tours (Web + Mobile) */}
+      {proactiveTourAlert && authState.isAuthenticated && !smartTourVisible && (
+        <View
+          style={[
+            styles.proactiveAlertWrap,
+            Platform.OS === 'web' && styles.proactiveAlertWrapWeb,
+            proactiveTourAlert.evaluation.actionRecommended === 'cancel_or_reschedule' &&
+              styles.proactiveAlertStorm,
+          ]}
+        >
+          <View style={styles.proactiveAlertTop}>
+            <View style={{ flex: 1, gap: 3 }}>
+              <Text
+                style={[
+                  styles.proactiveAlertTitle,
+                  proactiveTourAlert.evaluation.actionRecommended === 'cancel_or_reschedule' && {
+                    color: COLORS.danger,
+                  },
+                ]}
+              >
+                {proactiveTourAlert.evaluation.headlineVi}
+              </Text>
+              <Text style={styles.proactiveAlertBody} numberOfLines={2}>
+                {proactiveTourAlert.evaluation.detailVi}
+              </Text>
+            </View>
+            <TouchableOpacity
+              onPress={() => {
+                dismissedTourAlertIdsRef.current.add(proactiveTourAlert.savedPlan.id);
+                setProactiveTourAlert(null);
+              }}
+              style={styles.proactiveAlertClose}
+              accessibilityLabel="Đóng thông báo thời tiết lịch trình"
+            >
+              <X size={15} color={COLORS.inkSecondary} />
+            </TouchableOpacity>
+          </View>
+          <View style={styles.proactiveAlertActions}>
+            <TouchableOpacity
+              onPress={() => {
+                setProactiveTourAlert(null);
+                setSmartTourVisible(true);
+              }}
+              style={styles.proactiveAlertCta}
+              activeOpacity={0.85}
+            >
+              <Text style={styles.proactiveAlertCtaText}>
+                {proactiveTourAlert.evaluation.actionRecommended === 'cancel_or_reschedule'
+                  ? 'Xem & Hủy / Dời lịch'
+                  : 'Xem & Đổi sang trong nhà'}
+              </Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      )}
+
       {/* Filter & Location Bottom Sheet */}
       <Modal
         visible={filterSheetVisible}
@@ -3284,7 +3430,7 @@ function SmartHeritageAppContent() {
                   activeOpacity={0.85}
                   onPress={() => {
                     setWeatherSheetVisible(false);
-                    setSmartTourVisible(true);
+                    handleRequestOpenSmartTour();
                   }}
                   style={styles.sheetApplyBtn}
                 >
@@ -5332,6 +5478,68 @@ const styles = StyleSheet.create({
     ...SHADOWS.floating,
   },
   returnAdminPillText: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: COLORS.onAccent,
+  },
+  proactiveAlertWrap: {
+    position: 'absolute',
+    left: 16,
+    right: 16,
+    top: 84,
+    zIndex: 80,
+    backgroundColor: COLORS.surface,
+    borderWidth: 1,
+    borderColor: COLORS.accent,
+    borderLeftWidth: 4,
+    borderLeftColor: COLORS.accent,
+    borderRadius: RADII.md,
+    padding: 14,
+    gap: 10,
+    ...SHADOWS.floating,
+  },
+  proactiveAlertWrapWeb: {
+    left: undefined,
+    right: 24,
+    top: 86,
+    width: 400,
+    maxWidth: '92%',
+    borderRadius: 0,
+  },
+  proactiveAlertStorm: {
+    borderColor: COLORS.danger,
+    borderLeftColor: COLORS.danger,
+    backgroundColor: COLORS.dangerBg,
+  },
+  proactiveAlertTop: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 10,
+  },
+  proactiveAlertTitle: {
+    fontSize: 13.5,
+    fontWeight: '800',
+    color: COLORS.accentDeep,
+  },
+  proactiveAlertBody: {
+    fontSize: 12.5,
+    lineHeight: 18,
+    color: COLORS.inkSecondary,
+  },
+  proactiveAlertClose: {
+    padding: 4,
+  },
+  proactiveAlertActions: {
+    flexDirection: 'row',
+    justifyContent: 'flex-end',
+  },
+  proactiveAlertCta: {
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    backgroundColor: COLORS.accent,
+    borderRadius: Platform.OS === 'web' ? 0 : RADII.sm,
+  },
+  proactiveAlertCtaText: {
     fontSize: 12,
     fontWeight: '700',
     color: COLORS.onAccent,
