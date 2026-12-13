@@ -823,7 +823,12 @@ export const SmartTourModal: React.FC<SmartTourModalProps> = ({
                   </View>
                 )}
 
-                <View style={styles.manualCatalogList}>
+                <ScrollView
+                  style={styles.manualCatalogList}
+                  contentContainerStyle={styles.manualCatalogListContent}
+                  nestedScrollEnabled
+                  showsVerticalScrollIndicator
+                >
                   {manualCatalogResults.map((site) => {
                     const tr = site.translations[selectedLanguage] || site.translations.vi;
                     const chosen = manualSiteIds.includes(site.id);
@@ -863,7 +868,7 @@ export const SmartTourModal: React.FC<SmartTourModalProps> = ({
                       </TouchableOpacity>
                     );
                   })}
-                </View>
+                </ScrollView>
 
                 <TouchableOpacity
                   onPress={handleGenerateManualTour}
@@ -1466,8 +1471,14 @@ const styles = StyleSheet.create({
     borderColor: COLORS.border,
   },
   manualCatalogList: {
+    maxHeight: 260,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    backgroundColor: COLORS.surface,
+    padding: 6,
+  },
+  manualCatalogListContent: {
     gap: 6,
-    maxHeight: 240,
   },
   manualCatalogRow: {
     flexDirection: 'row',
