@@ -345,7 +345,28 @@ export const JourneyAndRankingView: React.FC<JourneyAndRankingViewProps> = ({
         {/* =================================================================== */}
         {/* MODE 1: HÀNH TRÌNH CÁ NHÂN (NHẬT KÝ & ALBUM)                        */}
         {/* =================================================================== */}
-        {viewMode === 'journey' && (
+        {viewMode === 'journey' && !authState?.isAuthenticated && (
+          <View style={styles.guestJourneyCard}>
+            <BookOpen size={28} color={COLORS.accentDeep} strokeWidth={1.8} />
+            <Text style={styles.guestJourneyTitle}>
+              Đăng nhập để lưu hành trình của bạn
+            </Text>
+            <Text style={styles.guestJourneyDesc}>
+              Ở chế độ Khách, lịch sử check-in, album ảnh kỷ niệm và huy hiệu chưa được lưu vào tài khoản. Đăng nhập để bắt đầu ghi dấu các di tích bạn đã ghé thăm.
+            </Text>
+            {onOpenAuthModal && (
+              <TouchableOpacity
+                onPress={onOpenAuthModal}
+                style={styles.guestJourneyBtn}
+                activeOpacity={0.85}
+              >
+                <Text style={styles.guestJourneyBtnText}>Đăng nhập ngay</Text>
+              </TouchableOpacity>
+            )}
+          </View>
+        )}
+
+        {viewMode === 'journey' && authState?.isAuthenticated && (
           <>
             {/* Clean Personal Passport Summary */}
             <View style={styles.passportCard}>
@@ -2453,5 +2474,40 @@ const styles = StyleSheet.create({
     fontSize: 11,
     color: COLORS.inkMuted,
     fontWeight: '600',
+  },
+  guestJourneyCard: {
+    backgroundColor: COLORS.surface,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    borderRadius: Platform.OS === 'web' ? 0 : RADII.lg,
+    padding: 32,
+    alignItems: 'center',
+    gap: 12,
+    marginTop: 12,
+  },
+  guestJourneyTitle: {
+    fontSize: 18,
+    fontWeight: '800',
+    color: COLORS.ink,
+    textAlign: 'center',
+  },
+  guestJourneyDesc: {
+    fontSize: 13.5,
+    lineHeight: 21,
+    color: COLORS.inkSecondary,
+    textAlign: 'center',
+    maxWidth: 480,
+  },
+  guestJourneyBtn: {
+    marginTop: 6,
+    paddingHorizontal: 22,
+    paddingVertical: 12,
+    backgroundColor: COLORS.accent,
+    borderRadius: Platform.OS === 'web' ? 0 : RADII.md,
+  },
+  guestJourneyBtnText: {
+    fontSize: 13.5,
+    fontWeight: '700',
+    color: COLORS.onAccent,
   },
 });

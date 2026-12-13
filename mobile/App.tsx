@@ -1320,6 +1320,7 @@ function SmartHeritageAppContent() {
       isGuest: true,
       profile: null,
     });
+    setVisitedRecords([]);
     setAdminPreviewAsUser(false);
     setActiveTab('explore');
     setToastMessage('Đã chuyển về chế độ Khách (Offline).');
@@ -1993,7 +1994,7 @@ function SmartHeritageAppContent() {
             activeRoute={showWebHome ? 'home' : activeTab}
             onChangeRoute={handleWebRouteChange}
             sites={catalogSites}
-            visitedRecords={visitedRecords}
+            visitedRecords={authState.isAuthenticated ? visitedRecords : []}
             selectedLanguage={selectedLanguage}
             userLocation={userLocation}
             weather={weather}
@@ -2042,7 +2043,7 @@ function SmartHeritageAppContent() {
             renderJourneyView={() => (
               <JourneyAndRankingView
                 viewMode="journey"
-                records={visitedRecords}
+                records={authState.isAuthenticated ? visitedRecords : []}
                 allSites={catalogSites}
                 userLocation={userLocation}
                 selectedLanguage={selectedLanguage}

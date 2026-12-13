@@ -7,12 +7,16 @@ import {
   ScrollView,
   StyleSheet,
   Switch,
+  TextInput,
   TouchableOpacity,
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import {
   AlertTriangle,
+  ArrowDown,
+  ArrowLeft,
+  ArrowUp,
   Award,
   Bike,
   BookmarkCheck,
@@ -27,8 +31,10 @@ import {
   Droplets,
   Footprints,
   Navigation,
+  Plus,
   RefreshCw,
   Route,
+  Search,
   Sun,
   Trash2,
   Umbrella,
@@ -58,13 +64,15 @@ import {
 } from '../services/weatherService';
 import {
   SavedTourPlan,
+  buildLocalTourPlan,
+  buildManualTourPlan,
   evaluateSavedTourWeather,
   loadSavedTourPlans,
   persistSavedTourPlans,
   swapOutdoorStopsToIndoor,
   venueTypeLabelVi,
 } from '../utils/recommendationEngine';
-import { formatDistance } from '../utils/geoUtils';
+import { formatDistance, normalizeVietnamese } from '../utils/geoUtils';
 import { COLORS, RADII, SERIF_FONT, SHADOWS, SPACING } from '../theme';
 
 export interface SmartTourModalProps {
@@ -103,6 +111,10 @@ export const SmartTourModal: React.FC<SmartTourModalProps> = ({
   onSelectSite,
 }) => {
   const [travelMode, setTravelMode] = useState<TravelMode>(initialTravelMode);
+  const [plannerMode, setPlannerMode] = useState<'ai' | 'manual'>('ai');
+  const [manualSearch, setManualSearch] = useState<string>('');
+  const [manualSiteIds, setManualSiteIds] = useState<string[]>([]);
+  const [manualStartHour, setManualStartHour] = useState<number>(9);
   const [availableMinutes, setAvailableMinutes] = useState<number>(120);
   const [selectedCategories, setSelectedCategories] = useState<
     HeritageCategory[]
@@ -187,12 +199,91 @@ export const SmartTourModal: React.FC<SmartTourModalProps> = ({
 
     setIsLoading(false);
 
-    if (res.ok) {
+    if (res.ok && res.data.stops.length > 0) {
       setPlan(res.data);
     } else {
-      setErrorMsg(res.error);
-      setIsOfflineError(res.isOffline);
+      // Seamless local fallback so AI tour planning ALWAYS succeeds even offline or if backend is unreachable
+      const fallbackPlan = buildLocalTourPlan({
+        allSites,
+        userLocation,
+        availableMinutes,
+        startHour: new Date().getHours(),
+        travelMode,
+        language: selectedLanguage,
+        preferredCategories: selectedCategories,
+        visitedSiteIds,
+        maxStops: availableMinutes >= 150 ? 6 : 4,
+        targetDate,
+        weatherContext: effectiveWeatherCtx,
+      });
+      if (fallbackPlan.stops.length > 0) {
+        setPlan(fallbackPlan);
+        setErrorMsg(null);
+        setIsOfflineError(false);
+      } else {
+        setErrorMsg(res.ok ? 'Không tìm thấy điểm phù hợp.' : res.error);
+        setIsOfflineError(!res.ok && res.isOffline);
+      }
     }
+  };
+
+  const manualSelectedSites = useMemo(
+    () =>
+      manualSiteIds
+        .map((id) => allSites.find((s) => s.id === id))
+        .filter((s): s is HeritageSite => Boolean(s)),
+    [manualSiteIds, allSites]
+  );
+
+  const manualCatalogResults = useMemo(() => {
+    const q = normalizeVietnamese(manualSearch);
+    const list = allSites.filter((site) => {
+      if (!q) return true;
+      const tr = site.translations[selectedLanguage] || site.translations.vi;
+      return normalizeVietnamese(`${tr.name} ${site.city} ${site.district || ''}`).includes(q);
+    });
+    return list.slice(0, 14);
+  }, [allSites, manualSearch, selectedLanguage]);
+
+  const toggleManualSite = (siteId: string) => {
+    setManualSiteIds((prev) =>
+      prev.includes(siteId) ? prev.filter((id) => id !== siteId) : [...prev, siteId]
+    );
+  };
+
+  const moveManualSite = (index: number, delta: -1 | 1) => {
+    setManualSiteIds((prev) => {
+      const target = index + delta;
+      if (target < 0 || target >= prev.length) return prev;
+      const copy = [...prev];
+      const temp = copy[index];
+      copy[index] = copy[target];
+      copy[target] = temp;
+      return copy;
+    });
+  };
+
+  const handleGenerateManualTour = () => {
+    if (manualSelectedSites.length === 0) {
+      setErrorMsg('Vui lòng chọn ít nhất 1 địa điểm để tạo lịch trình thủ công.');
+      return;
+    }
+    setErrorMsg(null);
+    setPlanSavedFeedback(null);
+    setSwapLog([]);
+    const effectiveWeatherCtx = selectedDayForecast
+      ? dailyForecastToWeatherContext(selectedDayForecast)
+      : toWeatherContextPayload(weather);
+    const manualPlan = buildManualTourPlan({
+      selectedSites: manualSelectedSites,
+      userLocation,
+      startHour: manualStartHour,
+      travelMode,
+      language: selectedLanguage,
+      targetDate: selectedDayForecast?.dateIso,
+      weatherContext: effectiveWeatherCtx,
+    });
+    setPlan(manualPlan);
   };
 
   const handleSaveCurrentPlan = async () => {
@@ -299,23 +390,30 @@ export const SmartTourModal: React.FC<SmartTourModalProps> = ({
     onSelectSite(matched);
   };
 
-  return (
-    <Modal
-      visible={visible}
-      animationType="slide"
-      presentationStyle="pageSheet"
-      onRequestClose={onClose}
-    >
-      <SafeAreaView style={styles.safeArea} edges={['top', 'bottom']}>
-        {/* Header */}
+  const modalInnerContent = (
+    <>
+        {/* Header with prominent Back + Close */}
         <View style={styles.header}>
+          <TouchableOpacity
+            onPress={onClose}
+            style={styles.backBtn}
+            accessibilityRole="button"
+            accessibilityLabel="Quay lại trang trước"
+            activeOpacity={0.75}
+          >
+            <ArrowLeft size={17} color={COLORS.accentDeep} />
+            <Text style={styles.backBtnText}>Quay lại</Text>
+          </TouchableOpacity>
           <View style={styles.headerTitleCol}>
-            <Text style={styles.headerTitle}>Lập lịch trình tham quan</Text>
+            <Text style={styles.headerTitle} numberOfLines={1}>
+              Lập lịch trình tham quan
+            </Text>
           </View>
           <TouchableOpacity
             onPress={onClose}
-            style={styles.closeBtn}
-            accessibilityLabel="Đóng lập tour AI"
+            style={[styles.closeBtn, Platform.OS === 'web' && styles.webCloseBtn]}
+            accessibilityRole="button"
+            accessibilityLabel="Đóng lập lịch trình"
             activeOpacity={0.75}
           >
             <X size={20} color={COLORS.ink} />
@@ -323,10 +421,63 @@ export const SmartTourModal: React.FC<SmartTourModalProps> = ({
         </View>
 
         <ScrollView
-          style={styles.scroll}
+          style={Platform.OS === 'web' ? styles.webScroll : styles.scroll}
           contentContainerStyle={styles.scrollContent}
-          showsVerticalScrollIndicator={false}
+          showsVerticalScrollIndicator={Platform.OS === 'web'}
+          keyboardShouldPersistTaps="handled"
         >
+          {/* Mode Switcher: AI Auto vs Manual Pick */}
+          <View style={styles.modeTabRow}>
+            <TouchableOpacity
+              onPress={() => {
+                setPlannerMode('ai');
+                setErrorMsg(null);
+              }}
+              style={[
+                styles.modeTabBtn,
+                plannerMode === 'ai' && styles.modeTabBtnActive,
+              ]}
+              activeOpacity={0.82}
+            >
+              <Route
+                size={14}
+                color={plannerMode === 'ai' ? COLORS.onAccent : COLORS.accentDeep}
+              />
+              <Text
+                style={[
+                  styles.modeTabText,
+                  plannerMode === 'ai' && styles.modeTabTextActive,
+                ]}
+              >
+                Lập lịch AI
+              </Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              onPress={() => {
+                setPlannerMode('manual');
+                setErrorMsg(null);
+              }}
+              style={[
+                styles.modeTabBtn,
+                plannerMode === 'manual' && styles.modeTabBtnActive,
+              ]}
+              activeOpacity={0.82}
+            >
+              <Plus
+                size={14}
+                color={plannerMode === 'manual' ? COLORS.onAccent : COLORS.accentDeep}
+              />
+              <Text
+                style={[
+                  styles.modeTabText,
+                  plannerMode === 'manual' && styles.modeTabTextActive,
+                ]}
+              >
+                Tự chọn thủ công ({manualSiteIds.length})
+              </Text>
+            </TouchableOpacity>
+          </View>
+
           {/* Live Weather Context Banner for AI Planning */}
           {weather && (
             <View style={styles.weatherContextBanner}>
@@ -505,6 +656,147 @@ export const SmartTourModal: React.FC<SmartTourModalProps> = ({
               </View>
             )}
 
+            {plannerMode === 'manual' ? (
+              <View style={styles.manualWrap}>
+                <Text style={styles.sectionLabel}>Giờ bắt đầu</Text>
+                <View style={styles.budgetRow}>
+                  {[8, 9, 14, 16].map((h) => {
+                    const active = manualStartHour === h;
+                    return (
+                      <TouchableOpacity
+                        key={h}
+                        onPress={() => setManualStartHour(h)}
+                        style={[styles.budgetChip, active && styles.budgetChipActive]}
+                      >
+                        <Clock
+                          size={13}
+                          color={active ? COLORS.white : COLORS.inkSecondary}
+                        />
+                        <Text
+                          style={[
+                            styles.budgetChipText,
+                            active && styles.budgetChipTextActive,
+                          ]}
+                        >
+                          {h < 10 ? `0${h}:00` : `${h}:00`}
+                        </Text>
+                      </TouchableOpacity>
+                    );
+                  })}
+                </View>
+
+                <Text style={styles.sectionLabel}>
+                  Chọn địa điểm muốn đi ({manualSiteIds.length} đã chọn)
+                </Text>
+                <View style={styles.manualSearchWrap}>
+                  <Search size={15} color={COLORS.inkMuted} />
+                  <TextInput
+                    value={manualSearch}
+                    onChangeText={setManualSearch}
+                    placeholder="Tìm di tích, bảo tàng, chùa..."
+                    placeholderTextColor={COLORS.inkMuted}
+                    style={styles.manualSearchInput}
+                  />
+                  {manualSearch.length > 0 && (
+                    <TouchableOpacity onPress={() => setManualSearch('')}>
+                      <X size={14} color={COLORS.inkMuted} />
+                    </TouchableOpacity>
+                  )}
+                </View>
+
+                {manualSelectedSites.length > 0 && (
+                  <View style={styles.manualSelectedList}>
+                    {manualSelectedSites.map((s, idx) => {
+                      const tr = s.translations[selectedLanguage] || s.translations.vi;
+                      return (
+                        <View key={`sel-${s.id}`} style={styles.manualSelectedRow}>
+                          <Text style={styles.manualOrderNum}>{idx + 1}</Text>
+                          <Text style={styles.manualSelectedName} numberOfLines={1}>
+                            {tr.name}
+                          </Text>
+                          <View style={styles.manualRowBtns}>
+                            <TouchableOpacity
+                              onPress={() => moveManualSite(idx, -1)}
+                              disabled={idx === 0}
+                              style={styles.manualSmallBtn}
+                            >
+                              <ArrowUp size={12} color={COLORS.accentDeep} />
+                            </TouchableOpacity>
+                            <TouchableOpacity
+                              onPress={() => moveManualSite(idx, 1)}
+                              disabled={idx === manualSelectedSites.length - 1}
+                              style={styles.manualSmallBtn}
+                            >
+                              <ArrowDown size={12} color={COLORS.accentDeep} />
+                            </TouchableOpacity>
+                            <TouchableOpacity
+                              onPress={() => toggleManualSite(s.id)}
+                              style={styles.manualSmallBtn}
+                            >
+                              <X size={12} color={COLORS.danger} />
+                            </TouchableOpacity>
+                          </View>
+                        </View>
+                      );
+                    })}
+                  </View>
+                )}
+
+                <View style={styles.manualCatalogList}>
+                  {manualCatalogResults.map((site) => {
+                    const tr = site.translations[selectedLanguage] || site.translations.vi;
+                    const chosen = manualSiteIds.includes(site.id);
+                    return (
+                      <TouchableOpacity
+                        key={`cat-${site.id}`}
+                        onPress={() => toggleManualSite(site.id)}
+                        style={[
+                          styles.manualCatalogRow,
+                          chosen && styles.manualCatalogRowActive,
+                        ]}
+                        activeOpacity={0.8}
+                      >
+                        <View style={{ flex: 1 }}>
+                          <Text style={styles.manualCatalogName} numberOfLines={1}>
+                            {tr.name}
+                          </Text>
+                          <Text style={styles.manualCatalogMeta} numberOfLines={1}>
+                            {site.city}
+                          </Text>
+                        </View>
+                        <View
+                          style={[
+                            styles.manualPickBadge,
+                            chosen && styles.manualPickBadgeActive,
+                          ]}
+                        >
+                          <Text
+                            style={[
+                              styles.manualPickBadgeText,
+                              chosen && styles.manualPickBadgeTextActive,
+                            ]}
+                          >
+                            {chosen ? 'Đã chọn' : '+ Thêm'}
+                          </Text>
+                        </View>
+                      </TouchableOpacity>
+                    );
+                  })}
+                </View>
+
+                <TouchableOpacity
+                  onPress={handleGenerateManualTour}
+                  style={styles.generateBtn}
+                  activeOpacity={0.85}
+                >
+                  <Calendar size={16} color={COLORS.onAccent} />
+                  <Text style={styles.generateBtnText}>
+                    Tạo lịch trình thủ công ({manualSiteIds.length} điểm)
+                  </Text>
+                </TouchableOpacity>
+              </View>
+            ) : (
+              <>
             <Text style={styles.sectionLabel}>2. Quỹ thời gian rảnh của bạn</Text>
             <View style={styles.budgetRow}>
               {TIME_BUDGET_OPTIONS.map((mins) => {
@@ -597,6 +889,8 @@ export const SmartTourModal: React.FC<SmartTourModalProps> = ({
                   : `Tạo lịch trình (${TRAVEL_MODE_OPTIONS.find((m) => m.id === travelMode)?.label || 'Đi bộ'})`}
               </Text>
             </TouchableOpacity>
+              </>
+            )}
           </View>
 
           {/* Error / Offline Banner */}
@@ -896,6 +1190,40 @@ export const SmartTourModal: React.FC<SmartTourModalProps> = ({
             </TouchableOpacity>
           </View>
         )}
+    </>
+  );
+
+  if (Platform.OS === 'web') {
+    if (!visible) return null;
+    return (
+      <Modal
+        visible={visible}
+        transparent
+        animationType="fade"
+        onRequestClose={onClose}
+      >
+        <View style={styles.webBackdrop}>
+          <TouchableOpacity
+            style={styles.webBackdropDismiss}
+            activeOpacity={1}
+            onPress={onClose}
+            accessibilityLabel="Đóng hộp thoại lập lịch trình"
+          />
+          <View style={styles.webDialogCard}>{modalInnerContent}</View>
+        </View>
+      </Modal>
+    );
+  }
+
+  return (
+    <Modal
+      visible={visible}
+      animationType="slide"
+      presentationStyle="pageSheet"
+      onRequestClose={onClose}
+    >
+      <SafeAreaView style={styles.safeArea} edges={['top', 'bottom']}>
+        {modalInnerContent}
       </SafeAreaView>
     </Modal>
   );
@@ -905,6 +1233,204 @@ const styles = StyleSheet.create({
   safeArea: {
     flex: 1,
     backgroundColor: COLORS.bg,
+  },
+  webBackdrop: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
+    width: '100%',
+    height: '100%',
+    backgroundColor: 'rgba(20, 46, 38, 0.48)',
+    alignItems: 'center',
+    justifyContent: 'center',
+    padding: 20,
+  },
+  webBackdropDismiss: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
+  },
+  webDialogCard: {
+    width: '100%',
+    maxWidth: 780,
+    maxHeight: '92%',
+    backgroundColor: COLORS.bg,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    borderRadius: 0,
+    overflow: 'hidden',
+    zIndex: 2,
+    ...SHADOWS.floating,
+  },
+  webScroll: {
+    flexGrow: 0,
+    flexShrink: 1,
+  },
+  webCloseBtn: {
+    borderRadius: 0,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+  },
+  backBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    paddingHorizontal: 10,
+    paddingVertical: 7,
+    borderRadius: Platform.OS === 'web' ? 0 : RADII.md,
+    backgroundColor: COLORS.accentSoft,
+    borderWidth: 1,
+    borderColor: COLORS.accentBorder,
+    marginRight: 10,
+  },
+  backBtnText: {
+    fontSize: 12.5,
+    fontWeight: '700',
+    color: COLORS.accentDeep,
+  },
+  modeTabRow: {
+    flexDirection: 'row',
+    gap: 8,
+    marginBottom: 14,
+  },
+  modeTabBtn: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 7,
+    paddingVertical: 11,
+    borderRadius: Platform.OS === 'web' ? 0 : RADII.md,
+    backgroundColor: COLORS.surface,
+    borderWidth: 1,
+    borderColor: COLORS.accentBorder,
+  },
+  modeTabBtnActive: {
+    backgroundColor: COLORS.accent,
+    borderColor: COLORS.accent,
+  },
+  modeTabText: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: COLORS.accentDeep,
+  },
+  modeTabTextActive: {
+    color: COLORS.onAccent,
+  },
+  manualWrap: {
+    gap: 10,
+  },
+  manualSearchWrap: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    paddingHorizontal: 12,
+    height: 40,
+    backgroundColor: COLORS.bg,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    borderRadius: Platform.OS === 'web' ? 0 : RADII.md,
+  },
+  manualSearchInput: {
+    flex: 1,
+    fontSize: 13.5,
+    color: COLORS.ink,
+    height: 38,
+  },
+  manualSelectedList: {
+    gap: 6,
+    padding: 10,
+    backgroundColor: COLORS.accentSoft,
+    borderWidth: 1,
+    borderColor: COLORS.accentBorder,
+    borderRadius: Platform.OS === 'web' ? 0 : RADII.md,
+  },
+  manualSelectedRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    backgroundColor: COLORS.surface,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    paddingHorizontal: 10,
+    paddingVertical: 7,
+  },
+  manualOrderNum: {
+    fontSize: 12,
+    fontWeight: '800',
+    color: COLORS.accentDeep,
+    width: 18,
+  },
+  manualSelectedName: {
+    flex: 1,
+    fontSize: 12.5,
+    fontWeight: '700',
+    color: COLORS.ink,
+  },
+  manualRowBtns: {
+    flexDirection: 'row',
+    gap: 4,
+  },
+  manualSmallBtn: {
+    width: 26,
+    height: 26,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: COLORS.bg,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+  },
+  manualCatalogList: {
+    gap: 6,
+    maxHeight: 240,
+  },
+  manualCatalogRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 9,
+    backgroundColor: COLORS.bg,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    borderRadius: Platform.OS === 'web' ? 0 : RADII.md,
+  },
+  manualCatalogRowActive: {
+    borderColor: COLORS.accent,
+    backgroundColor: COLORS.accentSoft,
+  },
+  manualCatalogName: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: COLORS.ink,
+  },
+  manualCatalogMeta: {
+    fontSize: 11,
+    color: COLORS.inkMuted,
+  },
+  manualPickBadge: {
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    backgroundColor: COLORS.surface,
+    borderWidth: 1,
+    borderColor: COLORS.accentBorder,
+  },
+  manualPickBadgeActive: {
+    backgroundColor: COLORS.accent,
+    borderColor: COLORS.accent,
+  },
+  manualPickBadgeText: {
+    fontSize: 11.5,
+    fontWeight: '700',
+    color: COLORS.accentDeep,
+  },
+  manualPickBadgeTextActive: {
+    color: COLORS.onAccent,
   },
   datePickerRow: {
     flexDirection: 'row',

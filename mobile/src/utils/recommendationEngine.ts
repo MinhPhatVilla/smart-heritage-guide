@@ -551,3 +551,243 @@ export async function persistSavedTourPlans(plans: SavedTourPlan[]): Promise<voi
     // ignore storage quota errors
   }
 }
+
+function speedMetersPerMin(mode: 'walking' | 'motorbike' | 'car'): number {
+  if (mode === 'car') return 550;
+  if (mode === 'motorbike') return 420;
+  return 75;
+}
+
+function formatClockMinutes(totalMinutes: number): string {
+  const m = Math.round(totalMinutes) % (24 * 60);
+  const hh = Math.floor(m / 60);
+  const mm = m % 60;
+  return `${hh < 10 ? '0' : ''}${hh}:${mm < 10 ? '0' : ''}${mm}`;
+}
+
+/**
+ * Build a complete TourPlanResponse from an explicit user-picked list of heritage sites (Manual Mode).
+ */
+export function buildManualTourPlan(params: {
+  selectedSites: HeritageSite[];
+  userLocation: [number, number];
+  startHour: number;
+  travelMode: 'walking' | 'motorbike' | 'car';
+  language: SupportedLanguage;
+  targetDate?: string;
+  weatherContext?: WeatherContextPayload | null;
+}): TourPlanResponse {
+  const {
+    selectedSites,
+    userLocation,
+    startHour,
+    travelMode,
+    language,
+    targetDate,
+    weatherContext,
+  } = params;
+
+  const speed = speedMetersPerMin(travelMode);
+  let clockMin = startHour * 60;
+  let prevLat = userLocation[0];
+  let prevLng = userLocation[1];
+  let totalWalkM = 0;
+  let totalWalkMin = 0;
+  let totalVisitMin = 0;
+  const polyline: [number, number][] = [userLocation];
+
+  const stops: TourStopItem[] = selectedSites.map((site, idx) => {
+    const tr = site.translations[language] || site.translations.vi;
+    const vType = classifySiteVenueType(site);
+    const legM = Math.round(haversineMeters(prevLat, prevLng, site.lat, site.lng));
+    const legMin = Math.max(1, Math.round(legM / speed));
+    const stayMin = 45;
+
+    const arrival = clockMin + legMin;
+    const departure = arrival + stayMin;
+    clockMin = departure;
+    prevLat = site.lat;
+    prevLng = site.lng;
+
+    totalWalkM += legM;
+    totalWalkMin += legMin;
+    totalVisitMin += stayMin;
+    polyline.push([site.lat, site.lng]);
+
+    return {
+      order: idx + 1,
+      stop_type: 'heritage',
+      site_id: site.id,
+      name: tr.name,
+      category: site.category,
+      venue_type: vType,
+      lat: site.lat,
+      lng: site.lng,
+      cover_image: site.coverImage,
+      arrival_time: formatClockMinutes(arrival),
+      departure_time: formatClockMinutes(departure),
+      stay_minutes: stayMin,
+      walk_from_prev_meters: legM,
+      walk_from_prev_minutes: legMin,
+      score: 1.0,
+      reasons: ['Điểm bạn tự chọn trong lịch trình thủ công'],
+      meal_slot: null,
+      specialty_dishes: [],
+    };
+  });
+
+  const severity: WeatherSeverity = weatherContext?.severity || 'normal';
+  const outdoorCount = stops.filter((s) => s.venue_type === 'outdoor').length;
+  let weatherAdvisory: string | null = null;
+  if (severity === 'severe_storm') {
+    weatherAdvisory =
+      'Cảnh báo mưa dông / thời tiết khắc nghiệt — Khuyến nghị dời ngày hoặc chọn điểm trong nhà.';
+  } else if (severity === 'rain_caution' && outdoorCount > 0) {
+    weatherAdvisory = `Dự báo có mưa và lịch trình thủ công có ${outdoorCount} điểm ngoài trời. Bạn có thể lưu và bấm "Đổi sang trong nhà" nếu cần.`;
+  }
+
+  return {
+    stops,
+    total_sites: stops.length,
+    total_walking_meters: totalWalkM,
+    total_walking_minutes: totalWalkMin,
+    total_visit_minutes: totalVisitMin,
+    total_duration_minutes: totalWalkMin + totalVisitMin,
+    distance_saved_meters: 0,
+    initial_distance_meters: totalWalkM,
+    optimized_distance_meters: totalWalkM,
+    optimization_method: 'manual',
+    route_polyline: polyline,
+    meal_stop_included: false,
+    travel_mode: travelMode,
+    target_date: targetDate || null,
+    weather_adapted: severity !== 'normal',
+    weather_severity: severity,
+    weather_advisory: weatherAdvisory,
+    summary: `Lịch trình thủ công gồm ${stops.length} điểm tham quan, dự kiến ${totalWalkMin + totalVisitMin} phút.`,
+  };
+}
+
+/**
+ * Local client-side AI Tour Planner fallback (Nearest-Neighbor + Weather-aware 6-factor scoring)
+ * so AI tour generation works 100% reliably even if Backend is offline or slow.
+ */
+export function buildLocalTourPlan(params: {
+  allSites: HeritageSite[];
+  userLocation: [number, number];
+  availableMinutes: number;
+  startHour: number;
+  travelMode: 'walking' | 'motorbike' | 'car';
+  language: SupportedLanguage;
+  preferredCategories?: HeritageCategory[];
+  visitedSiteIds?: string[];
+  maxStops?: number;
+  targetDate?: string;
+  weatherContext?: WeatherContextPayload | null;
+}): TourPlanResponse {
+  const {
+    allSites,
+    userLocation,
+    availableMinutes,
+    startHour,
+    travelMode,
+    language,
+    preferredCategories = [],
+    visitedSiteIds = [],
+    maxStops = 4,
+    targetDate,
+    weatherContext,
+  } = params;
+
+  const visitedRecords: VisitedSiteRecord[] = visitedSiteIds.map((id) => ({
+    id,
+    siteId: id,
+    siteName: id,
+    city: '',
+    coverImage: '',
+    visitedAt: '',
+    walkingDurationSeconds: 0,
+    walkingDistanceMeters: 0,
+    routeCoordinates: [],
+    userNote: '',
+    userRating: 5,
+    photos: [],
+  }));
+
+  const ranked = rankPersonalizedSites({
+    sites: allSites,
+    userLocation,
+    visitedRecords,
+    language,
+    weatherContext,
+    preferredCategories,
+    limit: 20,
+    excludeVisited: true,
+  });
+
+  let candidates = ranked.items;
+  if (ranked.weatherAdapted) {
+    const sheltered = candidates.filter(
+      (c) => c.venueType === 'indoor' || c.venueType === 'mixed'
+    );
+    if (sheltered.length >= 2) candidates = sheltered;
+  }
+
+  // Greedy nearest-neighbor selection fitting inside availableMinutes
+  const speed = speedMetersPerMin(travelMode);
+  const chosen: HeritageSite[] = [];
+  const remaining = [...candidates];
+  let currLat = userLocation[0];
+  let currLng = userLocation[1];
+  let usedMin = 0;
+
+  while (remaining.length > 0 && chosen.length < maxStops) {
+    let bestIdx = -1;
+    let bestUtility = -1;
+    let bestCost = 0;
+
+    for (let i = 0; i < remaining.length; i++) {
+      const c = remaining[i];
+      const d = haversineMeters(currLat, currLng, c.site.lat, c.site.lng);
+      const tMin = Math.max(2, Math.round(d / speed));
+      const cost = tMin + 40;
+      if (usedMin + cost > availableMinutes && chosen.length > 0) continue;
+      const utility = c.score / Math.pow(Math.max(10, cost) / 30, 0.45);
+      if (utility > bestUtility) {
+        bestUtility = utility;
+        bestIdx = i;
+        bestCost = cost;
+      }
+    }
+
+    if (bestIdx < 0) break;
+    const picked = remaining.splice(bestIdx, 1)[0];
+    chosen.push(picked.site);
+    currLat = picked.site.lat;
+    currLng = picked.site.lng;
+    usedMin += bestCost;
+  }
+
+  const built = buildManualTourPlan({
+    selectedSites: chosen,
+    userLocation,
+    startHour,
+    travelMode,
+    language,
+    targetDate,
+    weatherContext,
+  });
+
+  return {
+    ...built,
+    optimization_method: 'local_nearest_neighbor',
+    weather_adapted: ranked.weatherAdapted,
+    weather_severity: ranked.weatherSeverity,
+    weather_advisory: ranked.weatherAdapted
+      ? ranked.weatherSeverity === 'severe_storm'
+        ? 'Cảnh báo mưa dông — Đã ưu tiên các công trình trong nhà an toàn.'
+        : 'Dự báo có mưa — Đã tự động ưu tiên các bảo tàng và công trình trong nhà.'
+      : null,
+    summary: `Lộ trình ${built.total_sites} di tích phù hợp trong ${built.total_duration_minutes} phút.`,
+  };
+}
