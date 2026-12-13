@@ -18,8 +18,13 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
   ArrowUp,
   BookOpen,
+  ChevronRight,
+  Clock,
+  Compass,
+  Landmark,
   MapPin,
   Sparkles,
+  Utensils,
   WifiOff,
   X,
 } from 'lucide-react-native';
@@ -55,9 +60,21 @@ interface ChatBubbleItem {
   mode?: 'gemini' | 'fallback' | 'offline';
 }
 
+interface QuickPromptItem {
+  icon: 'landmark' | 'clock' | 'food' | 'compass';
+  label: string;
+  query: string;
+}
+
 interface AiChatCopy {
   title: string;
+  globalSub: string;
+  emptyGlobalHeadline: string;
+  emptyGlobalBody: string;
+  emptySiteBody: string;
   closeA11y: string;
+  switchLangA11y: string;
+  clearSiteA11y: string;
   sendA11y: string;
   typing: string;
   offlineBadge: string;
@@ -68,16 +85,28 @@ interface AiChatCopy {
 const AI_CHAT_COPY: Record<SupportedLanguage, AiChatCopy> = {
   vi: {
     title: 'Trợ lý DiGo',
+    globalSub: 'Đồng hành khám phá di sản Việt',
+    emptyGlobalHeadline: 'Bạn muốn khám phá gì hôm nay?',
+    emptyGlobalBody: 'Hỏi về lịch sử, kiến trúc, lộ trình đi bộ hoặc quán ngon quanh đây.',
+    emptySiteBody: 'Hỏi nhanh về lịch sử, giờ mở cửa, giá vé hoặc món ngon gần đây.',
     closeA11y: 'Đóng trợ lý DiGo',
+    switchLangA11y: 'Đổi ngôn ngữ',
+    clearSiteA11y: 'Hỏi toàn TP.HCM',
     sendA11y: 'Gửi câu hỏi',
     typing: 'Đang trả lời…',
     offlineBadge: 'Ngoại tuyến',
     sourcesLabel: 'Địa điểm liên quan',
-    placeholder: 'Hỏi về lịch sử, kiến trúc, vé, ẩm thực…',
+    placeholder: 'Hỏi về lịch sử, giá vé, quán ngon…',
   },
   en: {
     title: 'DiGo Guide',
+    globalSub: 'Vietnam heritage companion',
+    emptyGlobalHeadline: 'Explore Vietnam with DiGo',
+    emptyGlobalBody: 'History, cultural etiquette, walking routes & local food nearby.',
+    emptySiteBody: 'Ask about its story, opening hours, tickets, or nearby local food.',
     closeA11y: 'Close DiGo Guide',
+    switchLangA11y: 'Switch language',
+    clearSiteA11y: 'Ask about all of Ho Chi Minh City',
     sendA11y: 'Send message',
     typing: 'Thinking…',
     offlineBadge: 'Offline',
@@ -86,7 +115,13 @@ const AI_CHAT_COPY: Record<SupportedLanguage, AiChatCopy> = {
   },
   fr: {
     title: 'Guide DiGo',
+    globalSub: 'Votre guide du patrimoine vietnamien',
+    emptyGlobalHeadline: 'Explorez le Vietnam avec DiGo',
+    emptyGlobalBody: 'Histoire, coutumes locales, balades à pied et gastronomie.',
+    emptySiteBody: 'Histoire, horaires, tarifs ou bonnes adresses juste à côté.',
     closeA11y: 'Fermer Guide DiGo',
+    switchLangA11y: 'Changer de langue',
+    clearSiteA11y: 'Poser une question générale',
     sendA11y: 'Envoyer',
     typing: 'Recherche…',
     offlineBadge: 'Hors ligne',
@@ -95,7 +130,13 @@ const AI_CHAT_COPY: Record<SupportedLanguage, AiChatCopy> = {
   },
   zh: {
     title: 'DiGo 导游',
+    globalSub: '越南文化遗产随行向导',
+    emptyGlobalHeadline: '和 DiGo 一起探索越南',
+    emptyGlobalBody: '历史故事、参观礼仪、步行路线与周边地道美食。',
+    emptySiteBody: '可询问这里的历史建筑、开放时间、门票或附近美食。',
     closeA11y: '关闭 DiGo 导游',
+    switchLangA11y: '切换语言',
+    clearSiteA11y: '切换为全市咨询',
     sendA11y: '发送',
     typing: '正在回答…',
     offlineBadge: '离线',
@@ -104,7 +145,13 @@ const AI_CHAT_COPY: Record<SupportedLanguage, AiChatCopy> = {
   },
   ja: {
     title: 'DiGo ガイド',
+    globalSub: 'ベトナム文化遺産ガイド',
+    emptyGlobalHeadline: 'DiGo とベトナムを巡ろう',
+    emptyGlobalBody: '歴史や文化マナー、徒歩ルート、周辺グルメまでご案内します。',
+    emptySiteBody: '見どころ・開館時間・入場料・近くのグルメを気軽に質問できます。',
     closeA11y: 'DiGo ガイドを閉じる',
+    switchLangA11y: '言語を切替',
+    clearSiteA11y: 'ホーチミン全体の質問に切替',
     sendA11y: '送信',
     typing: '回答を作成中…',
     offlineBadge: 'オフライン',
@@ -113,107 +160,209 @@ const AI_CHAT_COPY: Record<SupportedLanguage, AiChatCopy> = {
   },
 };
 
-function getDefaultQuestions(
+function getQuickPrompts(
   language: SupportedLanguage,
   siteName?: string
-): string[] {
+): QuickPromptItem[] {
   if (siteName) {
     switch (language) {
       case 'en':
         return [
-          `What is the story behind ${siteName}?`,
-          `Opening hours, tickets & dress code for ${siteName}?`,
-          `Best Vietnamese food near ${siteName}?`,
+          {
+            icon: 'landmark',
+            label: 'History & architectural highlights',
+            query: `What is the history and architectural highlights of ${siteName}?`,
+          },
+          {
+            icon: 'clock',
+            label: 'Opening hours, tickets & visitor tips',
+            query: `Opening hours, ticket price, and dress code tips for ${siteName}?`,
+          },
+          {
+            icon: 'food',
+            label: 'Best Vietnamese food nearby',
+            query: `Recommend the best local Vietnamese food near ${siteName}.`,
+          },
         ];
       case 'fr':
         return [
-          `Quelle est l’histoire de ${siteName} ?`,
-          `Horaires, tarif et tenue conseillée pour ${siteName} ?`,
-          `Où goûter la cuisine vietnamienne près de ${siteName} ?`,
+          {
+            icon: 'landmark',
+            label: 'Histoire et architecture',
+            query: `Quelle est l’histoire et l’architecture de ${siteName} ?`,
+          },
+          {
+            icon: 'clock',
+            label: 'Horaires, tarif et conseils pratiques',
+            query: `Horaires d’ouverture, tarif et tenue conseillée pour ${siteName} ?`,
+          },
+          {
+            icon: 'food',
+            label: 'Meilleurs restaurants à proximité',
+            query: `Où goûter la cuisine vietnamienne près de ${siteName} ?`,
+          },
         ];
       case 'zh':
         return [
-          `${siteName}背后有哪些历史故事？`,
-          `${siteName}的开放时间、门票与参观礼仪？`,
-          `${siteName}附近有哪些必吃越南美食？`,
+          {
+            icon: 'landmark',
+            label: '历史故事与建筑亮点',
+            query: `${siteName}的历史背景和建筑亮点是什么？`,
+          },
+          {
+            icon: 'clock',
+            label: '开放时间、门票与参观礼仪',
+            query: `${siteName}的开放时间、门票价格和参观注意事项？`,
+          },
+          {
+            icon: 'food',
+            label: '附近必吃越南美食',
+            query: `${siteName}附近有哪些值得推荐的地道越南餐厅？`,
+          },
         ];
       case 'ja':
         return [
-          `${siteName}の歴史や見どころは？`,
-          `${siteName}の開館時間・入場料・服装マナーは？`,
-          `${siteName}周辺のおすすめベトナム料理は？`,
+          {
+            icon: 'landmark',
+            label: '歴史と建築の見どころ',
+            query: `${siteName}の歴史と建築の見どころを教えてください。`,
+          },
+          {
+            icon: 'clock',
+            label: '開館時間・入場料・服装マナー',
+            query: `${siteName}の開館時間、入場料、見学マナーは？`,
+          },
+          {
+            icon: 'food',
+            label: '周辺のおすすめベトナム料理',
+            query: `${siteName}周辺のおすすめローカルグルメを教えて。`,
+          },
         ];
       default:
         return [
-          `Điểm nhấn lịch sử & kiến trúc của ${siteName}?`,
-          `Giờ mở cửa và giá vé tham quan ${siteName}?`,
-          `Quanh ${siteName} có quán ăn nào ngon nhất?`,
+          {
+            icon: 'landmark',
+            label: 'Lịch sử & điểm nhấn kiến trúc',
+            query: `Lịch sử và kiến trúc của ${siteName} có điểm gì nổi bật?`,
+          },
+          {
+            icon: 'clock',
+            label: 'Giờ mở cửa, giá vé & lưu ý tham quan',
+            query: `Giờ mở cửa, giá vé và lưu ý khi tham quan ${siteName}?`,
+          },
+          {
+            icon: 'food',
+            label: 'Quán ngon nổi tiếng gần đây',
+            query: `Quanh ${siteName} có những quán ăn nào ngon nhất?`,
+          },
         ];
     }
   }
+
   switch (language) {
     case 'en':
       return [
-        'Best 2-hour walking route in District 1?',
-        'Must-visit museums & cultural landmarks in Saigon?',
-        'Where to try authentic Pho & Banh Mi nearby?',
+        {
+          icon: 'compass',
+          label: 'Best 2-hour walking route in District 1',
+          query: 'Suggest the best 2-hour heritage walking route in District 1.',
+        },
+        {
+          icon: 'landmark',
+          label: 'Must-visit museums & cultural landmarks',
+          query: 'Which museums and landmarks in Ho Chi Minh City are must-visit?',
+        },
+        {
+          icon: 'food',
+          label: 'Authentic Pho & Banh Mi nearby',
+          query: 'Where can I try authentic Pho and Banh Mi near District 1?',
+        },
       ];
     case 'fr':
       return [
-        'Meilleur parcours à pied de 2 h dans le 1er arr. ?',
-        'Quels musées et monuments incontournables à Saïgon ?',
-        'Où déguster un bon Phở ou Bánh mì à proximité ?',
+        {
+          icon: 'compass',
+          label: 'Meilleure balade de 2 h dans le 1er arr.',
+          query: 'Quel est le meilleur parcours patrimoine à pied de 2 h dans le 1er arrondissement ?',
+        },
+        {
+          icon: 'landmark',
+          label: 'Musées et monuments incontournables',
+          query: 'Quels musées et monuments sont incontournables à Hô Chi Minh-Ville ?',
+        },
+        {
+          icon: 'food',
+          label: 'Où manger un vrai Phở ou Bánh mì',
+          query: 'Où déguster un bon Phở ou Bánh mì près du centre ?',
+        },
       ];
     case 'zh':
       return [
-        '第一郡最推荐的2小时步行路线？',
-        '胡志明市必去的博物馆与历史地标？',
-        '附近哪里可以吃到正宗河粉和越南法棍？',
+        {
+          icon: 'compass',
+          label: '第一郡最推荐的 2 小时步行路线',
+          query: '推荐一条第一郡最经典的 2 小时历史步行游览路线。',
+        },
+        {
+          icon: 'landmark',
+          label: '胡志明市必去博物馆与地标',
+          query: '胡志明市有哪些必去的博物馆和历史地标？',
+        },
+        {
+          icon: 'food',
+          label: '附近正宗河粉与越南法棍',
+          query: '第一郡附近哪里能吃到正宗的越南河粉和法棍？',
+        },
       ];
     case 'ja':
       return [
-        '1区でおすすめの2時間徒歩ルートは？',
-        'ホーチミンで必見の博物館と歴史名所は？',
-        '近くで本格的なフォーやバインミーが食べられる店は？',
+        {
+          icon: 'compass',
+          label: '1区のおすすめ2時間徒歩ルート',
+          query: 'ホーチミン1区でおすすめの2時間歴史散策ルートを教えて。',
+        },
+        {
+          icon: 'landmark',
+          label: '必見の博物館・歴史名所',
+          query: 'ホーチミン市で必見の博物館と文化遺産はどこですか？',
+        },
+        {
+          icon: 'food',
+          label: '近くで本格的なフォーとバインミー',
+          query: '1区周辺で本格的なフォーやバインミーが美味しいお店は？',
+        },
       ];
     default:
       return [
-        'Gần Quận 1 có những di sản nào đáng đi bộ nhất?',
-        'Gợi ý quán ngon gần Dinh Độc Lập & Chợ Bến Thành?',
-        'Những bảo tàng nổi bật nhất tại TP.HCM?',
+        {
+          icon: 'compass',
+          label: 'Lộ trình đi bộ 2 giờ đẹp nhất Quận 1',
+          query: 'Gợi ý lộ trình đi bộ tham quan di sản 2 giờ quanh Quận 1?',
+        },
+        {
+          icon: 'landmark',
+          label: 'Những bảo tàng & di tích nổi bật nhất',
+          query: 'Những bảo tàng và di tích nổi bật nhất tại TP.HCM?',
+        },
+        {
+          icon: 'food',
+          label: 'Quán ngon gần Dinh Độc Lập & Bến Thành',
+          query: 'Gợi ý quán ăn ngon gần Dinh Độc Lập và Chợ Bến Thành?',
+        },
       ];
   }
 }
 
-function getGreetingMessage(
-  language: SupportedLanguage,
-  siteName?: string
-): string {
-  if (siteName) {
-    switch (language) {
-      case 'en':
-        return `Welcome to ${siteName}. Ask me anything about its history, architecture, visitor tips, or nearby Vietnamese food.`;
-      case 'fr':
-        return `Bienvenue à ${siteName}. Posez-moi vos questions sur son histoire, son architecture, les infos pratiques ou la gastronomie voisine.`;
-      case 'zh':
-        return `欢迎来到「${siteName}」。您可以随时询问这里的历史故事、建筑特色、参观贴士或周边美食。`;
-      case 'ja':
-        return `「${siteName}」へようこそ。歴史・建築の見どころ・見学マナー・周辺グルメなど何でも聞いてください。`;
-      default:
-        return `Chào bạn tại ${siteName}. Bạn có thể hỏi bất cứ điều gì về lịch sử, kiến trúc, giờ mở cửa hoặc quán ngon xung quanh.`;
-    }
-  }
-  switch (language) {
-    case 'en':
-      return 'Welcome to Vietnam. Ask me about Ho Chi Minh City landmarks, cultural etiquette, walking routes, or authentic local food nearby.';
-    case 'fr':
-      return 'Bienvenue au Vietnam. Interrogez-moi sur les monuments de Hô Chi Minh-Ville, les coutumes locales ou les meilleures adresses autour de vous.';
-    case 'zh':
-      return '欢迎来到越南。欢迎向我咨询胡志明市的历史遗迹、文化礼仪、步行路线或周边地道美食。';
-    case 'ja':
-      return 'ベトナムへようこそ。ホーチミンの歴史遺産、文化マナー、散策ルート、周辺のローカルグルメまでお気軽にご質問ください。';
+function renderPromptIcon(icon: QuickPromptItem['icon']) {
+  switch (icon) {
+    case 'clock':
+      return <Clock size={15} color={COLORS.accentDeep} strokeWidth={2} />;
+    case 'food':
+      return <Utensils size={15} color={COLORS.accentDeep} strokeWidth={2} />;
+    case 'compass':
+      return <Compass size={15} color={COLORS.accentDeep} strokeWidth={2} />;
     default:
-      return 'Chào bạn! Hỏi mình về các di sản văn hóa, lịch sử, giờ mở cửa hoặc quán ăn ngon quanh vị trí của bạn nhé.';
+      return <Landmark size={15} color={COLORS.accentDeep} strokeWidth={2} />;
   }
 }
 
@@ -237,7 +386,7 @@ export const AiChatModal: React.FC<AiChatModalProps> = ({
   const [inputText, setInputText] = useState<string>('');
   const [isSending, setIsSending] = useState<boolean>(false);
   const [messages, setMessages] = useState<ChatBubbleItem[]>([]);
-  const [suggestedQuestions, setSuggestedQuestions] = useState<string[]>([]);
+  const [followUpQuestions, setFollowUpQuestions] = useState<string[]>([]);
   const [keyboardVisible, setKeyboardVisible] = useState<boolean>(false);
 
   const scrollRef = useRef<React.ComponentRef<typeof ScrollView> | null>(null);
@@ -245,6 +394,14 @@ export const AiChatModal: React.FC<AiChatModalProps> = ({
   const handleClose = () => {
     Keyboard.dismiss();
     onClose();
+  };
+
+  const handleCycleLanguage = () => {
+    const idx = SUPPORTED_LANGUAGES.findIndex(
+      (l) => l.code === selectedLanguage
+    );
+    const next = SUPPORTED_LANGUAGES[(idx + 1) % SUPPORTED_LANGUAGES.length];
+    onLanguageChange(next.code);
   };
 
   const sheetDrag = useSheetDragGesture({
@@ -289,15 +446,11 @@ export const AiChatModal: React.FC<AiChatModalProps> = ({
 
   useEffect(() => {
     if (!visible) return;
-    setMessages([
-      {
-        id: `welcome-${Date.now()}`,
-        role: 'assistant',
-        content: getGreetingMessage(selectedLanguage, scopedSiteName),
-      },
-    ]);
-    setSuggestedQuestions(getDefaultQuestions(selectedLanguage, scopedSiteName));
-  }, [visible, selectedLanguage, scopedSite?.id, scopedSiteName]);
+    setMessages([]);
+    setFollowUpQuestions([]);
+  }, [visible, scopedSite?.id]);
+
+  const quickPrompts = getQuickPrompts(selectedLanguage, scopedSiteName);
 
   const handleSend = async (overrideQuestion?: string) => {
     const question = (overrideQuestion ?? inputText).trim();
@@ -310,7 +463,6 @@ export const AiChatModal: React.FC<AiChatModalProps> = ({
     };
 
     const history: ChatHistoryMessage[] = messages
-      .filter((m) => !m.id.startsWith('welcome-'))
       .slice(-6)
       .map((m) => ({ role: m.role, content: m.content }));
 
@@ -343,7 +495,7 @@ export const AiChatModal: React.FC<AiChatModalProps> = ({
       };
       setMessages((prev) => [...prev, botMsg]);
       if (res.data.suggested_questions?.length) {
-        setSuggestedQuestions(res.data.suggested_questions.slice(0, 3));
+        setFollowUpQuestions(res.data.suggested_questions.slice(0, 3));
       }
     } else {
       const fallbackMsg: ChatBubbleItem = {
@@ -365,6 +517,7 @@ export const AiChatModal: React.FC<AiChatModalProps> = ({
   if (!visible) return null;
 
   const canSend = inputText.trim().length > 0 && !isSending;
+  const isEmptyState = messages.length === 0 && !isSending;
 
   const sheetView = (
     <View
@@ -402,15 +555,43 @@ export const AiChatModal: React.FC<AiChatModalProps> = ({
             </View>
           )}
 
-          {/* Clean Flat Header */}
+          {/* Single-Row Minimalist Apple Header */}
           <View style={styles.header}>
-            <View style={styles.headerTopRow}>
-              <View style={styles.headerTitleWrap}>
-                <Sparkles size={16} color={COLORS.accentDeep} strokeWidth={2} />
-                <Text style={styles.headerTitle} numberOfLines={1}>
-                  {copy.title}
+            <View style={styles.headerLeft}>
+              <Text style={styles.headerTitle} numberOfLines={1}>
+                {copy.title}
+              </Text>
+              {scopedSite && scopedSiteName ? (
+                <TouchableOpacity
+                  onPress={() => setScopedSite(null)}
+                  activeOpacity={0.7}
+                  style={styles.headerSubRow}
+                  accessibilityLabel={copy.clearSiteA11y}
+                >
+                  <MapPin size={11} color={COLORS.accentDeep} strokeWidth={2.2} />
+                  <Text style={styles.headerSubSite} numberOfLines={1}>
+                    {scopedSiteName}
+                  </Text>
+                  <X size={11} color={COLORS.inkMuted} strokeWidth={2.2} />
+                </TouchableOpacity>
+              ) : (
+                <Text style={styles.headerSubMuted} numberOfLines={1}>
+                  {copy.globalSub}
                 </Text>
-              </View>
+              )}
+            </View>
+
+            <View style={styles.headerRight}>
+              <TouchableOpacity
+                onPress={handleCycleLanguage}
+                style={styles.langCycleBtn}
+                accessibilityLabel={copy.switchLangA11y}
+                activeOpacity={0.75}
+              >
+                <Text style={styles.langCycleText}>
+                  {selectedLanguage.toUpperCase()}
+                </Text>
+              </TouchableOpacity>
 
               <TouchableOpacity
                 onPress={handleClose}
@@ -421,167 +602,183 @@ export const AiChatModal: React.FC<AiChatModalProps> = ({
                 <X size={16} color={COLORS.inkSecondary} strokeWidth={2.2} />
               </TouchableOpacity>
             </View>
-
-            {/* 1-Tap 5-Language Strip + Optional Scoped Site Chip */}
-            <View style={styles.metaBar}>
-              <View style={styles.langStrip}>
-                {SUPPORTED_LANGUAGES.map((lang) => {
-                  const active = selectedLanguage === lang.code;
-                  return (
-                    <TouchableOpacity
-                      key={lang.code}
-                      onPress={() => onLanguageChange(lang.code)}
-                      style={[styles.langPill, active && styles.langPillActive]}
-                      activeOpacity={0.78}
-                    >
-                      <Text
-                        style={[
-                          styles.langPillText,
-                          active && styles.langPillTextActive,
-                        ]}
-                      >
-                        {lang.code.toUpperCase()}
-                      </Text>
-                    </TouchableOpacity>
-                  );
-                })}
-              </View>
-
-              {scopedSite && scopedSiteName && (
-                <View style={styles.contextPill}>
-                  <MapPin size={11} color={COLORS.accentDeep} strokeWidth={2.1} />
-                  <Text style={styles.contextPillText} numberOfLines={1}>
-                    {scopedSiteName}
-                  </Text>
-                  <TouchableOpacity
-                    onPress={() => setScopedSite(null)}
-                    hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
-                  >
-                    <X size={12} color={COLORS.inkMuted} />
-                  </TouchableOpacity>
-                </View>
-              )}
-            </View>
           </View>
 
-          {/* Messages Feed */}
-          <ScrollView
-            ref={scrollRef}
-            style={styles.messagesScroll}
-            contentContainerStyle={styles.messagesContent}
-            keyboardShouldPersistTaps="handled"
-            showsVerticalScrollIndicator={false}
-          >
-            {messages.map((msg) => {
-              const isUser = msg.role === 'user';
-              return (
-                <View
-                  key={msg.id}
-                  style={[
-                    styles.bubbleWrap,
-                    isUser ? styles.bubbleWrapUser : styles.bubbleWrapBot,
-                  ]}
-                >
-                  <View
-                    style={[
-                      styles.bubble,
-                      isUser ? styles.bubbleUser : styles.bubbleBot,
-                    ]}
-                  >
-                    {!isUser && msg.mode === 'offline' && (
-                      <View style={styles.offlineTag}>
-                        <WifiOff size={11} color={COLORS.amber} strokeWidth={2} />
-                        <Text style={styles.offlineTagText}>
-                          {copy.offlineBadge}
-                        </Text>
-                      </View>
-                    )}
-
-                    <Text
-                      style={[
-                        styles.bubbleText,
-                        isUser && styles.bubbleTextUser,
-                      ]}
-                    >
-                      {msg.content}
-                    </Text>
-
-                    {!isUser && msg.citations && msg.citations.length > 0 && (
-                      <View style={styles.citationsSection}>
-                        <Text style={styles.citationsLabel}>
-                          {copy.sourcesLabel}
-                        </Text>
-                        <View style={styles.citationsRow}>
-                          {msg.citations.slice(0, 4).map((cit, idx) => (
-                            <TouchableOpacity
-                              key={`${cit.site_id}-${idx}`}
-                              onPress={() => {
-                                if (onOpenSiteById && cit.site_id) {
-                                  handleClose();
-                                  onOpenSiteById(cit.site_id);
-                                }
-                              }}
-                              style={styles.citationChip}
-                              activeOpacity={0.75}
-                            >
-                              <BookOpen
-                                size={11}
-                                color={COLORS.accentDeep}
-                                strokeWidth={2}
-                              />
-                              <Text
-                                style={styles.citationChipText}
-                                numberOfLines={1}
-                              >
-                                {cit.site_name}
-                              </Text>
-                            </TouchableOpacity>
-                          ))}
-                        </View>
-                      </View>
-                    )}
-                  </View>
+          {/* Body: Centered Apple/ChatGPT Empty State OR Active Conversation */}
+          {isEmptyState ? (
+            <ScrollView
+              style={styles.messagesScroll}
+              contentContainerStyle={styles.emptyContainer}
+              keyboardShouldPersistTaps="handled"
+              showsVerticalScrollIndicator={false}
+            >
+              <View style={styles.emptyHero}>
+                <View style={styles.emptyBadge}>
+                  <Sparkles size={22} color={COLORS.accentDeep} strokeWidth={1.9} />
                 </View>
-              );
-            })}
-
-            {isSending && (
-              <View style={[styles.bubbleWrap, styles.bubbleWrapBot]}>
-                <View
-                  style={[styles.bubble, styles.bubbleBot, styles.typingBox]}
-                >
-                  <ActivityIndicator size="small" color={COLORS.accent} />
-                  <Text style={styles.typingText}>{copy.typing}</Text>
-                </View>
+                <Text style={styles.emptyHeadline} numberOfLines={2}>
+                  {scopedSiteName || copy.emptyGlobalHeadline}
+                </Text>
+                <Text style={styles.emptyBody}>
+                  {scopedSiteName ? copy.emptySiteBody : copy.emptyGlobalBody}
+                </Text>
               </View>
-            )}
-          </ScrollView>
 
-          {/* Horizontal Quick Prompt Suggestions */}
-          {suggestedQuestions.length > 0 && !isSending && !keyboardVisible && (
-            <View style={styles.suggestionsWrap}>
-              <ScrollView
-                horizontal
-                showsHorizontalScrollIndicator={false}
-                contentContainerStyle={styles.suggestionsRow}
-              >
-                {suggestedQuestions.slice(0, 3).map((q, idx) => (
+              <View style={styles.promptStack}>
+                {quickPrompts.map((item, idx) => (
                   <TouchableOpacity
                     key={idx}
-                    onPress={() => void handleSend(q)}
-                    style={styles.suggestionChip}
-                    activeOpacity={0.78}
+                    onPress={() => void handleSend(item.query)}
+                    style={styles.promptRow}
+                    activeOpacity={0.75}
                   >
-                    <Text style={styles.suggestionText} numberOfLines={2}>
-                      {q}
+                    <View style={styles.promptIconCircle}>
+                      {renderPromptIcon(item.icon)}
+                    </View>
+                    <Text style={styles.promptLabel} numberOfLines={1}>
+                      {item.label}
                     </Text>
+                    <ChevronRight
+                      size={15}
+                      color={COLORS.inkMuted}
+                      strokeWidth={2}
+                    />
                   </TouchableOpacity>
                 ))}
+              </View>
+            </ScrollView>
+          ) : (
+            <>
+              <ScrollView
+                ref={scrollRef}
+                style={styles.messagesScroll}
+                contentContainerStyle={styles.messagesContent}
+                keyboardShouldPersistTaps="handled"
+                showsVerticalScrollIndicator={false}
+              >
+                {messages.map((msg) => {
+                  const isUser = msg.role === 'user';
+                  return (
+                    <View
+                      key={msg.id}
+                      style={[
+                        styles.bubbleWrap,
+                        isUser ? styles.bubbleWrapUser : styles.bubbleWrapBot,
+                      ]}
+                    >
+                      <View
+                        style={[
+                          styles.bubble,
+                          isUser ? styles.bubbleUser : styles.bubbleBot,
+                        ]}
+                      >
+                        {!isUser && msg.mode === 'offline' && (
+                          <View style={styles.offlineTag}>
+                            <WifiOff
+                              size={11}
+                              color={COLORS.amber}
+                              strokeWidth={2}
+                            />
+                            <Text style={styles.offlineTagText}>
+                              {copy.offlineBadge}
+                            </Text>
+                          </View>
+                        )}
+
+                        <Text
+                          style={[
+                            styles.bubbleText,
+                            isUser && styles.bubbleTextUser,
+                          ]}
+                        >
+                          {msg.content}
+                        </Text>
+
+                        {!isUser &&
+                          msg.citations &&
+                          msg.citations.length > 0 && (
+                            <View style={styles.citationsSection}>
+                              <Text style={styles.citationsLabel}>
+                                {copy.sourcesLabel}
+                              </Text>
+                              <View style={styles.citationsRow}>
+                                {msg.citations.slice(0, 4).map((cit, idx) => (
+                                  <TouchableOpacity
+                                    key={`${cit.site_id}-${idx}`}
+                                    onPress={() => {
+                                      if (onOpenSiteById && cit.site_id) {
+                                        handleClose();
+                                        onOpenSiteById(cit.site_id);
+                                      }
+                                    }}
+                                    style={styles.citationChip}
+                                    activeOpacity={0.75}
+                                  >
+                                    <BookOpen
+                                      size={11}
+                                      color={COLORS.accentDeep}
+                                      strokeWidth={2}
+                                    />
+                                    <Text
+                                      style={styles.citationChipText}
+                                      numberOfLines={1}
+                                    >
+                                      {cit.site_name}
+                                    </Text>
+                                  </TouchableOpacity>
+                                ))}
+                              </View>
+                            </View>
+                          )}
+                      </View>
+                    </View>
+                  );
+                })}
+
+                {isSending && (
+                  <View style={[styles.bubbleWrap, styles.bubbleWrapBot]}>
+                    <View
+                      style={[
+                        styles.bubble,
+                        styles.bubbleBot,
+                        styles.typingBox,
+                      ]}
+                    >
+                      <ActivityIndicator size="small" color={COLORS.accent} />
+                      <Text style={styles.typingText}>{copy.typing}</Text>
+                    </View>
+                  </View>
+                )}
               </ScrollView>
-            </View>
+
+              {followUpQuestions.length > 0 &&
+                !isSending &&
+                !keyboardVisible && (
+                  <View style={styles.followUpWrap}>
+                    <ScrollView
+                      horizontal
+                      showsHorizontalScrollIndicator={false}
+                      contentContainerStyle={styles.followUpRow}
+                    >
+                      {followUpQuestions.map((q, idx) => (
+                        <TouchableOpacity
+                          key={idx}
+                          onPress={() => void handleSend(q)}
+                          style={styles.followUpChip}
+                          activeOpacity={0.78}
+                        >
+                          <Text style={styles.followUpText} numberOfLines={1}>
+                            {q}
+                          </Text>
+                        </TouchableOpacity>
+                      ))}
+                    </ScrollView>
+                  </View>
+                )}
+            </>
           )}
 
-          {/* Apple-Style Minimal Composer */}
+          {/* Minimalist Pill Composer */}
           <View
             style={[
               styles.composerWrap,
@@ -678,13 +875,13 @@ const styles = StyleSheet.create({
   },
   kbdDesktop: {
     width: '100%',
-    maxWidth: 468,
-    height: '82%',
-    maxHeight: 680,
+    maxWidth: 456,
+    height: '80%',
+    maxHeight: 640,
   },
   kbdMobile: {
     width: '100%',
-    height: '86%',
+    height: '84%',
   },
   sheet: {
     flex: 1,
@@ -704,7 +901,7 @@ const styles = StyleSheet.create({
   grabberWrap: {
     alignItems: 'center',
     paddingTop: 10,
-    paddingBottom: 6,
+    paddingBottom: 4,
   },
   grabber: {
     width: 36,
@@ -713,30 +910,63 @@ const styles = StyleSheet.create({
     backgroundColor: COLORS.borderStrong,
   },
   header: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
     paddingHorizontal: 18,
-    paddingTop: 10,
+    paddingTop: 8,
     paddingBottom: 12,
     borderBottomWidth: 1,
     borderBottomColor: COLORS.hairline,
     gap: 10,
   },
-  headerTopRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: 10,
-  },
-  headerTitleWrap: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 7,
+  headerLeft: {
     flex: 1,
+    minWidth: 0,
+    gap: 2,
   },
   headerTitle: {
-    fontSize: 17.5,
+    fontSize: 17,
     fontWeight: '700',
     letterSpacing: -0.3,
     color: COLORS.ink,
+  },
+  headerSubRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    alignSelf: 'flex-start',
+    maxWidth: '100%',
+  },
+  headerSubSite: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: COLORS.accentDeep,
+    flexShrink: 1,
+  },
+  headerSubMuted: {
+    fontSize: 12,
+    color: COLORS.inkMuted,
+  },
+  headerRight: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 7,
+  },
+  langCycleBtn: {
+    minWidth: 34,
+    height: 32,
+    paddingHorizontal: 9,
+    borderRadius: 16,
+    backgroundColor: COLORS.surfaceMuted,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  langCycleText: {
+    fontSize: 11.5,
+    fontWeight: '700',
+    color: COLORS.ink,
+    letterSpacing: 0.2,
   },
   closeBtn: {
     width: 32,
@@ -746,58 +976,72 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  metaBar: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    flexWrap: 'wrap',
-    gap: 8,
-  },
-  langStrip: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: COLORS.surfaceMuted,
-    borderRadius: 10,
-    padding: 2.5,
-    gap: 2,
-  },
-  langPill: {
-    paddingHorizontal: 8.5,
-    paddingVertical: 4,
-    borderRadius: 7.5,
-  },
-  langPillActive: {
-    backgroundColor: COLORS.surface,
-    ...SHADOWS.card,
-  },
-  langPillText: {
-    fontSize: 11,
-    fontWeight: '600',
-    color: COLORS.inkMuted,
-  },
-  langPillTextActive: {
-    color: COLORS.ink,
-    fontWeight: '700',
-  },
-  contextPill: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 5,
-    maxWidth: 210,
-    paddingHorizontal: 10,
-    paddingVertical: 5,
-    borderRadius: RADII.pill,
-    backgroundColor: COLORS.accentSoft,
-  },
-  contextPillText: {
-    fontSize: 11.5,
-    fontWeight: '600',
-    color: COLORS.accentDeep,
-    flexShrink: 1,
-  },
   messagesScroll: {
     flex: 1,
   },
+  // --- Centered ChatGPT / Apple Empty State ---
+  emptyContainer: {
+    flexGrow: 1,
+    justifyContent: 'center',
+    paddingHorizontal: 20,
+    paddingVertical: 20,
+    gap: 24,
+  },
+  emptyHero: {
+    alignItems: 'center',
+    gap: 8,
+    paddingHorizontal: 8,
+  },
+  emptyBadge: {
+    width: 48,
+    height: 48,
+    borderRadius: 24,
+    backgroundColor: COLORS.accentSoft,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 4,
+  },
+  emptyHeadline: {
+    fontSize: 19,
+    fontWeight: '700',
+    letterSpacing: -0.3,
+    color: COLORS.ink,
+    textAlign: 'center',
+  },
+  emptyBody: {
+    fontSize: 13.5,
+    lineHeight: 19,
+    color: COLORS.inkMuted,
+    textAlign: 'center',
+    maxWidth: 300,
+  },
+  promptStack: {
+    gap: 8,
+  },
+  promptRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 11,
+    backgroundColor: COLORS.bg,
+    borderRadius: 14,
+    paddingHorizontal: 13,
+    paddingVertical: 12,
+  },
+  promptIconCircle: {
+    width: 30,
+    height: 30,
+    borderRadius: 15,
+    backgroundColor: COLORS.surface,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  promptLabel: {
+    flex: 1,
+    fontSize: 13.5,
+    fontWeight: '600',
+    color: COLORS.ink,
+  },
+  // --- Active Chat Thread ---
   messagesContent: {
     paddingHorizontal: 16,
     paddingVertical: 14,
@@ -889,24 +1133,23 @@ const styles = StyleSheet.create({
     fontSize: 13,
     color: COLORS.inkMuted,
   },
-  suggestionsWrap: {
-    paddingTop: 6,
+  followUpWrap: {
+    paddingTop: 4,
     paddingBottom: 6,
   },
-  suggestionsRow: {
+  followUpRow: {
     paddingHorizontal: 16,
     gap: 8,
   },
-  suggestionChip: {
-    maxWidth: 230,
+  followUpChip: {
+    maxWidth: 240,
     paddingHorizontal: 12,
-    paddingVertical: 8,
-    borderRadius: 14,
+    paddingVertical: 7.5,
+    borderRadius: RADII.pill,
     backgroundColor: COLORS.bg,
   },
-  suggestionText: {
+  followUpText: {
     fontSize: 12.5,
-    lineHeight: 17,
     fontWeight: '500',
     color: COLORS.inkSecondary,
   },
