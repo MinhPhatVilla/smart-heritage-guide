@@ -253,13 +253,19 @@ export const SmartTourModal: React.FC<SmartTourModalProps> = ({
     );
   };
 
-  const handleGenerateTour = async (overrideDateIso?: string) => {
+  const handleGenerateTour = async (
+    overrideDateIso?: string,
+    overrideTravelMode?: TravelMode,
+    overrideOriginCoords?: [number, number]
+  ) => {
     setIsLoading(true);
     setErrorMsg(null);
     setIsOfflineError(false);
     setPlanSavedFeedback(null);
     setSwapLog([]);
 
+    const activeMode = overrideTravelMode || travelMode;
+    const activeOrigin = overrideOriginCoords || effectiveOrigin;
     const targetDate = overrideDateIso || selectedDayForecast?.dateIso || undefined;
     const dayForPlan = overrideDateIso
       ? dailyForecasts.find((d) => d.dateIso === overrideDateIso) || selectedDayForecast
@@ -270,8 +276,8 @@ export const SmartTourModal: React.FC<SmartTourModalProps> = ({
       : toWeatherContextPayload(weather);
 
     const res = await fetchSmartTourPlan({
-      lat: effectiveOrigin[0],
-      lng: effectiveOrigin[1],
+      lat: activeOrigin[0],
+      lng: activeOrigin[1],
       available_minutes: availableMinutes,
       start_hour: new Date().getHours(),
       preferred_categories: selectedCategories,
@@ -279,7 +285,7 @@ export const SmartTourModal: React.FC<SmartTourModalProps> = ({
       include_meal_stop: includeMealStop,
       language: selectedLanguage,
       max_stops: availableMinutes >= 150 ? 6 : 4,
-      travel_mode: travelMode,
+      travel_mode: activeMode,
       target_date: targetDate,
       weather_context: effectiveWeatherCtx,
     });
@@ -292,10 +298,10 @@ export const SmartTourModal: React.FC<SmartTourModalProps> = ({
       // Seamless local fallback so AI tour planning ALWAYS succeeds even offline or if backend is unreachable
       const fallbackPlan = buildLocalTourPlan({
         allSites,
-        userLocation: effectiveOrigin,
+        userLocation: activeOrigin,
         availableMinutes,
         startHour: new Date().getHours(),
-        travelMode,
+        travelMode: activeMode,
         language: selectedLanguage,
         preferredCategories: selectedCategories,
         visitedSiteIds,
@@ -350,7 +356,10 @@ export const SmartTourModal: React.FC<SmartTourModalProps> = ({
     });
   };
 
-  const handleGenerateManualTour = () => {
+  const handleGenerateManualTour = (
+    overrideTravelMode?: TravelMode,
+    overrideOriginCoords?: [number, number]
+  ) => {
     if (manualSelectedSites.length === 0) {
       setErrorMsg('Vui lòng chọn ít nhất 1 địa điểm để tạo lịch trình thủ công.');
       return;
@@ -358,20 +367,50 @@ export const SmartTourModal: React.FC<SmartTourModalProps> = ({
     setErrorMsg(null);
     setPlanSavedFeedback(null);
     setSwapLog([]);
+    const activeMode = overrideTravelMode || travelMode;
+    const activeOrigin = overrideOriginCoords || effectiveOrigin;
     const effectiveWeatherCtx = selectedDayForecast
       ? dailyForecastToWeatherContext(selectedDayForecast)
       : toWeatherContextPayload(weather);
     const manualPlan = buildManualTourPlan({
       selectedSites: manualSelectedSites,
-      userLocation: effectiveOrigin,
+      userLocation: activeOrigin,
       startHour: manualStartHour,
-      travelMode,
+      travelMode: activeMode,
       language: selectedLanguage,
       targetDate: selectedDayForecast?.dateIso,
       weatherContext: effectiveWeatherCtx,
       startFromFirstSite: selectedOriginId === 'gps' && isRemoteUser,
     });
     setPlan(manualPlan);
+  };
+
+  const handleSelectTravelMode = (nextMode: TravelMode) => {
+    setTravelMode(nextMode);
+    if (nextMode !== travelMode && plan && !isLoading) {
+      if (plannerMode === 'manual') {
+        if (manualSelectedSites.length > 0) {
+          handleGenerateManualTour(nextMode);
+        }
+      } else {
+        void handleGenerateTour(undefined, nextMode);
+      }
+    }
+  };
+
+  const handleSelectOrigin = (nextOriginId: string) => {
+    setSelectedOriginId(nextOriginId);
+    if (nextOriginId !== selectedOriginId && plan && !isLoading) {
+      const preset = TOUR_ORIGIN_PRESETS.find((p) => p.id === nextOriginId);
+      const nextOriginCoords: [number, number] = preset ? preset.coords : userLocation;
+      if (plannerMode === 'manual') {
+        if (manualSelectedSites.length > 0) {
+          handleGenerateManualTour(undefined, nextOriginCoords);
+        }
+      } else {
+        void handleGenerateTour(undefined, undefined, nextOriginCoords);
+      }
+    }
   };
 
   const handleSaveCurrentPlan = async () => {
@@ -607,7 +646,7 @@ export const SmartTourModal: React.FC<SmartTourModalProps> = ({
                 return (
                   <TouchableOpacity
                     key={opt.id}
-                    onPress={() => setTravelMode(opt.id)}
+                    onPress={() => handleSelectTravelMode(opt.id)}
                     style={[styles.budgetChip, active && styles.budgetChipActive]}
                     activeOpacity={0.8}
                   >
@@ -639,7 +678,7 @@ export const SmartTourModal: React.FC<SmartTourModalProps> = ({
             >
               {!isRemoteUser && (
                 <TouchableOpacity
-                  onPress={() => setSelectedOriginId('gps')}
+                  onPress={() => handleSelectOrigin('gps')}
                   style={[
                     styles.catChip,
                     selectedOriginId === 'gps' && styles.catChipActive,
@@ -661,7 +700,7 @@ export const SmartTourModal: React.FC<SmartTourModalProps> = ({
                 return (
                   <TouchableOpacity
                     key={preset.id}
-                    onPress={() => setSelectedOriginId(preset.id)}
+                    onPress={() => handleSelectOrigin(preset.id)}
                     style={[styles.catChip, active && styles.catChipActive]}
                     activeOpacity={0.8}
                   >
@@ -688,7 +727,7 @@ export const SmartTourModal: React.FC<SmartTourModalProps> = ({
                   <View style={styles.savedActionsRow}>
                     {suggestedPracticalMode && nearestSiteDistM <= MAX_LEG_DISTANCE_M[suggestedPracticalMode] && (
                       <TouchableOpacity
-                        onPress={() => setTravelMode(suggestedPracticalMode)}
+                        onPress={() => handleSelectTravelMode(suggestedPracticalMode)}
                         style={styles.savedBtnPrimary}
                       >
                         <Text style={styles.savedBtnPrimaryText}>
@@ -698,7 +737,7 @@ export const SmartTourModal: React.FC<SmartTourModalProps> = ({
                     )}
                     {selectedOriginId !== 'q1_center' && (
                       <TouchableOpacity
-                        onPress={() => setSelectedOriginId('q1_center')}
+                        onPress={() => handleSelectOrigin('q1_center')}
                         style={styles.savedBtnOutline}
                       >
                         <Text style={styles.savedBtnOutlineText}>
@@ -960,7 +999,7 @@ export const SmartTourModal: React.FC<SmartTourModalProps> = ({
                 </ScrollView>
 
                 <TouchableOpacity
-                  onPress={handleGenerateManualTour}
+                  onPress={() => handleGenerateManualTour()}
                   style={styles.generateBtn}
                   activeOpacity={0.85}
                 >
