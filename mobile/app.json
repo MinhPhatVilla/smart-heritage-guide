@@ -1,15 +1,15 @@
 {
   "expo": {
-    "name": "Smart Heritage Guide",
+    "name": "DiGo",
     "slug": "smart-heritage-guide-mobile",
     "version": "1.0.0",
     "orientation": "portrait",
-    "icon": "./assets/icon.png",
+    "icon": "./assets/brand/digo-app-icon.png",
     "userInterfaceStyle": "light",
     "backgroundColor": "#FAF9F5",
     "newArchEnabled": true,
     "splash": {
-      "image": "./assets/splash-icon.png",
+      "image": "./assets/brand/digo-mark-light.png",
       "resizeMode": "contain",
       "backgroundColor": "#FAF9F5"
     },
@@ -17,17 +17,17 @@
       "supportsTablet": true,
       "bundleIdentifier": "vn.ptit.smartheritageguide",
       "infoPlist": {
-        "NSLocationWhenInUseUsageDescription": "Smart Heritage Guide cần quyền truy cập vị trí GPS để xác định di tích gần bạn, tự động kích hoạt thuyết minh khi lại gần (< 150m) và dẫn đường đi bộ.",
-        "NSCameraUsageDescription": "Smart Heritage Guide cần quyền sử dụng máy ảnh để chụp ảnh lưu niệm có đóng dấu tọa độ di sản.",
-        "NSPhotoLibraryUsageDescription": "Smart Heritage Guide cần quyền truy cập thư viện ảnh để chọn và lưu ảnh hành trình di sản của bạn.",
-        "NSPhotoLibraryAddUsageDescription": "Smart Heritage Guide cần quyền lưu ảnh chụp di sản vào thư viện thiết bị."
+        "NSLocationWhenInUseUsageDescription": "DiGo cần quyền truy cập vị trí GPS để xác định di tích gần bạn, tự động kích hoạt thuyết minh khi lại gần (< 150m) và dẫn đường đi bộ.",
+        "NSCameraUsageDescription": "DiGo cần quyền sử dụng máy ảnh để chụp ảnh lưu niệm có đóng dấu tọa độ di sản.",
+        "NSPhotoLibraryUsageDescription": "DiGo cần quyền truy cập thư viện ảnh để chọn và lưu ảnh hành trình di sản của bạn.",
+        "NSPhotoLibraryAddUsageDescription": "DiGo cần quyền lưu ảnh chụp di sản vào thư viện thiết bị."
       }
     },
     "android": {
       "package": "vn.ptit.smartheritageguide",
       "adaptiveIcon": {
-        "foregroundImage": "./assets/adaptive-icon.png",
-        "backgroundColor": "#FAF9F5"
+        "foregroundImage": "./assets/brand/digo-app-icon.png",
+        "backgroundColor": "#166E53"
       },
       "permissions": [
         "ACCESS_COARSE_LOCATION",
@@ -41,29 +41,29 @@
     "web": {
       "bundler": "metro",
       "output": "single",
-      "name": "Smart Heritage Guide — Sài Gòn · Di Sản",
-      "shortName": "Smart Heritage",
+      "name": "DiGo — Khám phá di sản Việt",
+      "shortName": "DiGo",
       "backgroundColor": "#FAF9F5",
       "themeColor": "#FFFFFF",
-      "favicon": "./assets/favicon.png"
+      "favicon": "./assets/brand/digo-mark-light.png"
     },
     "plugins": [
       [
         "expo-location",
         {
-          "locationWhenInUsePermission": "Cho phép Smart Heritage Guide sử dụng vị trí GPS của bạn để tìm di tích gần nhất và dẫn đường đi bộ."
+          "locationWhenInUsePermission": "Cho phép DiGo sử dụng vị trí GPS của bạn để tìm di tích gần nhất và dẫn đường đi bộ."
         }
       ],
       [
         "expo-camera",
         {
-          "cameraPermission": "Cho phép Smart Heritage Guide sử dụng máy ảnh để chụp ảnh lưu niệm tại di tích."
+          "cameraPermission": "Cho phép DiGo sử dụng máy ảnh để chụp ảnh lưu niệm tại di tích."
         }
       ],
       [
         "expo-image-picker",
         {
-          "photosPermission": "Cho phép Smart Heritage Guide truy cập thư viện ảnh để đính kèm ảnh vào nhật ký hành trình."
+          "photosPermission": "Cho phép DiGo truy cập thư viện ảnh để đính kèm ảnh vào nhật ký hành trình."
         }
       ]
     ]

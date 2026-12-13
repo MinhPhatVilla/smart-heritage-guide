@@ -1,3 +1,4 @@
+import { Text } from './Typography';
 import React, { useState } from 'react';
 import {
   ActivityIndicator,
@@ -5,7 +6,6 @@ import {
   ScrollView,
   StyleSheet,
   Switch,
-  Text,
   TouchableOpacity,
   View,
 } from 'react-native';

@@ -1,3 +1,4 @@
+import { Text, TextInput } from './Typography';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
@@ -8,8 +9,6 @@ import {
   Platform,
   ScrollView,
   StyleSheet,
-  Text,
-  TextInput,
   TouchableOpacity,
   View,
 } from 'react-native';
@@ -3643,8 +3642,8 @@ export const MapExplorer: React.FC<MapExplorerProps> = React.memo(({
               srcDoc: initialHtml,
               onLoad: handleIframeLoad,
               title: isMapboxActive
-                ? 'Smart Heritage Guide Mapbox GL JS v3'
-                : 'Smart Heritage Guide OpenStreetMap 3D',
+                ? 'DiGo Mapbox GL JS v3'
+                : 'DiGo OpenStreetMap 3D',
               sandbox: 'allow-scripts allow-same-origin',
               style: {
                 width: '100%',

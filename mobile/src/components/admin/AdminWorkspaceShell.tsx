@@ -431,7 +431,7 @@ export const AdminWorkspaceShell: React.FC<AdminWorkspaceShellProps> = ({
           <View style={styles.sidebarBrand}>
             <BrandLogo
               variant="lockup"
-              size={34}
+              size={56}
               subtitle="QUẢN TRỊ DI SẢN"
               useSansFont
             />

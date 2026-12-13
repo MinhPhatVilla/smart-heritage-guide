@@ -84,12 +84,11 @@ export const RADII = {
 } as const;
 
 export const APP_FONT = Platform.select({
-  ios: 'Times New Roman',
-  android: 'serif',
-  web: '"Times New Roman", Times, serif',
-  default: 'serif',
+  web: '"Be Vietnam Pro", system-ui, sans-serif',
+  default: 'Be Vietnam Pro',
 });
 
+// Compatibility alias for existing guest components.
 export const SERIF_FONT = APP_FONT;
 
 export const ADMIN_SANS_FONT = Platform.select({

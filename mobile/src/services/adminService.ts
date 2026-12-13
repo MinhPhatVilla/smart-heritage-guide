@@ -74,7 +74,7 @@ function normalizeBackendHealth(raw: RawBackendHealthResponse): BackendHealthSta
 
   return {
     status: raw.status || 'degraded',
-    app_name: raw.app_name || 'Smart Heritage Guide API',
+    app_name: raw.app_name || 'DiGo API',
     version: raw.version || '1.0.0',
     environment: raw.environment || 'development',
     database: {
@@ -811,7 +811,7 @@ export function buildHeritageSiteFromForm(
         zh: zhContent.name,
         ja: jaContent.name,
       },
-      yearOrSource: 'Quản trị Smart Heritage Guide',
+      yearOrSource: 'Quản trị DiGo',
     };
   });
 

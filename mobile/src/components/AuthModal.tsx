@@ -1,3 +1,4 @@
+import { Text, TextInput } from './Typography';
 import React, { useState } from 'react';
 import {
   ActivityIndicator,
@@ -6,8 +7,6 @@ import {
   Platform,
   ScrollView,
   StyleSheet,
-  Text,
-  TextInput,
   TouchableOpacity,
   View,
 } from 'react-native';
@@ -478,9 +477,9 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                 {/* Brand Identity Hero Mark */}
                 <View style={styles.brandHeroWrap}>
                   <BrandLogo
-                    variant="hero"
-                    size={52}
-                    subtitle="SÀI GÒN · HERITAGE EXHIBITION"
+                    variant="lockup"
+                    size={64}
+                    inverted
                   />
                 </View>
 
@@ -933,7 +932,6 @@ const styles = StyleSheet.create({
     fontSize: 12.5,
     fontWeight: '600',
     color: COLORS.inkMuted,
-    textDecorationLine: 'underline',
   },
   profileCard: {
     flexDirection: 'row',

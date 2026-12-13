@@ -1,3 +1,4 @@
+import { Text } from './Typography';
 import React, { memo, useRef } from 'react';
 import {
   Animated,
@@ -5,7 +6,6 @@ import {
   Platform,
   Pressable,
   StyleSheet,
-  Text,
   TouchableOpacity,
   View,
 } from 'react-native';

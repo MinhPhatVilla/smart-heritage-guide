@@ -161,7 +161,7 @@ export function mapBackendSiteToHeritageSite(
               zh: translations.zh.name,
               ja: translations.ja.name,
             },
-            yearOrSource: 'Smart Heritage Guide',
+            yearOrSource: 'DiGo',
           },
         ];
 

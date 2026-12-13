@@ -1,3 +1,4 @@
+import { Text } from './Typography';
 import React, { useRef } from 'react';
 import {
   Animated,
@@ -6,7 +7,6 @@ import {
   PressableProps,
   StyleProp,
   StyleSheet,
-  Text,
   ViewStyle,
 } from 'react-native';
 import { ArrowRight } from 'lucide-react-native';
