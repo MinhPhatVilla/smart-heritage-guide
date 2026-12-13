@@ -92,6 +92,149 @@ export interface HeritageDetailModalProps {
 const FALLBACK_FOOD_IMG =
   'https://images.unsplash.com/photo-1504674900247-0877df9cc836?auto=format&fit=crop&w=600&q=80';
 
+interface DetailModalCopy {
+  back: string;
+  closeA11y: string;
+  tabs: Record<HeritageDetailTab, string>;
+  unescoBadge: string;
+  nationalBadge: string;
+  freeEntry: string;
+  openingHoursLabel: string;
+  ticketLabel: string;
+  addressLabel: string;
+  introHeading: string;
+  showBtn: string;
+  hideBtn: string;
+  playingAudio: string;
+  pausedAudio: string;
+  directionsCta: string;
+  checkInCta: string;
+  checkedInPrefix: string;
+}
+
+const DETAIL_COPY: Record<SupportedLanguage, DetailModalCopy> = {
+  vi: {
+    back: 'Quay lại',
+    closeA11y: 'Đóng chi tiết di sản',
+    tabs: {
+      overview: 'Thuyết minh',
+      dining: 'Ẩm thực',
+      media: 'Tư liệu',
+      reviews: 'Đánh giá',
+    },
+    unescoBadge: 'Di sản UNESCO',
+    nationalBadge: 'Di tích QG Đặc biệt',
+    freeEntry: 'Miễn phí',
+    openingHoursLabel: 'Giờ mở cửa',
+    ticketLabel: 'Giá vé tham khảo',
+    addressLabel: 'Địa chỉ',
+    introHeading: 'GIỚI THIỆU & ĐIỂM NHẤN KIẾN TRÚC',
+    showBtn: 'Xem',
+    hideBtn: 'Ẩn',
+    playingAudio: 'Đang phát thuyết minh',
+    pausedAudio: 'Đang tạm dừng',
+    directionsCta: 'Dẫn đường',
+    checkInCta: 'Check-in',
+    checkedInPrefix: 'Đã check-in',
+  },
+  en: {
+    back: 'Back',
+    closeA11y: 'Close site details',
+    tabs: {
+      overview: 'Audio',
+      dining: 'Dining',
+      media: 'Media',
+      reviews: 'Reviews',
+    },
+    unescoBadge: 'UNESCO Heritage',
+    nationalBadge: 'National Monument',
+    freeEntry: 'Free entry',
+    openingHoursLabel: 'Opening hours',
+    ticketLabel: 'Admission',
+    addressLabel: 'Address',
+    introHeading: 'OVERVIEW & ARCHITECTURAL HIGHLIGHTS',
+    showBtn: 'Show',
+    hideBtn: 'Hide',
+    playingAudio: 'Playing audio guide',
+    pausedAudio: 'Paused',
+    directionsCta: 'Directions',
+    checkInCta: 'Check in',
+    checkedInPrefix: 'Checked in',
+  },
+  fr: {
+    back: 'Retour',
+    closeA11y: 'Fermer les détails',
+    tabs: {
+      overview: 'Audio',
+      dining: 'Restos',
+      media: 'Médias',
+      reviews: 'Avis',
+    },
+    unescoBadge: 'Patrimoine UNESCO',
+    nationalBadge: 'Monument national',
+    freeEntry: 'Entrée libre',
+    openingHoursLabel: 'Horaires',
+    ticketLabel: 'Tarif',
+    addressLabel: 'Adresse',
+    introHeading: 'PRÉSENTATION & ARCHITECTURE',
+    showBtn: 'Voir',
+    hideBtn: 'Masquer',
+    playingAudio: 'Lecture en cours',
+    pausedAudio: 'En pause',
+    directionsCta: 'Itinéraire',
+    checkInCta: 'Check-in',
+    checkedInPrefix: 'Visité',
+  },
+  zh: {
+    back: '返回',
+    closeA11y: '关闭详情',
+    tabs: {
+      overview: '导览',
+      dining: '美食',
+      media: '资料',
+      reviews: '评价',
+    },
+    unescoBadge: '联合国教科文遗产',
+    nationalBadge: '国家级重点遗迹',
+    freeEntry: '免费参观',
+    openingHoursLabel: '开放时间',
+    ticketLabel: '参考门票',
+    addressLabel: '地址',
+    introHeading: '简介与建筑亮点',
+    showBtn: '展开',
+    hideBtn: '收起',
+    playingAudio: '正在播放导览',
+    pausedAudio: '已暂停',
+    directionsCta: '导航',
+    checkInCta: '打卡',
+    checkedInPrefix: '已打卡',
+  },
+  ja: {
+    back: '戻る',
+    closeA11y: '詳細を閉じる',
+    tabs: {
+      overview: '音声',
+      dining: 'グルメ',
+      media: '資料',
+      reviews: '口コミ',
+    },
+    unescoBadge: 'ユネスコ世界遺産',
+    nationalBadge: '国家特別史跡',
+    freeEntry: '入場無料',
+    openingHoursLabel: '開館時間',
+    ticketLabel: '入場料',
+    addressLabel: '住所',
+    introHeading: '概要・建築の見どころ',
+    showBtn: '表示',
+    hideBtn: '閉じる',
+    playingAudio: '音声ガイド再生中',
+    pausedAudio: '一時停止中',
+    directionsCta: 'ルート案内',
+    checkInCta: 'チェックイン',
+    checkedInPrefix: '訪問済み',
+  },
+};
+
 function escapeHtmlAttr(str: string): string {
   return str
     .replace(/&/g, '&amp;')
@@ -146,6 +289,7 @@ export const HeritageDetailModal: React.FC<HeritageDetailModalProps> = ({
   onAskAiAboutSite,
 }) => {
   const insets = useSafeAreaInsets();
+  const detailCopy = DETAIL_COPY[selectedLanguage] || DETAIL_COPY.vi;
   const [activeTab, setActiveTab] = useState<HeritageDetailTab>(initialTab);
   const [minRatingFilter, setMinRatingFilter] = useState<number>(0);
   const [showDiningMap, setShowDiningMap] = useState<boolean>(false);
@@ -399,7 +543,7 @@ export const HeritageDetailModal: React.FC<HeritageDetailModalProps> = ({
           accessibilityLabel="Quay lại danh sách"
         >
           <ArrowLeft size={17} color={COLORS.ink} strokeWidth={2.3} />
-          <Text style={styles.topBackText}>Quay lại</Text>
+          <Text style={styles.topBackText}>{detailCopy.back}</Text>
         </Pressable>
 
         <View style={styles.topTitleCol}>
@@ -419,21 +563,21 @@ export const HeritageDetailModal: React.FC<HeritageDetailModalProps> = ({
           ]}
           hitSlop={{ top: 10, right: 10, bottom: 10, left: 10 }}
           accessibilityRole="button"
-          accessibilityLabel="Đóng chi tiết di tích"
+          accessibilityLabel={detailCopy.closeA11y}
         >
           <X size={19} color={COLORS.ink} strokeWidth={2.3} />
         </Pressable>
       </View>
 
-      {/* Clean Soft Jade Segmented Tab Bar (4 tabs: Thuyết minh | Ẩm thực | Tư liệu | Đánh giá) */}
+      {/* Clean Soft Jade Segmented Tab Bar */}
       <View style={styles.tabsOuter}>
         <View style={styles.tabsBar}>
           {(
             [
-              { id: 'overview', label: 'Thuyết minh', icon: Headphones },
-              { id: 'dining', label: 'Ẩm thực', icon: Utensils },
-              { id: 'media', label: 'Tư liệu', icon: ImageIcon },
-              { id: 'reviews', label: 'Đánh giá', icon: Star },
+              { id: 'overview', label: detailCopy.tabs.overview, icon: Headphones },
+              { id: 'dining', label: detailCopy.tabs.dining, icon: Utensils },
+              { id: 'media', label: detailCopy.tabs.media, icon: ImageIcon },
+              { id: 'reviews', label: detailCopy.tabs.reviews, icon: Star },
             ] as const
           ).map((tab) => {
             const active = activeTab === tab.id;
@@ -484,11 +628,11 @@ export const HeritageDetailModal: React.FC<HeritageDetailModalProps> = ({
             <View style={styles.heroTopRow}>
               {site.unescoRecognized ? (
                 <View style={styles.heroBadge} pointerEvents="none">
-                  <Text style={styles.heroBadgeText}>Di sản UNESCO</Text>
+                  <Text style={styles.heroBadgeText}>{detailCopy.unescoBadge}</Text>
                 </View>
               ) : site.nationalSpecialMonument ? (
                 <View style={styles.heroBadgeAccent} pointerEvents="none">
-                  <Text style={styles.heroBadgeText}>Di tích QG Đặc biệt</Text>
+                  <Text style={styles.heroBadgeText}>{detailCopy.nationalBadge}</Text>
                 </View>
               ) : (
                 <View />
@@ -545,7 +689,7 @@ export const HeritageDetailModal: React.FC<HeritageDetailModalProps> = ({
             <View style={styles.heroMetaStripItemRight}>
               <Ticket size={13} color={COLORS.inkMuted} strokeWidth={1.9} />
               <Text style={styles.heroMetaStripMuted} numberOfLines={1}>
-                {site.ticketPrice || 'Miễn phí'}
+                {site.ticketPrice || detailCopy.freeEntry}
               </Text>
             </View>
           </View>
@@ -572,7 +716,7 @@ export const HeritageDetailModal: React.FC<HeritageDetailModalProps> = ({
                 <Clock size={14} color={COLORS.accentDeep} strokeWidth={2} />
               </View>
               <View style={styles.practicalTextCol}>
-                <Text style={styles.practicalLabel}>Giờ mở cửa</Text>
+                <Text style={styles.practicalLabel}>{detailCopy.openingHoursLabel}</Text>
                 <Text style={styles.practicalValue}>
                   {localized.openingHours || '07:00 – 18:00'}
                 </Text>
@@ -586,9 +730,9 @@ export const HeritageDetailModal: React.FC<HeritageDetailModalProps> = ({
                 <Ticket size={14} color={COLORS.accentDeep} strokeWidth={2} />
               </View>
               <View style={styles.practicalTextCol}>
-                <Text style={styles.practicalLabel}>Giá vé tham khảo</Text>
+                <Text style={styles.practicalLabel}>{detailCopy.ticketLabel}</Text>
                 <Text style={styles.practicalValue}>
-                  {site.ticketPrice || 'Miễn phí tham quan'}
+                  {site.ticketPrice || detailCopy.freeEntry}
                 </Text>
               </View>
             </View>
@@ -601,7 +745,7 @@ export const HeritageDetailModal: React.FC<HeritageDetailModalProps> = ({
                     <MapPin size={14} color={COLORS.accentDeep} strokeWidth={2} />
                   </View>
                   <View style={styles.practicalTextCol}>
-                    <Text style={styles.practicalLabel}>Địa chỉ</Text>
+                    <Text style={styles.practicalLabel}>{detailCopy.addressLabel}</Text>
                     <Text style={styles.practicalValue}>{site.address}</Text>
                   </View>
                 </View>
@@ -616,18 +760,14 @@ export const HeritageDetailModal: React.FC<HeritageDetailModalProps> = ({
               style={styles.introAccordionHeader}
               activeOpacity={0.78}
               accessibilityRole="button"
-              accessibilityLabel={
-                showIntroDetails
-                  ? 'Ẩn giới thiệu và điểm nhấn kiến trúc'
-                  : 'Xem giới thiệu và điểm nhấn kiến trúc'
-              }
+              accessibilityLabel={detailCopy.introHeading}
             >
               <Text style={styles.cardEyebrow}>
-                GIỚI THIỆU &amp; ĐIỂM NHẤN KIẾN TRÚC
+                {detailCopy.introHeading}
               </Text>
               <View style={styles.introAccordionPill}>
                 <Text style={styles.introAccordionPillText}>
-                  {showIntroDetails ? 'Ẩn' : 'Xem'}
+                  {showIntroDetails ? detailCopy.hideBtn : detailCopy.showBtn}
                 </Text>
                 {showIntroDetails ? (
                   <ChevronUp
@@ -1235,8 +1375,8 @@ export const HeritageDetailModal: React.FC<HeritageDetailModalProps> = ({
                   </Text>
                   <Text style={styles.miniAudioSub} numberOfLines={1}>
                     {audioSnapshot.playState === 'playing'
-                      ? 'Đang phát thuyết minh'
-                      : 'Đang tạm dừng'}{' '}
+                      ? detailCopy.playingAudio
+                      : detailCopy.pausedAudio}{' '}
                     ·{' '}
                     {audioSnapshot.durationSeconds > 0
                       ? `${formatAudioClock(
@@ -1305,19 +1445,19 @@ export const HeritageDetailModal: React.FC<HeritageDetailModalProps> = ({
             activeOpacity={0.85}
           >
             <Navigation size={15} color={COLORS.onAccent} strokeWidth={2.2} />
-            <Text style={styles.footerPrimaryText}>Dẫn đường</Text>
+            <Text style={styles.footerPrimaryText}>{detailCopy.directionsCta}</Text>
           </TouchableOpacity>
 
           {visitedRecord ? (
             <View
               style={styles.footerReviewedPill}
-              accessibilityLabel={`Bạn đã đánh giá địa điểm này ${(
+              accessibilityLabel={`${detailCopy.checkedInPrefix} ${(
                 visitedRecord.userRating || 5
-              ).toFixed(1)} sao`}
+              ).toFixed(1)}`}
             >
               <Check size={15} color={COLORS.accentDeep} strokeWidth={2.4} />
               <Text style={styles.footerReviewedText} numberOfLines={1}>
-                Đã đánh giá · {(visitedRecord.userRating || 5).toFixed(1)}★
+                {detailCopy.checkedInPrefix} · {(visitedRecord.userRating || 5).toFixed(1)}★
               </Text>
             </View>
           ) : (
@@ -1327,7 +1467,7 @@ export const HeritageDetailModal: React.FC<HeritageDetailModalProps> = ({
               activeOpacity={0.8}
             >
               <Camera size={15} color={COLORS.accentDeep} strokeWidth={2} />
-              <Text style={styles.footerSecondaryText}>Đánh giá</Text>
+              <Text style={styles.footerSecondaryText}>{detailCopy.checkInCta}</Text>
             </TouchableOpacity>
           )}
         </View>

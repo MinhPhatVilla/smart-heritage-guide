@@ -3050,6 +3050,124 @@ function renderStepIcon(maneuverType: RouteStep['maneuverType']) {
   }
 }
 
+interface MapUiCopy {
+  mapScope: string;
+  hcmcLabel: string;
+  vietnamLabel: string;
+  fitAllSites: string;
+  lightingPrefix: string;
+  changeToken: string;
+  addToken: string;
+  recenter3D: string;
+  routingLoading: string;
+  simulating: string;
+  simulateWalk: string;
+  simulateBike: string;
+  simulateCar: string;
+  arrivedCheckIn: string;
+  stepsTitle: (count: number) => string;
+  stepsShort: (count: number) => string;
+  modes: Record<TravelMode, string>;
+}
+
+const MAP_UI_COPY: Record<SupportedLanguage, MapUiCopy> = {
+  vi: {
+    mapScope: 'Phạm vi bản đồ',
+    hcmcLabel: 'TP.HCM',
+    vietnamLabel: 'Việt Nam',
+    fitAllSites: 'Xem toàn cảnh di sản',
+    lightingPrefix: 'Ánh sáng',
+    changeToken: 'Đổi Mapbox Token',
+    addToken: 'Nhập Mapbox Token',
+    recenter3D: 'Bám theo hướng đi 3D',
+    routingLoading: 'Đang tính lộ trình trên bản đồ…',
+    simulating: 'Đang di chuyển…',
+    simulateWalk: 'Mô phỏng đi bộ',
+    simulateBike: 'Mô phỏng xe máy',
+    simulateCar: 'Mô phỏng ô tô',
+    arrivedCheckIn: 'Đã đến · Check-in',
+    stepsTitle: (n) => `Chỉ dẫn từng chặng (${n} bước)`,
+    stepsShort: (n) => `${n} bước`,
+    modes: { walking: 'Đi bộ', motorbike: 'Xe máy', car: 'Ô tô' },
+  },
+  en: {
+    mapScope: 'Map area',
+    hcmcLabel: 'HCMC',
+    vietnamLabel: 'Vietnam',
+    fitAllSites: 'View all sites',
+    lightingPrefix: 'Lighting',
+    changeToken: 'Change Mapbox Token',
+    addToken: 'Add Mapbox Token',
+    recenter3D: 'Recenter 3D',
+    routingLoading: 'Calculating route…',
+    simulating: 'Moving…',
+    simulateWalk: 'Preview walk',
+    simulateBike: 'Preview scooter',
+    simulateCar: 'Preview drive',
+    arrivedCheckIn: 'Arrived · Check in',
+    stepsTitle: (n) => `Turn-by-turn (${n} steps)`,
+    stepsShort: (n) => `${n} steps`,
+    modes: { walking: 'Walk', motorbike: 'Scooter', car: 'Car' },
+  },
+  fr: {
+    mapScope: 'Zone de carte',
+    hcmcLabel: 'HCMC',
+    vietnamLabel: 'Vietnam',
+    fitAllSites: 'Voir tous les sites',
+    lightingPrefix: 'Éclairage',
+    changeToken: 'Changer le token Mapbox',
+    addToken: 'Ajouter un token Mapbox',
+    recenter3D: 'Recentrer 3D',
+    routingLoading: 'Calcul de l’itinéraire…',
+    simulating: 'En cours…',
+    simulateWalk: 'Simuler à pied',
+    simulateBike: 'Simuler scooter',
+    simulateCar: 'Simuler voiture',
+    arrivedCheckIn: 'Arrivé · Check-in',
+    stepsTitle: (n) => `Étapes (${n})`,
+    stepsShort: (n) => `${n} étapes`,
+    modes: { walking: 'À pied', motorbike: 'Scooter', car: 'Voiture' },
+  },
+  zh: {
+    mapScope: '地图范围',
+    hcmcLabel: '胡志明市',
+    vietnamLabel: '越南全境',
+    fitAllSites: '查看全部景点',
+    lightingPrefix: '光照',
+    changeToken: '更换 Mapbox 密钥',
+    addToken: '输入 Mapbox 密钥',
+    recenter3D: '回到 3D 导航视角',
+    routingLoading: '正在规划路线…',
+    simulating: '移动中…',
+    simulateWalk: '模拟步行',
+    simulateBike: '模拟摩托',
+    simulateCar: '模拟驾车',
+    arrivedCheckIn: '已到达 · 打卡',
+    stepsTitle: (n) => `分段导航（${n} 步）`,
+    stepsShort: (n) => `${n} 步`,
+    modes: { walking: '步行', motorbike: '摩托', car: '驾车' },
+  },
+  ja: {
+    mapScope: '表示エリア',
+    hcmcLabel: 'ホーチミン',
+    vietnamLabel: 'ベトナム',
+    fitAllSites: '全スポットを表示',
+    lightingPrefix: 'ライティング',
+    changeToken: 'Mapbox トークン変更',
+    addToken: 'Mapbox トークン入力',
+    recenter3D: '3D 視点に戻す',
+    routingLoading: 'ルートを計算中…',
+    simulating: '移動中…',
+    simulateWalk: '徒歩プレビュー',
+    simulateBike: 'バイクプレビュー',
+    simulateCar: '車プレビュー',
+    arrivedCheckIn: '到着 · チェックイン',
+    stepsTitle: (n) => `ルート案内（${n}ステップ）`,
+    stepsShort: (n) => `${n}件`,
+    modes: { walking: '徒歩', motorbike: 'バイク', car: '車' },
+  },
+};
+
 export const MapExplorer: React.FC<MapExplorerProps> = React.memo(({
   userLocation,
   userHeading = null,
@@ -3844,7 +3962,9 @@ export const MapExplorer: React.FC<MapExplorerProps> = React.memo(({
             <View style={styles.popoverDivider} />
             <View style={styles.stylePopoverHeader}>
               <Globe size={12} color={COLORS.inkMuted} />
-              <Text style={styles.stylePopoverTitle}>Phạm vi bản đồ</Text>
+              <Text style={styles.stylePopoverTitle}>
+                {(MAP_UI_COPY[selectedLanguage] || MAP_UI_COPY.vi).mapScope}
+              </Text>
             </View>
             <View style={{ flexDirection: 'row', gap: 5, paddingHorizontal: 4, paddingVertical: 4 }}>
               <TouchableOpacity
@@ -3865,8 +3985,9 @@ export const MapExplorer: React.FC<MapExplorerProps> = React.memo(({
                     styles.scopeSegText,
                     focusHcmcOnly && styles.scopeSegTextActive,
                   ]}
+                  numberOfLines={1}
                 >
-                  TP.HCM
+                  {(MAP_UI_COPY[selectedLanguage] || MAP_UI_COPY.vi).hcmcLabel}
                 </Text>
               </TouchableOpacity>
               <TouchableOpacity
@@ -3887,8 +4008,9 @@ export const MapExplorer: React.FC<MapExplorerProps> = React.memo(({
                     styles.scopeSegText,
                     !focusHcmcOnly && styles.scopeSegTextActive,
                   ]}
+                  numberOfLines={1}
                 >
-                  Việt Nam
+                  {(MAP_UI_COPY[selectedLanguage] || MAP_UI_COPY.vi).vietnamLabel}
                 </Text>
               </TouchableOpacity>
             </View>
@@ -3901,10 +4023,12 @@ export const MapExplorer: React.FC<MapExplorerProps> = React.memo(({
                 setShowStyleMenu(false);
               }}
               style={styles.tokenActionRow}
-              accessibilityLabel="Xem toàn cảnh các di tích"
+              accessibilityLabel={(MAP_UI_COPY[selectedLanguage] || MAP_UI_COPY.vi).fitAllSites}
             >
               <Maximize2 size={13.5} color={COLORS.ink} />
-              <Text style={styles.tokenActionText}>Xem toàn cảnh di sản</Text>
+              <Text style={styles.tokenActionText}>
+                {(MAP_UI_COPY[selectedLanguage] || MAP_UI_COPY.vi).fitAllSites}
+              </Text>
             </TouchableOpacity>
 
             {/* Lighting Control tucked inside Layers menu */}
@@ -3928,8 +4052,8 @@ export const MapExplorer: React.FC<MapExplorerProps> = React.memo(({
                   )}
                   <Text style={styles.tokenActionText} numberOfLines={1}>
                     {autoLightByTime
-                      ? `Ánh sáng: ${getLightPresetLabel(lightPreset)} (${clockLabel})`
-                      : `Ánh sáng: ${getLightPresetLabel(lightPreset)}`}
+                      ? `${(MAP_UI_COPY[selectedLanguage] || MAP_UI_COPY.vi).lightingPrefix}: ${getLightPresetLabel(lightPreset)} (${clockLabel})`
+                      : `${(MAP_UI_COPY[selectedLanguage] || MAP_UI_COPY.vi).lightingPrefix}: ${getLightPresetLabel(lightPreset)}`}
                   </Text>
                 </TouchableOpacity>
               </>
@@ -3943,7 +4067,9 @@ export const MapExplorer: React.FC<MapExplorerProps> = React.memo(({
             >
               <KeyRound size={13} color={COLORS.gpsBlue} />
               <Text style={styles.tokenActionText}>
-                {isMapboxActive ? 'Đổi Mapbox Token' : 'Nhập Mapbox Token'}
+                {isMapboxActive
+                  ? (MAP_UI_COPY[selectedLanguage] || MAP_UI_COPY.vi).changeToken
+                  : (MAP_UI_COPY[selectedLanguage] || MAP_UI_COPY.vi).addToken}
               </Text>
             </TouchableOpacity>
           </View>
@@ -3997,7 +4123,9 @@ export const MapExplorer: React.FC<MapExplorerProps> = React.memo(({
             style={styles.recenterNavBtn}
           >
             <Compass size={15} color={COLORS.onAccent} />
-            <Text style={styles.recenterNavText}>Bám theo hướng đi 3D</Text>
+            <Text style={styles.recenterNavText}>
+              {(MAP_UI_COPY[selectedLanguage] || MAP_UI_COPY.vi).recenter3D}
+            </Text>
           </TouchableOpacity>
         </View>
       )}
@@ -4008,7 +4136,7 @@ export const MapExplorer: React.FC<MapExplorerProps> = React.memo(({
           <View style={styles.loadingPill}>
             <ActivityIndicator size="small" color={COLORS.accentDeep} />
             <Text style={styles.loadingText}>
-              Đang tính lộ trình đi bộ trên bản đồ…
+              {(MAP_UI_COPY[selectedLanguage] || MAP_UI_COPY.vi).routingLoading}
             </Text>
           </View>
         </View>
@@ -4237,7 +4365,7 @@ export const MapExplorer: React.FC<MapExplorerProps> = React.memo(({
                           active && styles.travelModeChipTextActive,
                         ]}
                       >
-                        {opt.shortLabel}
+                        {(MAP_UI_COPY[selectedLanguage] || MAP_UI_COPY.vi).modes[opt.id] || opt.shortLabel}
                       </Text>
                     </TouchableOpacity>
                   );
@@ -4258,12 +4386,12 @@ export const MapExplorer: React.FC<MapExplorerProps> = React.memo(({
                 <Play size={13} color={COLORS.ink} fill={COLORS.ink} />
                 <Text style={styles.navSecondaryBtnText} numberOfLines={1}>
                   {isSimulatingWalk
-                    ? 'Đang di chuyển…'
+                    ? (MAP_UI_COPY[selectedLanguage] || MAP_UI_COPY.vi).simulating
                     : (activeRoute.travelMode || travelMode) === 'walking'
-                      ? 'Mô phỏng đi bộ'
+                      ? (MAP_UI_COPY[selectedLanguage] || MAP_UI_COPY.vi).simulateWalk
                       : (activeRoute.travelMode || travelMode) === 'motorbike'
-                        ? 'Mô phỏng xe máy'
-                        : 'Mô phỏng ô tô'}
+                        ? (MAP_UI_COPY[selectedLanguage] || MAP_UI_COPY.vi).simulateBike
+                        : (MAP_UI_COPY[selectedLanguage] || MAP_UI_COPY.vi).simulateCar}
                 </Text>
               </TouchableOpacity>
 
@@ -4275,7 +4403,7 @@ export const MapExplorer: React.FC<MapExplorerProps> = React.memo(({
                 >
                   <Check size={14} color={COLORS.onAccent} />
                   <Text style={styles.navPrimaryBtnText} numberOfLines={1}>
-                    Đã đến · Check-in
+                    {(MAP_UI_COPY[selectedLanguage] || MAP_UI_COPY.vi).arrivedCheckIn}
                   </Text>
                 </TouchableOpacity>
               )}
@@ -4284,7 +4412,7 @@ export const MapExplorer: React.FC<MapExplorerProps> = React.memo(({
                 activeOpacity={0.82}
                 onPress={handleOpenExternalOsmMaps}
                 style={styles.navExternalBtn}
-                accessibilityLabel="Mở tuyến trên OpenStreetMap"
+                accessibilityLabel="OpenStreetMap"
               >
                 <ExternalLink size={14} color={COLORS.ink} />
               </TouchableOpacity>
@@ -4301,13 +4429,13 @@ export const MapExplorer: React.FC<MapExplorerProps> = React.memo(({
                     {renderStepIcon(activeRoute.steps[0].maneuverType)}
                     <Text style={styles.stepsToggleTitle} numberOfLines={1}>
                       {stepsExpanded
-                        ? `Chỉ dẫn từng chặng (${activeRoute.steps.length} bước)`
+                        ? (MAP_UI_COPY[selectedLanguage] || MAP_UI_COPY.vi).stepsTitle(activeRoute.steps.length)
                         : activeRoute.steps[0].instruction}
                     </Text>
                   </View>
                   <View style={styles.stepsToggleRight}>
                     <Text style={styles.stepsCountChip}>
-                      {activeRoute.steps.length} bước
+                      {(MAP_UI_COPY[selectedLanguage] || MAP_UI_COPY.vi).stepsShort(activeRoute.steps.length)}
                     </Text>
                     {stepsExpanded ? (
                       <ChevronDown size={15} color={COLORS.inkMuted} />
