@@ -36,6 +36,7 @@ import { Text } from './Typography';
 import { BrandLogo } from './BrandLogo';
 import { WebHomePage, WebHomeAppTarget } from './WebHomePage';
 import { RecommendedForYouSection } from './RecommendedForYouSection';
+import { WebRankingView } from './WebRankingView';
 import {
   HeritageCategory,
   HeritageSite,
@@ -862,11 +863,13 @@ export const WebAppShell: React.FC<WebAppShellProps> = ({
         </View>
       )}
 
-      {/* ROUTE 5: PURE-WEB RANKING WORKSPACE */}
+      {/* ROUTE 5: PURE-WEB ARCHITECTURAL RANKING PAGE (0px) */}
       {activeRoute === 'ranking' && (
-        <View style={styles.subpageWorkspace}>
-          <View style={styles.subpageInner}>{renderRankingView()}</View>
-        </View>
+        <WebRankingView
+          authState={authState}
+          visitedRecords={visitedRecords}
+          onOpenAuth={onOpenAuth}
+        />
       )}
     </View>
   );
