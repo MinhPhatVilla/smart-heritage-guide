@@ -514,14 +514,7 @@ export const WebHomePage: React.FC<WebHomePageProps> = ({
           >
             {/* LEFT COLUMN: TYPOGRAPHY + CTAS + ARCHITECTURAL STATS GRID */}
             <View style={[styles.heroLeftCol, isDesktop && styles.heroLeftColDesktop]}>
-              <View style={styles.heroEyebrowBar} {...revealProps('left', 0)}>
-                <View style={styles.heroEyebrowAccent} />
-                <Text style={styles.heroEyebrowText}>
-                  HƯỚNG DẪN VIÊN DI SẢN THÔNG MINH · OFFLINE-FIRST
-                </Text>
-              </View>
-
-              <View {...revealProps('up', 1)}>
+              <View {...revealProps('up', 0)}>
                 <Text
                   style={[
                     styles.heroHeadline,
@@ -693,9 +686,8 @@ export const WebHomePage: React.FC<WebHomePageProps> = ({
               style={[styles.sectionHeaderSplit, isCompact && styles.sectionHeaderSplitCompact]}
             >
               <View style={styles.sectionHeaderMain} {...revealProps('left', 0)}>
-                <Text style={styles.sectionEyebrow}>01 / TRẢI NGHIỆM TRỌN VẸN</Text>
                 <Text style={styles.sectionTitle}>
-                  Mọi công cụ cho hành trình khám phá di sản trong một nền tảng
+                  Trải nghiệm trọn vẹn trong một nền tảng
                 </Text>
               </View>
               <View style={styles.sectionHeaderAside} {...revealProps('right', 1)}>
@@ -735,7 +727,6 @@ export const WebHomePage: React.FC<WebHomePageProps> = ({
                         </View>
                         <Text style={styles.featureIndexNum}>{item.num}</Text>
                       </View>
-                      <Text style={styles.featureEyebrow}>{item.eyebrow}</Text>
                       <Text style={styles.featureTitle}>{item.title}</Text>
                       <Text style={styles.featureDesc}>{item.desc}</Text>
                       <View style={styles.featureCtaBar}>
@@ -764,9 +755,8 @@ export const WebHomePage: React.FC<WebHomePageProps> = ({
               style={[styles.sectionHeaderSplit, isCompact && styles.sectionHeaderSplitCompact]}
             >
               <View style={styles.sectionHeaderMain} {...revealProps('left', 0)}>
-                <Text style={styles.sectionEyebrow}>02 / BỘ SƯU TẬP DI TÍCH TIÊU BIỂU</Text>
                 <Text style={styles.sectionTitle}>
-                  Những điểm đến văn hóa & kiến trúc không thể bỏ lỡ
+                  Di tích nổi bật
                 </Text>
               </View>
               <View {...revealProps('right', 1)}>
@@ -862,7 +852,6 @@ export const WebHomePage: React.FC<WebHomePageProps> = ({
         <View style={styles.stepsSectionBand}>
           <View style={styles.container}>
             <View style={styles.stepsHeader} {...revealProps('up', 0)}>
-              <Text style={styles.sectionEyebrow}>03 / QUY TRÌNH TRẢI NGHIỆM</Text>
               <Text style={styles.sectionTitle}>3 bước đơn giản cùng DiGo</Text>
             </View>
 
@@ -899,9 +888,8 @@ export const WebHomePage: React.FC<WebHomePageProps> = ({
           <View style={styles.container}>
             <View style={[styles.ctaBanner, isCompact && styles.ctaBannerCompact]}>
               <View style={styles.ctaBannerTextCol} {...revealProps('left', 0)}>
-                <Text style={styles.ctaBannerEyebrow}>BẮT ĐẦU HÀNH TRÌNH NGAY HÔM NAY</Text>
                 <Text style={styles.ctaBannerTitle}>
-                  Sẵn sàng khám phá di sản văn hóa Việt Nam theo cách hoàn toàn mới?
+                  Sẵn sàng khám phá di sản văn hóa Việt Nam?
                 </Text>
                 <Text style={styles.ctaBannerDesc}>
                   Mở ứng dụng trực tiếp trên trình duyệt hoặc dùng trợ lý AI lập lịch trình tham
@@ -944,8 +932,8 @@ export const WebHomePage: React.FC<WebHomePageProps> = ({
               <View style={styles.footerColBrand} {...revealProps('up', 1)}>
                 <BrandLogo variant="lockup" size={44} />
                 <Text style={styles.footerBrandDesc}>
-                  Nền tảng hướng dẫn viên di sản thông minh chuẩn Offline-First, kết hợp bản đồ 3D,
-                  thuyết minh âm thanh đa ngôn ngữ và trợ lý lịch trình AI.
+                  Nền tảng hướng dẫn viên di sản thông minh với bản đồ 3D, thuyết minh đa ngôn ngữ
+                  và gợi ý lịch trình tham quan.
                 </Text>
               </View>
 
@@ -993,7 +981,7 @@ export const WebHomePage: React.FC<WebHomePageProps> = ({
                 </View>
                 <View style={styles.footerBadgeRow}>
                   <ShieldCheck size={14} color={COLORS.accent} strokeWidth={2} />
-                  <Text style={styles.footerMetaText}>Hoạt động Offline-First & Cloud Sync</Text>
+                  <Text style={styles.footerMetaText}>Dùng mượt ngay cả khi ngoại tuyến</Text>
                 </View>
               </View>
             </View>

@@ -17,6 +17,7 @@ from app.services.recommendation_service import (
     WEIGHT_NOVELTY,
     WEIGHT_RATING,
     WEIGHT_STATUS,
+    WEIGHT_WEATHER,
     build_walking_tour,
     get_recommendations,
     plan_walking_tour,
@@ -225,7 +226,8 @@ def test_explainable_scoring_formula_and_multilingual_reasons():
         + WEIGHT_NOVELTY * bd.novelty_score
         + WEIGHT_CATEGORY * bd.category_score
         + WEIGHT_RATING * bd.rating_score
-        + WEIGHT_STATUS * bd.status_score,
+        + WEIGHT_STATUS * bd.status_score
+        + WEIGHT_WEATHER * bd.weather_score,
         4,
     )
     assert abs(unvisited_item.score - expected) <= 0.0002

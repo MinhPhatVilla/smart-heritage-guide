@@ -35,8 +35,13 @@ from app.schemas.dto import (
     TourPlanResponse,
     TourStopItem,
     TravelMode,
+    VenueType,
+    WeatherContextDTO,
+    WeatherSeverity,
 )
 from app.services.geo_service import (
+    MAX_LEG_DISTANCE_M,
+    MAX_TRAVEL_TIME_RATIO,
     estimate_travel_minutes,
     estimate_walking_minutes,
     filter_and_sort_by_distance,
@@ -44,12 +49,244 @@ from app.services.geo_service import (
     query_site_distances_postgis,
 )
 
-# Scoring weights (sum = 1.00)
-WEIGHT_DISTANCE = 0.30
-WEIGHT_NOVELTY = 0.25
-WEIGHT_CATEGORY = 0.20
-WEIGHT_RATING = 0.15
-WEIGHT_STATUS = 0.10
+# 6-Factor Explainable Scoring weights (each regime sums to 1.00)
+# Normal weather regime:
+WEIGHT_DISTANCE = 0.24
+WEIGHT_NOVELTY = 0.22
+WEIGHT_SIMILARITY = 0.22
+WEIGHT_CATEGORY = WEIGHT_SIMILARITY  # backward-compatible alias
+WEIGHT_RATING = 0.14
+WEIGHT_STATUS = 0.08
+WEIGHT_WEATHER = 0.10
+
+# Rain / Storm regime (indoor_preferred = True):
+RAIN_WEIGHT_DISTANCE = 0.18
+RAIN_WEIGHT_NOVELTY = 0.18
+RAIN_WEIGHT_SIMILARITY = 0.18
+RAIN_WEIGHT_RATING = 0.12
+RAIN_WEIGHT_STATUS = 0.06
+RAIN_WEIGHT_WEATHER = 0.28
+
+_INDOOR_KEYWORDS = (
+    "bảo tàng",
+    "museum",
+    "nhà hát",
+    "opera",
+    "bưu điện",
+    "post office",
+    "thư viện",
+    "library",
+    "triển lãm",
+    "gallery",
+    "phòng trưng bày",
+    "biệt động",
+    "nhà lưu niệm",
+)
+_OUTDOOR_KEYWORDS = (
+    "công viên",
+    "park",
+    "tượng đài",
+    "bến cảng",
+    "bến bạch đằng",
+    "phố đi bộ",
+    "rừng",
+    "sinh quyển",
+    "bãi biển",
+    "bãi đầm",
+    "địa đạo",
+    "vườn quốc gia",
+    "cầu",
+    "quảng trường",
+    "chợ nổi",
+)
+
+
+def classify_site_venue_type(site: Any) -> VenueType:
+    """Classify a heritage site as indoor, mixed, or outdoor consistently."""
+    explicit = getattr(site, "venue_type", None)
+    if explicit in ("indoor", "outdoor", "mixed"):
+        return explicit
+
+    category = str(getattr(site, "category", "")).lower()
+    name_vi = str(get_localized_site_field(site, "vi", "name", "")).lower()
+    name_en = str(get_localized_site_field(site, "en", "name", "")).lower()
+    text = f"{name_vi} {name_en}"
+
+    if category == "museum" or any(kw in text for kw in _INDOOR_KEYWORDS):
+        return "indoor"
+    if category == "ancient_town" or any(kw in text for kw in _OUTDOOR_KEYWORDS):
+        return "outdoor"
+    if category in ("imperial", "temple"):
+        return "mixed"
+    return "outdoor" if category == "monument" else "mixed"
+
+
+def _resolve_weather_severity(weather_context: Optional[WeatherContextDTO]) -> WeatherSeverity:
+    if weather_context is None:
+        return "normal"
+    if weather_context.severity in ("normal", "rain_caution", "severe_storm"):
+        return weather_context.severity
+    cond = (weather_context.condition_kind or "").lower()
+    rain_prob = max(
+        float(weather_context.rain_probability_percent or 0.0),
+        float(weather_context.next_3h_rain_max_percent or 0.0),
+    )
+    precip = float(weather_context.precipitation_mm or 0.0)
+    wind = float(weather_context.wind_speed_kmh or 0.0)
+    if cond == "storm" or precip >= 25.0 or wind >= 45.0 or (rain_prob >= 85.0 and precip >= 15.0):
+        return "severe_storm"
+    if cond == "rain" or weather_context.indoor_preferred or rain_prob >= 55.0 or precip >= 3.0:
+        return "rain_caution"
+    return "normal"
+
+
+def _compute_weather_score(
+    venue_type: VenueType,
+    weather_context: Optional[WeatherContextDTO],
+) -> tuple[float, WeatherSeverity, bool]:
+    severity = _resolve_weather_severity(weather_context)
+    if weather_context is None:
+        return (0.90, "normal", False)
+
+    indoor_mode = bool(weather_context.indoor_preferred) or severity in ("rain_caution", "severe_storm")
+    if indoor_mode:
+        if venue_type == "indoor":
+            return (1.0, severity, True)
+        if venue_type == "mixed":
+            return (0.55, severity, True)
+        return (0.08, severity, True)
+
+    apparent_c = float(weather_context.apparent_temperature_c or weather_context.temperature_c or 30.0)
+    uv = float(weather_context.uv_index or 0.0)
+    if apparent_c >= 36.0 or uv >= 8.0:
+        if venue_type == "indoor":
+            return (0.95, severity, False)
+        if venue_type == "mixed":
+            return (0.70, severity, False)
+        return (0.40, severity, False)
+
+    if venue_type == "outdoor":
+        return (0.95, severity, False)
+    if venue_type == "mixed":
+        return (0.90, severity, False)
+    return (0.85, severity, False)
+
+
+def _tokenize_text(text: str) -> set[str]:
+    cleaned = re.sub(r"[^\w\s]", " ", (text or "").lower())
+    return {tok for tok in cleaned.split() if len(tok) >= 3}
+
+
+def _build_user_interest_profile(
+    sites: Sequence[Any],
+    visited_site_ids: set[str],
+    language: SupportedLanguage,
+) -> dict[str, Any]:
+    """Build a journey-based interest vector from visited heritage sites."""
+    cat_counts: dict[str, int] = {}
+    era_tokens: set[str] = set()
+    districts: set[str] = set()
+    highlight_tokens: set[str] = set()
+    visited_by_cat: dict[str, str] = {}
+    visited_names: list[str] = []
+
+    for s in sites:
+        sid = str(getattr(s, "id", ""))
+        if sid not in visited_site_ids:
+            continue
+        cat = str(getattr(s, "category", ""))
+        name = get_localized_site_name(s, language)
+        visited_names.append(name)
+        if cat:
+            cat_counts[cat] = cat_counts.get(cat, 0) + 1
+            visited_by_cat.setdefault(cat, name)
+        dist = str(getattr(s, "district", "") or getattr(s, "city", "")).strip().lower()
+        if dist:
+            districts.add(dist)
+        era = str(get_localized_site_field(s, language, "historicalEra", ""))
+        era_tokens |= _tokenize_text(era)
+        highlights = get_localized_site_field(s, language, "architecturalHighlights", []) or []
+        if isinstance(highlights, list):
+            for hl in highlights:
+                highlight_tokens |= _tokenize_text(str(hl))
+
+    total_visited = sum(cat_counts.values())
+    cat_weights = (
+        {k: v / total_visited for k, v in cat_counts.items()} if total_visited > 0 else {}
+    )
+    return {
+        "cat_weights": cat_weights,
+        "era_tokens": era_tokens,
+        "districts": districts,
+        "highlight_tokens": highlight_tokens,
+        "visited_by_cat": visited_by_cat,
+        "visited_names": visited_names,
+    }
+
+
+def _compute_similarity_score(
+    site: Any,
+    *,
+    preferred_categories: set[str],
+    user_profile: dict[str, Any],
+    language: SupportedLanguage,
+) -> tuple[float, Optional[str], bool, bool]:
+    """Compute S_similarity in [0, 1] combining visited journey similarity & explicit preferences."""
+    site_cat = str(getattr(site, "category", ""))
+    cat_weights: dict[str, float] = user_profile.get("cat_weights", {})
+    visited_by_cat: dict[str, str] = user_profile.get("visited_by_cat", {})
+    has_journey = bool(cat_weights)
+
+    explicit_match = bool(preferred_categories and site_cat in preferred_categories)
+    inferred_match = bool(has_journey and site_cat in cat_weights)
+    similar_site_name: Optional[str] = visited_by_cat.get(site_cat)
+
+    if has_journey:
+        # 1. Category affinity (0.55)
+        cat_aff = min(1.0, cat_weights.get(site_cat, 0.0) * 1.45) if site_cat in cat_weights else 0.20
+        # 2. Historical era overlap (0.20)
+        site_era_tokens = _tokenize_text(
+            str(get_localized_site_field(site, language, "historicalEra", ""))
+        )
+        era_pool: set[str] = user_profile.get("era_tokens", set())
+        era_sim = (
+            len(site_era_tokens & era_pool) / max(1, len(site_era_tokens))
+            if site_era_tokens and era_pool
+            else 0.35
+        )
+        # 3. Architectural highlights overlap (0.15)
+        hl_list = get_localized_site_field(site, language, "architecturalHighlights", []) or []
+        site_hl_tokens: set[str] = set()
+        if isinstance(hl_list, list):
+            for hl in hl_list:
+                site_hl_tokens |= _tokenize_text(str(hl))
+        hl_pool: set[str] = user_profile.get("highlight_tokens", set())
+        hl_sim = (
+            len(site_hl_tokens & hl_pool) / max(1, min(len(site_hl_tokens), 6))
+            if site_hl_tokens and hl_pool
+            else 0.30
+        )
+        # 4. District/area affinity (0.10)
+        site_dist = str(getattr(site, "district", "") or getattr(site, "city", "")).strip().lower()
+        dist_sim = 1.0 if site_dist and site_dist in user_profile.get("districts", set()) else 0.35
+
+        journey_sim = 0.55 * cat_aff + 0.20 * min(1.0, era_sim) + 0.15 * min(1.0, hl_sim) + 0.10 * dist_sim
+        if preferred_categories:
+            pref_val = 1.0 if explicit_match else 0.35
+            score = 0.55 * journey_sim + 0.45 * pref_val
+        else:
+            score = journey_sim
+        return (max(0.0, min(1.0, score)), similar_site_name, explicit_match, inferred_match)
+
+    # Cold-start fallback when user has no visited sites yet
+    if preferred_categories:
+        score = 1.0 if explicit_match else 0.35
+        return (score, None, explicit_match, False)
+
+    unesco_bonus = 0.25 if getattr(site, "unesco_recognized", False) else (
+        0.18 if getattr(site, "national_special_monument", False) else 0.0
+    )
+    return (min(1.0, 0.62 + unesco_bonus), None, False, False)
 
 # Distance decay radius (meters)
 DISTANCE_DECAY_RADIUS_M = 3000.0
@@ -191,6 +428,9 @@ def _build_site_reasons(
     is_unvisited: bool,
     category_matched: bool,
     category_inferred: bool,
+    similar_site_name: Optional[str],
+    venue_type: VenueType,
+    weather_indoor_mode: bool,
     is_open: bool,
     language: SupportedLanguage,
 ) -> list[str]:
@@ -203,7 +443,41 @@ def _build_site_reasons(
     unesco = bool(getattr(site, "unesco_recognized", False))
     national = bool(getattr(site, "national_special_monument", False))
 
-    # 1. Distance reason
+    # 0. Weather-aware reason takes priority during rain/storm
+    if weather_indoor_mode and venue_type == "indoor":
+        reasons.append(
+            {
+                "vi": "Không gian trong nhà · Lý tưởng khi trời mưa/dông",
+                "en": "Indoor space · Ideal for rainy or stormy weather",
+                "fr": "Espace intérieur · Idéal par temps de pluie",
+                "zh": "室内展馆 · 雨天出行首选",
+                "ja": "屋内施設 · 雨天時の観光に最適",
+            }[language]
+        )
+    elif weather_indoor_mode and venue_type == "mixed":
+        reasons.append(
+            {
+                "vi": "Có khu vực mái che phù hợp khi thời tiết thay đổi",
+                "en": "Sheltered areas suitable for changing weather",
+                "fr": "Zones couvertes adaptées aux averses",
+                "zh": "设有室内遮蔽空间，适合多变天气",
+                "ja": "屋根付きエリアがあり天候変化に対応可能",
+            }[language]
+        )
+
+    # 1. Journey similarity reason
+    if similar_site_name and is_unvisited:
+        reasons.append(
+            {
+                "vi": f"Tương tự {similar_site_name} bạn đã ghé thăm",
+                "en": f"Similar to {similar_site_name} from your journey",
+                "fr": f"Similaire à {similar_site_name} que vous avez visité",
+                "zh": f"与您去过的「{similar_site_name}」风格相近",
+                "ja": f"訪れた「{similar_site_name}」に近い魅力",
+            }[language]
+        )
+
+    # 2. Distance reason
     if distance_m <= 600:
         reasons.append(
             {
@@ -225,8 +499,8 @@ def _build_site_reasons(
             }[language]
         )
 
-    # 2. Novelty reason
-    if is_unvisited:
+    # 3. Novelty reason
+    if is_unvisited and len(reasons) < 4:
         reasons.append(
             {
                 "vi": "Bạn chưa ghé thăm di tích này",
@@ -237,8 +511,8 @@ def _build_site_reasons(
             }[language]
         )
 
-    # 3. Category match reason
-    if category_matched:
+    # 4. Category match reason
+    if category_matched and len(reasons) < 4:
         reasons.append(
             {
                 "vi": f"Phù hợp sở thích {cat_label}",
@@ -248,7 +522,7 @@ def _build_site_reasons(
                 "ja": f"お好みのジャンル「{cat_label}」に一致",
             }[language]
         )
-    elif category_inferred:
+    elif category_inferred and not similar_site_name and len(reasons) < 4:
         reasons.append(
             {
                 "vi": f"Cùng chủ đề {cat_label} bạn thường khám phá",
@@ -349,31 +623,39 @@ def score_heritage_site(
     current_hour: float,
     language: SupportedLanguage = "vi",
     nearest_restaurant: Optional[RestaurantOut] = None,
+    user_profile: Optional[dict[str, Any]] = None,
+    weather_context: Optional[WeatherContextDTO] = None,
 ) -> RecommendedSiteItem:
-    """Compute explainable context-aware score S(i) in [0, 1] for a single heritage site."""
+    """Compute explainable 6-factor context-aware score S(i) in [0, 1] for a single heritage site."""
     # 1. Distance decay S_dist = exp(-d / R)
-    s_dist = math.exp(-max(0.0, distance_meters) / DISTANCE_DECAY_RADIUS_M)
+    safe_dist = max(0.0, float(distance_meters) if math.isfinite(distance_meters) else 5000.0)
+    s_dist = math.exp(-safe_dist / DISTANCE_DECAY_RADIUS_M)
 
     # 2. Novelty S_novelty
     is_unvisited = getattr(site, "id") not in visited_site_ids
     s_novelty = 1.0 if is_unvisited else 0.25
 
-    # 3. Category preference S_category
+    # 3. Journey Similarity & Category Preference S_similarity
     site_category = str(getattr(site, "category", ""))
-    category_matched = bool(preferred_categories and site_category in preferred_categories)
-    category_inferred = bool(
-        not preferred_categories and inferred_categories and site_category in inferred_categories
+    effective_profile = user_profile or {
+        "cat_weights": {c: 1.0 / max(1, len(inferred_categories)) for c in inferred_categories},
+        "era_tokens": set(),
+        "districts": set(),
+        "highlight_tokens": set(),
+        "visited_by_cat": {},
+        "visited_names": [],
+    }
+    s_similarity, similar_site_name, category_matched, category_inferred = _compute_similarity_score(
+        site,
+        preferred_categories=preferred_categories,
+        user_profile=effective_profile,
+        language=language,
     )
-    if preferred_categories:
-        s_category = 1.0 if category_matched else 0.35
-    elif inferred_categories:
-        s_category = 0.90 if category_inferred else 0.50
-    else:
-        s_category = 0.65
 
-    # 4. Bayesian rating S_rating
-    raw_rating = float(getattr(site, "rating", 4.5))
-    reviews = max(0, int(getattr(site, "review_count", 0)))
+    # 4. Bayesian rating S_rating (NaN-safe)
+    raw_val = getattr(site, "rating", 4.5)
+    raw_rating = float(raw_val) if raw_val is not None and math.isfinite(float(raw_val)) else 4.5
+    reviews = max(0, int(getattr(site, "review_count", 0) or 0))
     bayesian_rating = (
         BAYESIAN_PRIOR_WEIGHT * BAYESIAN_PRIOR_MEAN + reviews * raw_rating
     ) / (BAYESIAN_PRIOR_WEIGHT + reviews)
@@ -391,23 +673,41 @@ def score_heritage_site(
         s_status += 0.25
     s_status = max(0.0, min(1.0, s_status))
 
-    total_score = (
-        WEIGHT_DISTANCE * s_dist
-        + WEIGHT_NOVELTY * s_novelty
-        + WEIGHT_CATEGORY * s_category
-        + WEIGHT_RATING * s_rating
-        + WEIGHT_STATUS * s_status
-    )
+    # 6. Weather Suitability S_weather (dynamic weight regime)
+    venue_type = classify_site_venue_type(site)
+    s_weather, _, indoor_mode = _compute_weather_score(venue_type, weather_context)
+
+    if indoor_mode:
+        total_score = (
+            RAIN_WEIGHT_DISTANCE * s_dist
+            + RAIN_WEIGHT_NOVELTY * s_novelty
+            + RAIN_WEIGHT_SIMILARITY * s_similarity
+            + RAIN_WEIGHT_RATING * s_rating
+            + RAIN_WEIGHT_STATUS * s_status
+            + RAIN_WEIGHT_WEATHER * s_weather
+        )
+    else:
+        total_score = (
+            WEIGHT_DISTANCE * s_dist
+            + WEIGHT_NOVELTY * s_novelty
+            + WEIGHT_SIMILARITY * s_similarity
+            + WEIGHT_RATING * s_rating
+            + WEIGHT_STATUS * s_status
+            + WEIGHT_WEATHER * s_weather
+        )
     total_score = round(max(0.0, min(1.0, total_score)), 4)
 
-    walk_minutes = estimate_walking_minutes(distance_meters)
+    walk_minutes = estimate_walking_minutes(safe_dist)
     reasons = _build_site_reasons(
         site=site,
-        distance_m=distance_meters,
+        distance_m=safe_dist,
         walk_minutes=walk_minutes,
         is_unvisited=is_unvisited,
         category_matched=category_matched,
         category_inferred=category_inferred,
+        similar_site_name=similar_site_name,
+        venue_type=venue_type,
+        weather_indoor_mode=indoor_mode,
         is_open=is_open,
         language=language,
     )
@@ -418,21 +718,24 @@ def score_heritage_site(
         city=str(getattr(site, "city", "")),
         district=getattr(site, "district", None),
         category=site_category,
+        venue_type=venue_type,
         lat=float(getattr(site, "lat")),
         lng=float(getattr(site, "lng")),
         cover_image=str(getattr(site, "cover_image", "")),
         rating=raw_rating,
         review_count=reviews,
-        distance_meters=round(distance_meters, 2),
+        distance_meters=round(safe_dist, 2),
         estimated_walk_minutes=walk_minutes,
         recommended_visit_minutes=int(getattr(site, "recommended_visit_minutes", 45) or 45),
         score=total_score,
         score_breakdown=ScoreBreakdown(
             distance_score=round(s_dist, 4),
             novelty_score=round(s_novelty, 4),
-            category_score=round(s_category, 4),
+            category_score=round(s_similarity, 4),
+            similarity_score=round(s_similarity, 4),
             rating_score=round(s_rating, 4),
             status_score=round(s_status, 4),
+            weather_score=round(s_weather, 4),
         ),
         reasons=reasons,
         nearest_restaurant=nearest_restaurant,
@@ -452,10 +755,10 @@ def rank_heritage_sites(
     current_hour: Optional[float] = None,
     radius_m: Optional[float] = None,
     postgis_distances: Optional[dict[str, float]] = None,
+    weather_context: Optional[WeatherContextDTO] = None,
 ) -> RecommendationResponse:
-    """Pure-Python ranking & explanation pipeline operating over loaded sites & restaurants."""
+    """Pure-Python 6-factor ranking & explanation pipeline operating over loaded sites & restaurants."""
     if current_hour is None:
-        # Default to Vietnam local hour (UTC+7)
         vn_now = datetime.now(timezone(timedelta(hours=7)))
         hour_val = vn_now.hour + vn_now.minute / 60.0
     else:
@@ -463,21 +766,14 @@ def rank_heritage_sites(
 
     visited_set = set(visited_site_ids)
     pref_set = set(preferred_categories)
+    user_profile = _build_user_interest_profile(sites, visited_set, language)
+    inferred_cats: set[str] = set(user_profile.get("cat_weights", {}).keys())
 
-    # Infer preferred categories from visited history if explicit preferences are empty
-    inferred_cats: set[str] = set()
-    if not pref_set and visited_set:
-        for site in sites:
-            if getattr(site, "id") in visited_set:
-                inferred_cats.add(str(getattr(site, "category", "")))
-
-    # Group restaurants by site_id
     rests_by_site: dict[str, list[Any]] = {}
     for rest in restaurants:
         sid = str(getattr(rest, "site_id", ""))
         rests_by_site.setdefault(sid, []).append(rest)
 
-    # Distance calculation & optional radius filter
     site_dist_pairs = filter_and_sort_by_distance(
         sites,
         lat=lat,
@@ -511,13 +807,14 @@ def rank_heritage_sites(
             current_hour=hour_val,
             language=language,
             nearest_restaurant=nearest_rest_out,
+            user_profile=user_profile,
+            weather_context=weather_context,
         )
         scored_items.append(item)
 
     scored_items.sort(key=lambda x: (-x.score, x.distance_meters))
     top_items = scored_items[:max_results]
 
-    # Recommend top nearby restaurants tied to top recommended sites or close to origin
     top_site_ids = {item.site_id for item in top_items}
     candidate_rests: list[tuple[float, RestaurantOut]] = []
     seen_rest_ids: set[str] = set()
@@ -533,6 +830,16 @@ def rank_heritage_sites(
     candidate_rests.sort(key=lambda pair: -pair[0])
     recommended_restaurants = [pair[1] for pair in candidate_rests[:5]]
 
+    severity = _resolve_weather_severity(weather_context)
+    weather_adapted = severity in ("rain_caution", "severe_storm") or bool(
+        weather_context and weather_context.indoor_preferred
+    )
+    weather_advisory: Optional[str] = None
+    if severity == "severe_storm":
+        weather_advisory = "Cảnh báo mưa dông / thời tiết khắc nghiệt — Đã ưu tiên tối đa các công trình trong nhà an toàn."
+    elif weather_adapted:
+        weather_advisory = "Dự báo có mưa — Đã tự động ưu tiên các bảo tàng và di tích trong nhà."
+
     context_summary = _build_recommendation_summary(
         count=len(top_items),
         preferred_categories=list(pref_set),
@@ -544,6 +851,9 @@ def rank_heritage_sites(
         items=top_items,
         recommended_restaurants=recommended_restaurants,
         context_summary=context_summary,
+        weather_adapted=weather_adapted,
+        weather_severity=severity,
+        weather_advisory=weather_advisory,
     )
 
 
@@ -759,7 +1069,7 @@ def build_walking_tour(
     budget = int(req.available_minutes)
     start_min = float(req.start_hour * 60)
 
-    # Step 1: Score all sites using Pillar 1 explainable scorer
+    # Step 1: Score all sites using Pillar 1 6-factor explainable scorer (with weather awareness)
     rec_resp = rank_heritage_sites(
         sites,
         restaurants,
@@ -771,8 +1081,25 @@ def build_walking_tour(
         max_results=max(20, len(sites)),
         current_hour=float(req.start_hour),
         postgis_distances=postgis_distances,
+        weather_context=req.weather_context,
     )
     scored_candidates = rec_resp.items
+    weather_severity = rec_resp.weather_severity
+    weather_adapted = rec_resp.weather_adapted
+    weather_advisory = rec_resp.weather_advisory
+
+    # Strictly filter to user's explicitly selected categories when provided
+    if req.preferred_categories and scored_candidates:
+        pref_set = set(req.preferred_categories)
+        matched_cats = [c for c in scored_candidates if c.category in pref_set]
+        if matched_cats:
+            scored_candidates = matched_cats
+
+    # When rain/storm is forecasted, filter candidates to prefer indoor & mixed venues first
+    if weather_adapted and scored_candidates:
+        sheltered = [c for c in scored_candidates if c.venue_type in ("indoor", "mixed")]
+        if len(sheltered) >= 2:
+            scored_candidates = sheltered
 
     if not scored_candidates:
         return TourPlanResponse(
@@ -803,43 +1130,52 @@ def build_walking_tour(
     reserved_meal_budget = DEFAULT_MEAL_STAY_MINUTES + 6 if can_have_meal else 0
     heritage_budget = max(30, budget - reserved_meal_budget)
 
-    # Step 2: Time-constrained greedy selection of highest-value nearby candidates
+    # Step 2: Time & distance-constrained greedy selection of realistic nearby candidates
     selected: list[RecommendedSiteItem] = []
     remaining = list(scored_candidates)
     stay_overrides: dict[str, int] = {}
 
+    max_leg_m = MAX_LEG_DISTANCE_M.get(travel_mode, 3500.0)
+    max_travel_budget = max(20, int(round(budget * MAX_TRAVEL_TIME_RATIO)))
+
     curr_lat, curr_lng = origin
     used_minutes = 0
+    used_travel_minutes = 0
 
     while remaining and len(selected) < req.max_stops:
-        best_choice: Optional[tuple[float, RecommendedSiteItem, int]] = None
+        best_choice: Optional[tuple[float, RecommendedSiteItem, int, int]] = None
         for cand in remaining:
             d = haversine_meters(curr_lat, curr_lng, cand.lat, cand.lng)
+            if d > max_leg_m:
+                continue
             w_min = estimate_travel_minutes(d, travel_mode)
             v_min = cand.recommended_visit_minutes
             step_cost = w_min + v_min
             if used_minutes + step_cost > heritage_budget:
                 continue
+            if used_travel_minutes + w_min > max_travel_budget and len(selected) > 0:
+                continue
             # Value-density utility balancing explainable score and time compactness
             utility = cand.score / ((max(10, step_cost) / 30.0) ** 0.45)
             if best_choice is None or utility > best_choice[0]:
-                best_choice = (utility, cand, step_cost)
+                best_choice = (utility, cand, step_cost, w_min)
 
         if best_choice is None:
             break
-        _, chosen, step_cost = best_choice
+        _, chosen, step_cost, chosen_w_min = best_choice
         selected.append(chosen)
         remaining.remove(chosen)
         used_minutes += step_cost
+        used_travel_minutes += chosen_w_min
         curr_lat, curr_lng = chosen.lat, chosen.lng
 
     # If budget is very tight and nothing fit with default visit time (e.g. 30-40 min),
-    # select the closest high-scoring site and cap its visit duration to fit strictly within budget.
+    # select the closest high-scoring site within the realistic leg limit.
     if not selected:
         closest = min(scored_candidates, key=lambda c: (c.distance_meters, -c.score))
         walk_m = closest.distance_meters
         walk_min = estimate_travel_minutes(walk_m, travel_mode)
-        if walk_min < budget:
+        if walk_m <= max_leg_m and walk_min < budget:
             stay_overrides[closest.site_id] = max(10, min(closest.recommended_visit_minutes, budget - walk_min))
             selected.append(closest)
 
@@ -965,6 +1301,7 @@ def build_walking_tour(
                     site_id=obj.site_id,
                     name=obj.site_name,
                     category=obj.category,
+                    venue_type=obj.venue_type,
                     lat=stop_lat,
                     lng=stop_lng,
                     cover_image=obj.cover_image,
@@ -995,6 +1332,7 @@ def build_walking_tour(
                     site_id=str(obj.id),
                     name=str(obj.name),
                     category=str(getattr(obj, "cuisine", "cuisine")),
+                    venue_type="indoor",
                     lat=stop_lat,
                     lng=stop_lng,
                     cover_image=str(getattr(obj, "image_url", "")),
@@ -1039,6 +1377,10 @@ def build_walking_tour(
         route_polyline=polyline,
         meal_stop_included=meal_included,
         travel_mode=travel_mode,
+        target_date=req.target_date,
+        weather_adapted=weather_adapted,
+        weather_severity=weather_severity,
+        weather_advisory=weather_advisory,
         summary=summary,
     )
 
@@ -1159,6 +1501,7 @@ async def get_recommendations(
         current_hour=req.current_hour,
         radius_m=req.radius_m,
         postgis_distances=postgis_dists,
+        weather_context=req.weather_context,
     )
 
 

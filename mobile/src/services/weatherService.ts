@@ -40,6 +40,23 @@ export interface WeatherSnapshot {
   aiTourAdvice: WeatherAiTourAdvice;
 }
 
+export type WeatherSeverity = 'normal' | 'rain_caution' | 'severe_storm';
+
+export interface DailyWeatherForecast {
+  dateIso: string; // YYYY-MM-DD
+  labelVi: string; // e.g. "Hôm nay", "Ngày mai", "T4 · 16/12"
+  weatherCode: number;
+  conditionKind: WeatherConditionKind;
+  conditionLabelVi: string;
+  tempMaxC: number;
+  tempMinC: number;
+  rainProbabilityMaxPercent: number;
+  precipitationSumMm: number;
+  windSpeedMaxKmh: number;
+  uvIndexMax: number;
+  severity: WeatherSeverity;
+}
+
 export interface WeatherContextPayload {
   temperature_c: number;
   apparent_temperature_c: number;
@@ -49,6 +66,10 @@ export interface WeatherContextPayload {
   condition_kind: WeatherConditionKind;
   condition_label: string;
   indoor_preferred: boolean;
+  uv_index?: number;
+  wind_speed_kmh?: number;
+  precipitation_mm?: number;
+  severity?: WeatherSeverity;
 }
 
 interface OpenMeteoForecastResponse {
@@ -257,6 +278,15 @@ export function toWeatherContextPayload(
   snapshot: WeatherSnapshot | null | undefined
 ): WeatherContextPayload | undefined {
   if (!snapshot) return undefined;
+  const severity = classifyWeatherSeverity({
+    conditionKind: snapshot.conditionKind,
+    rainProbabilityMaxPercent: Math.max(
+      snapshot.rainProbabilityPercent,
+      snapshot.next3HoursRainMaxPercent
+    ),
+    precipitationSumMm: snapshot.precipitationMm,
+    windSpeedMaxKmh: snapshot.windSpeedKmh,
+  });
   return {
     temperature_c: snapshot.temperatureC,
     apparent_temperature_c: snapshot.apparentTemperatureC,
@@ -265,8 +295,235 @@ export function toWeatherContextPayload(
     next_3h_rain_max_percent: snapshot.next3HoursRainMaxPercent,
     condition_kind: snapshot.conditionKind,
     condition_label: snapshot.conditionLabelVi,
-    indoor_preferred: snapshot.aiTourAdvice.indoorPreferred,
+    indoor_preferred: snapshot.aiTourAdvice.indoorPreferred || severity !== 'normal',
+    uv_index: snapshot.uvIndex,
+    wind_speed_kmh: snapshot.windSpeedKmh,
+    precipitation_mm: snapshot.precipitationMm,
+    severity,
   };
+}
+
+export function classifyWeatherSeverity(params: {
+  conditionKind: WeatherConditionKind;
+  rainProbabilityMaxPercent: number;
+  precipitationSumMm: number;
+  windSpeedMaxKmh: number;
+}): WeatherSeverity {
+  if (
+    params.conditionKind === 'storm' ||
+    params.precipitationSumMm >= 25 ||
+    params.windSpeedMaxKmh >= 45 ||
+    (params.rainProbabilityMaxPercent >= 85 && params.precipitationSumMm >= 15)
+  ) {
+    return 'severe_storm';
+  }
+  if (
+    params.conditionKind === 'rain' ||
+    params.rainProbabilityMaxPercent >= 55 ||
+    params.precipitationSumMm >= 3
+  ) {
+    return 'rain_caution';
+  }
+  return 'normal';
+}
+
+export function formatDayLabelVi(dateIso: string, indexOffset?: number): string {
+  if (indexOffset === 0) return 'Hôm nay';
+  if (indexOffset === 1) return 'Ngày mai';
+  const parts = dateIso.split('-').map((p) => Number(p));
+  if (parts.length !== 3 || parts.some((n) => !Number.isFinite(n))) return dateIso;
+  const d = new Date(parts[0], parts[1] - 1, parts[2]);
+  const dayNames = ['CN', 'T2', 'T3', 'T4', 'T5', 'T6', 'T7'];
+  const dd = parts[2] < 10 ? `0${parts[2]}` : `${parts[2]}`;
+  const mm = parts[1] < 10 ? `0${parts[1]}` : `${parts[1]}`;
+  return `${dayNames[d.getDay()]} · ${dd}/${mm}`;
+}
+
+export function dailyForecastToWeatherContext(
+  day: DailyWeatherForecast
+): WeatherContextPayload {
+  const avgTemp = Math.round((day.tempMaxC + day.tempMinC) / 2);
+  return {
+    temperature_c: day.tempMaxC,
+    apparent_temperature_c: Math.max(day.tempMaxC, avgTemp + 2),
+    humidity_percent: day.severity === 'normal' ? 68 : 84,
+    rain_probability_percent: day.rainProbabilityMaxPercent,
+    next_3h_rain_max_percent: day.rainProbabilityMaxPercent,
+    condition_kind: day.conditionKind,
+    condition_label: day.conditionLabelVi,
+    indoor_preferred: day.severity !== 'normal',
+    uv_index: day.uvIndexMax,
+    wind_speed_kmh: day.windSpeedMaxKmh,
+    precipitation_mm: day.precipitationSumMm,
+    severity: day.severity,
+  };
+}
+
+export function findBestClearDay(
+  dailyForecasts: DailyWeatherForecast[],
+  afterDateIso?: string
+): DailyWeatherForecast | null {
+  if (!Array.isArray(dailyForecasts) || dailyForecasts.length === 0) return null;
+  const candidates = dailyForecasts.filter((d) =>
+    afterDateIso ? d.dateIso > afterDateIso : true
+  );
+  const pool = candidates.length > 0 ? candidates : dailyForecasts;
+
+  const normalDays = pool.filter((d) => d.severity === 'normal');
+  if (normalDays.length > 0) {
+    // Prefer the soonest clear day with low rain probability
+    return [...normalDays].sort(
+      (a, b) =>
+        a.rainProbabilityMaxPercent - b.rainProbabilityMaxPercent ||
+        a.dateIso.localeCompare(b.dateIso)
+    )[0];
+  }
+  // Fallback: least severe / lowest precipitation day
+  return [...pool].sort(
+    (a, b) =>
+      a.precipitationSumMm - b.precipitationSumMm ||
+      a.rainProbabilityMaxPercent - b.rainProbabilityMaxPercent
+  )[0];
+}
+
+interface OpenMeteoDailyResponse {
+  daily?: {
+    time?: string[];
+    weather_code?: number[];
+    temperature_2m_max?: number[];
+    temperature_2m_min?: number[];
+    precipitation_probability_max?: number[];
+    precipitation_sum?: number[];
+    wind_speed_10m_max?: number[];
+    uv_index_max?: number[];
+  };
+}
+
+export function buildFallbackSevenDayForecast(): DailyWeatherForecast[] {
+  const result: DailyWeatherForecast[] = [];
+  const base = new Date();
+  for (let i = 0; i < 7; i++) {
+    const d = new Date(base.getFullYear(), base.getMonth(), base.getDate() + i);
+    const yyyy = d.getFullYear();
+    const mm = d.getMonth() + 1 < 10 ? `0${d.getMonth() + 1}` : `${d.getMonth() + 1}`;
+    const dd = d.getDate() < 10 ? `0${d.getDate()}` : `${d.getDate()}`;
+    const dateIso = `${yyyy}-${mm}-${dd}`;
+    const code = i === 2 ? 61 : 1;
+    const { kind, labelVi } = classifyWeatherCondition(code);
+    const rainProb = i === 2 ? 65 : 20;
+    const precip = i === 2 ? 6.5 : 0.2;
+    const wind = i === 2 ? 22 : 12;
+    result.push({
+      dateIso,
+      labelVi: formatDayLabelVi(dateIso, i),
+      weatherCode: code,
+      conditionKind: kind,
+      conditionLabelVi: labelVi,
+      tempMaxC: i === 2 ? 30 : 33,
+      tempMinC: 25,
+      rainProbabilityMaxPercent: rainProb,
+      precipitationSumMm: precip,
+      windSpeedMaxKmh: wind,
+      uvIndexMax: i === 2 ? 4 : 7,
+      severity: classifyWeatherSeverity({
+        conditionKind: kind,
+        rainProbabilityMaxPercent: rainProb,
+        precipitationSumMm: precip,
+        windSpeedMaxKmh: wind,
+      }),
+    });
+  }
+  return result;
+}
+
+const DAILY_CACHE_TTL_MS = 10 * 60 * 1000;
+const dailyForecastCache = new Map<
+  string,
+  { expiresAt: number; data: DailyWeatherForecast[] }
+>();
+
+export async function fetchSevenDayForecast(
+  lat: number,
+  lng: number,
+  options?: { forceRefresh?: boolean }
+): Promise<DailyWeatherForecast[]> {
+  const key = cacheKeyForCoords(lat, lng);
+  const cached = dailyForecastCache.get(key);
+  if (!options?.forceRefresh && cached && cached.expiresAt > Date.now()) {
+    return cached.data;
+  }
+
+  const params = new URLSearchParams({
+    latitude: lat.toFixed(4),
+    longitude: lng.toFixed(4),
+    daily:
+      'weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,precipitation_sum,wind_speed_10m_max,uv_index_max',
+    forecast_days: '7',
+    timezone: 'auto',
+  });
+
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), 7000);
+
+  try {
+    const res = await fetch(
+      `https://api.open-meteo.com/v1/forecast?${params.toString()}`,
+      { signal: controller.signal }
+    );
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const json = (await res.json()) as OpenMeteoDailyResponse;
+    const d = json.daily;
+    const times = d?.time ?? [];
+    if (times.length === 0) throw new Error('Empty daily forecast');
+
+    const parsed: DailyWeatherForecast[] = times.map((dateIso, idx) => {
+      const code = Number(d?.weather_code?.[idx] ?? 1);
+      const { kind, labelVi } = classifyWeatherCondition(code);
+      const rainProb = Math.round(Number(d?.precipitation_probability_max?.[idx] ?? 20));
+      const precip = Number((Number(d?.precipitation_sum?.[idx] ?? 0)).toFixed(1));
+      const wind = Math.round(Number(d?.wind_speed_10m_max?.[idx] ?? 12));
+      const uv = Math.round(Number(d?.uv_index_max?.[idx] ?? 6));
+      return {
+        dateIso,
+        labelVi: formatDayLabelVi(dateIso, idx),
+        weatherCode: code,
+        conditionKind: kind,
+        conditionLabelVi: labelVi,
+        tempMaxC: Math.round(Number(d?.temperature_2m_max?.[idx] ?? 32)),
+        tempMinC: Math.round(Number(d?.temperature_2m_min?.[idx] ?? 25)),
+        rainProbabilityMaxPercent: rainProb,
+        precipitationSumMm: precip,
+        windSpeedMaxKmh: wind,
+        uvIndexMax: uv,
+        severity: classifyWeatherSeverity({
+          conditionKind: kind,
+          rainProbabilityMaxPercent: rainProb,
+          precipitationSumMm: precip,
+          windSpeedMaxKmh: wind,
+        }),
+      };
+    });
+
+    dailyForecastCache.set(key, {
+      expiresAt: Date.now() + DAILY_CACHE_TTL_MS,
+      data: parsed,
+    });
+    return parsed;
+  } catch {
+    if (cached) return cached.data;
+    return buildFallbackSevenDayForecast();
+  } finally {
+    clearTimeout(timeoutId);
+  }
+}
+
+export async function getWeatherForecastForDate(
+  lat: number,
+  lng: number,
+  targetDateIso: string
+): Promise<DailyWeatherForecast | null> {
+  const days = await fetchSevenDayForecast(lat, lng);
+  return days.find((d) => d.dateIso === targetDateIso) || days[0] || null;
 }
 
 export function buildFallbackWeatherSnapshot(

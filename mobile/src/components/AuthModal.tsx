@@ -237,48 +237,33 @@ export const AuthModal: React.FC<AuthModalProps> = ({
     .map((p) => p[0]?.toUpperCase() || '')
     .join('');
 
-  return (
-    <Modal
-      visible={visible}
-      animationType="slide"
-      presentationStyle="pageSheet"
-      onRequestClose={onClose}
-    >
-      <SafeAreaView style={styles.safeArea} edges={['top', 'bottom']}>
-        <KeyboardAvoidingView
-          style={styles.flex}
-          behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-        >
-          {/* Header */}
-          <View style={styles.header}>
-            <View style={styles.headerTextCol}>
-              <Text style={styles.eyebrow}>
-                {authState.isAuthenticated
-                  ? 'HỒ SƠ ĐỒNG BỘ CLOUD'
-                  : 'TÀI KHOẢN TÙY CHỌN · OFFLINE-FIRST'}
-              </Text>
-              <Text style={styles.headerTitle}>
-                {authState.isAuthenticated
-                  ? 'Tài khoản của bạn'
-                  : 'Đăng nhập & Đồng bộ'}
-              </Text>
-            </View>
-            <TouchableOpacity
-              onPress={onClose}
-              style={styles.closeBtn}
-              accessibilityLabel="Đóng tài khoản"
-              activeOpacity={0.75}
-            >
-              <X size={20} color={COLORS.ink} />
-            </TouchableOpacity>
-          </View>
+  const modalHeader = (
+    <View style={styles.header}>
+      <View style={styles.headerTextCol}>
+        <Text style={styles.headerTitle}>
+          {authState.isAuthenticated
+            ? 'Tài khoản của bạn'
+            : 'Đăng nhập'}
+        </Text>
+      </View>
+      <TouchableOpacity
+        onPress={onClose}
+        style={[styles.closeBtn, Platform.OS === 'web' && styles.webCloseBtn]}
+        accessibilityLabel="Đóng tài khoản"
+        activeOpacity={0.75}
+      >
+        <X size={20} color={COLORS.ink} />
+      </TouchableOpacity>
+    </View>
+  );
 
-          <ScrollView
-            style={styles.scroll}
-            contentContainerStyle={styles.scrollContent}
-            keyboardShouldPersistTaps="handled"
-            showsVerticalScrollIndicator={false}
-          >
+  const modalScrollBody = (
+    <ScrollView
+      style={Platform.OS === 'web' ? styles.webScroll : styles.scroll}
+      contentContainerStyle={styles.scrollContent}
+      keyboardShouldPersistTaps="handled"
+      showsVerticalScrollIndicator={Platform.OS === 'web'}
+    >
             {authState.isAuthenticated && profile ? (
               <View style={styles.section}>
                 {/* Profile Card */}
@@ -729,6 +714,47 @@ export const AuthModal: React.FC<AuthModalProps> = ({
               </View>
             )}
           </ScrollView>
+  );
+
+  if (Platform.OS === 'web') {
+    if (!visible) return null;
+    return (
+      <Modal
+        visible={visible}
+        transparent
+        animationType="fade"
+        onRequestClose={onClose}
+      >
+        <View style={styles.webBackdrop}>
+          <TouchableOpacity
+            style={styles.webBackdropDismiss}
+            activeOpacity={1}
+            onPress={onClose}
+            accessibilityLabel="Đóng hộp thoại đăng nhập"
+          />
+          <View style={styles.webDialogCard}>
+            {modalHeader}
+            {modalScrollBody}
+          </View>
+        </View>
+      </Modal>
+    );
+  }
+
+  return (
+    <Modal
+      visible={visible}
+      animationType="slide"
+      presentationStyle="pageSheet"
+      onRequestClose={onClose}
+    >
+      <SafeAreaView style={styles.safeArea} edges={['top', 'bottom']}>
+        <KeyboardAvoidingView
+          style={styles.flex}
+          behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+        >
+          {modalHeader}
+          {modalScrollBody}
         </KeyboardAvoidingView>
       </SafeAreaView>
     </Modal>
@@ -780,6 +806,47 @@ const styles = StyleSheet.create({
   },
   scroll: {
     flex: 1,
+  },
+  webBackdrop: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
+    width: '100%',
+    height: '100%',
+    backgroundColor: 'rgba(20, 46, 38, 0.48)',
+    alignItems: 'center',
+    justifyContent: 'center',
+    padding: 20,
+  },
+  webBackdropDismiss: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
+  },
+  webDialogCard: {
+    width: '100%',
+    maxWidth: 540,
+    maxHeight: '90%',
+    backgroundColor: COLORS.bg,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    borderRadius: 0,
+    overflow: 'hidden',
+    zIndex: 2,
+    ...SHADOWS.floating,
+  },
+  webCloseBtn: {
+    borderRadius: 0,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+  },
+  webScroll: {
+    flexGrow: 0,
+    flexShrink: 1,
   },
   scrollContent: {
     padding: SPACING.lg,

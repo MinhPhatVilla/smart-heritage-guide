@@ -31,13 +31,15 @@ export const BrandLogo: React.FC<BrandLogoProps> = ({
   const fontFamily = useSansFont ? ADMIN_SANS_FONT : SERIF_FONT;
 
   if (inverted && variant === 'lockup') {
+    const lockupWidth = Math.round(markSize * 3.4);
+    const lockupHeight = Math.round(lockupWidth * (1536 / 2752));
     return (
       <View style={style}>
         <Image
           source={DARK_LOCKUP}
           accessibilityLabel="DiGo"
           resizeMode="contain"
-          style={{ width: markSize * 4, aspectRatio: 2752 / 1536 }}
+          style={{ width: lockupWidth, height: lockupHeight }}
         />
       </View>
     );
