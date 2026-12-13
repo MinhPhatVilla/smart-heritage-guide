@@ -34,11 +34,9 @@ import {
   LocateFixed,
   MapPin,
   Maximize2,
-  Minus,
   Moon,
   Navigation,
   Play,
-  Plus,
   Star,
   Sun,
   Sunrise,
@@ -118,6 +116,20 @@ export interface MapExplorerProps {
   onCancelRoute: () => void;
   onMoveUserLocation: (lat: number, lng: number) => void;
   onDetectRealGps?: () => void;
+  externalFocusTarget?: {
+    lat: number;
+    lng: number;
+    zoom?: number;
+    seq: number;
+  } | null;
+  hideInternalSitePreview?: boolean;
+  onPinSelectSite?: (site: HeritageSite | null) => void;
+  topLeftOverlayOffset?: number;
+  topLeftOverlayLeft?: number;
+  topRightOverlayOffset?: number;
+  bottomRightOverlayOffset?: number;
+  showRestaurantsOverride?: boolean;
+  onToggleRestaurantsOverride?: (next: boolean) => void;
 }
 
 interface SerializedSiteMarker {
@@ -3063,6 +3075,15 @@ export const MapExplorer: React.FC<MapExplorerProps> = React.memo(({
   onCancelRoute,
   onMoveUserLocation,
   onDetectRealGps,
+  externalFocusTarget = null,
+  hideInternalSitePreview = false,
+  onPinSelectSite,
+  topLeftOverlayOffset,
+  topLeftOverlayLeft,
+  topRightOverlayOffset,
+  bottomRightOverlayOffset,
+  showRestaurantsOverride,
+  onToggleRestaurantsOverride,
 }) => {
   const [runtimeMapboxToken, setRuntimeMapboxToken] = useState<string>('');
   const [tokenLoaded, setTokenLoaded] = useState<boolean>(false);
@@ -3093,8 +3114,20 @@ export const MapExplorer: React.FC<MapExplorerProps> = React.memo(({
     const now = new Date();
     return `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
   });
-  const [showRestaurantsOnMap, setShowRestaurantsOnMap] =
+  const [showRestaurantsInternal, setShowRestaurantsInternal] =
     useState<boolean>(true);
+  const showRestaurantsOnMap =
+    typeof showRestaurantsOverride === 'boolean'
+      ? showRestaurantsOverride
+      : showRestaurantsInternal;
+  const handleToggleRestaurants = useCallback(() => {
+    const next = !showRestaurantsOnMap;
+    if (onToggleRestaurantsOverride) {
+      onToggleRestaurantsOverride(next);
+    } else {
+      setShowRestaurantsInternal(next);
+    }
+  }, [onToggleRestaurantsOverride, showRestaurantsOnMap]);
   const [showStyleMenu, setShowStyleMenu] = useState<boolean>(false);
   const [tappedPlace, setTappedPlace] = useState<{
     name: string;
@@ -3343,6 +3376,24 @@ export const MapExplorer: React.FC<MapExplorerProps> = React.memo(({
     }
   }, [isVisible, isMapReady, sendToMap]);
 
+  // Cho phép thanh tìm kiếm nổi hoặc luồng GPS < 150m điều khiển camera FLY_TO mượt tới tọa độ chỉ định
+  const lastAppliedFocusSeqRef = useRef<number>(0);
+  useEffect(() => {
+    if (!externalFocusTarget || !isMapReady) return;
+    if (externalFocusTarget.seq === lastAppliedFocusSeqRef.current) return;
+    lastAppliedFocusSeqRef.current = externalFocusTarget.seq;
+    setIsFollowingNav(false);
+    sendToMap({
+      type: 'CMD',
+      command: {
+        type: 'FLY_TO',
+        lat: externalFocusTarget.lat,
+        lng: externalFocusTarget.lng,
+        zoom: externalFocusTarget.zoom ?? 16.5,
+      },
+    });
+  }, [externalFocusTarget, isMapReady, sendToMap]);
+
   const handleIframeLoad = useCallback(() => {
     setIsMapReady(true);
     if (latestPayloadRef.current) {
@@ -3383,6 +3434,7 @@ export const MapExplorer: React.FC<MapExplorerProps> = React.memo(({
             setTappedPlace(null);
             setFocusedRestaurant(null);
             setFocusedSite(matched);
+            onPinSelectSite?.(matched);
           }
           break;
         }
@@ -3395,6 +3447,7 @@ export const MapExplorer: React.FC<MapExplorerProps> = React.memo(({
             setShowStyleMenu(false);
             setTappedPlace(null);
             setFocusedSite(null);
+            onPinSelectSite?.(null);
             setFocusedRestaurant({ restaurant, parentSite });
           }
           break;
@@ -3402,6 +3455,7 @@ export const MapExplorer: React.FC<MapExplorerProps> = React.memo(({
         case 'MAP_CLICK':
           setShowStyleMenu(false);
           setFocusedSite(null);
+          onPinSelectSite?.(null);
           setFocusedRestaurant(null);
           if (msg.placeName) {
             setTappedPlace({
@@ -3430,7 +3484,7 @@ export const MapExplorer: React.FC<MapExplorerProps> = React.memo(({
           break;
       }
     },
-    [mapId, sites, onMoveUserLocation]
+    [mapId, sites, onMoveUserLocation, onPinSelectSite]
   );
 
   useEffect(() => {
@@ -3482,14 +3536,6 @@ export const MapExplorer: React.FC<MapExplorerProps> = React.memo(({
     onDetectRealGps?.();
     sendToMap({ type: 'CMD', command: { type: 'CENTER_USER' } });
   }, [activeRoute, handleRecenterNav3D, onDetectRealGps, sendToMap]);
-
-  const handleZoomIn = useCallback(() => {
-    sendToMap({ type: 'CMD', command: { type: 'ZOOM_IN' } });
-  }, [sendToMap]);
-
-  const handleZoomOut = useCallback(() => {
-    sendToMap({ type: 'CMD', command: { type: 'ZOOM_OUT' } });
-  }, [sendToMap]);
 
   const handleToggle3D = useCallback(() => {
     setIs3DView((prev) => {
@@ -3678,105 +3724,20 @@ export const MapExplorer: React.FC<MapExplorerProps> = React.memo(({
         )}
       </View>
 
-      {/* Top-Left Region Scope Switcher (TP.HCM · sương mờ tỉnh lân cận vs Việt Nam) + Realtime Clock Pill */}
-      <View style={styles.topLeftPlaceWrap} pointerEvents="box-none">
-        {!activeRoute && (
-          <View style={styles.topLeftRow} pointerEvents="box-none">
-            <View style={styles.scopeSegmentedPill}>
-              <TouchableOpacity
-                activeOpacity={0.82}
-                onPress={() => {
-                  onToggleFocusHcmcOnly?.(true);
-                  sendToMap({ type: 'CMD', command: { type: 'FIT_SCOPE', focusHcmcOnly: true } });
-                }}
-                style={[
-                  styles.scopeSegBtn,
-                  focusHcmcOnly && styles.scopeSegBtnActive,
-                ]}
-                accessibilityLabel="Chỉ hiển thị TP.HCM và làm mờ các tỉnh xung quanh"
-              >
-                <MapPin
-                  size={12}
-                  color={focusHcmcOnly ? COLORS.white : COLORS.inkMuted}
-                  strokeWidth={2.4}
-                />
-                <Text
-                  style={[
-                    styles.scopeSegText,
-                    focusHcmcOnly && styles.scopeSegTextActive,
-                  ]}
-                >
-                  TP.HCM
-                </Text>
-              </TouchableOpacity>
-              <TouchableOpacity
-                activeOpacity={0.82}
-                onPress={() => {
-                  onToggleFocusHcmcOnly?.(false);
-                  sendToMap({ type: 'CMD', command: { type: 'FIT_SCOPE', focusHcmcOnly: false } });
-                }}
-                style={[
-                  styles.scopeSegBtn,
-                  !focusHcmcOnly && styles.scopeSegBtnActive,
-                ]}
-                accessibilityLabel="Mở bản đồ toàn lãnh thổ Việt Nam"
-              >
-                <Globe
-                  size={12}
-                  color={!focusHcmcOnly ? COLORS.white : COLORS.inkMuted}
-                  strokeWidth={2.2}
-                />
-                <Text
-                  style={[
-                    styles.scopeSegText,
-                    !focusHcmcOnly && styles.scopeSegTextActive,
-                  ]}
-                >
-                  Việt Nam
-                </Text>
-              </TouchableOpacity>
-            </View>
-
-            {showLightButton && (
-              <TouchableOpacity
-                activeOpacity={0.82}
-                onPress={autoLightByTime ? handleCycleLightPreset : handleResumeRealtimeLight}
-                style={[
-                  styles.realtimeClockPill,
-                  lightPreset === 'night' && styles.realtimeClockPillNight,
-                ]}
-                accessibilityLabel={
-                  autoLightByTime
-                    ? `Ánh sáng realtime theo giờ ${clockLabel} (${getLightPresetLabel(lightPreset)}). Chạm để đổi thử khung giờ`
-                    : `Đang xem trước ${getLightPresetLabel(lightPreset)}. Chạm để quay về giờ thực tế`
-                }
-              >
-                {autoLightByTime && <View style={styles.realtimeClockDot} />}
-                {lightPreset === 'dawn' ? (
-                  <Sunrise size={12} color={COLORS.accentDeep} />
-                ) : lightPreset === 'day' ? (
-                  <Sun size={12} color={COLORS.amberStar} />
-                ) : lightPreset === 'dusk' ? (
-                  <Sunset size={12} color={COLORS.accentDeep} />
-                ) : (
-                  <Moon size={11.5} color="#FDE68A" />
-                )}
-                <Text
-                  style={[
-                    styles.realtimeClockText,
-                    lightPreset === 'night' && styles.realtimeClockTextNight,
-                  ]}
-                >
-                  {autoLightByTime
-                    ? `${clockLabel} · ${getLightPresetLabel(lightPreset)}`
-                    : `${getLightPresetLabel(lightPreset)} · Tự động`}
-                </Text>
-              </TouchableOpacity>
-            )}
-          </View>
-        )}
-
-        {tappedPlace && !activeRoute && !focusedSite && !focusedRestaurant && (
+      {/* Top-Left Tapped Place Indicator Only (Scope & Lighting moved cleanly into Layers popover) */}
+      {tappedPlace && !activeRoute && !focusedSite && !focusedRestaurant && (
+        <View
+          style={[
+            styles.topLeftPlaceWrap,
+            typeof topLeftOverlayOffset === 'number'
+              ? { top: topLeftOverlayOffset }
+              : null,
+            typeof topLeftOverlayLeft === 'number'
+              ? { left: topLeftOverlayLeft }
+              : null,
+          ]}
+          pointerEvents="box-none"
+        >
           <View style={styles.tappedPlacePill}>
             <MapPin size={13} color={COLORS.gpsBlue} />
             <Text style={styles.tappedPlaceText} numberOfLines={1}>
@@ -3789,11 +3750,19 @@ export const MapExplorer: React.FC<MapExplorerProps> = React.memo(({
               <X size={13} color={COLORS.inkMuted} />
             </TouchableOpacity>
           </View>
-        )}
-      </View>
+        </View>
+      )}
 
-      {/* Minimalist Unified Top-Right Frosted Glass Dock (Layers · 3D · Light · Food) */}
-      <View style={styles.topRightControls} pointerEvents="box-none">
+      {/* Apple Maps–Style Minimalist Top-Right Dock (Layers · 3D/2D Only) */}
+      <View
+        style={[
+          styles.topRightControls,
+          typeof topRightOverlayOffset === 'number'
+            ? { top: topRightOverlayOffset }
+            : null,
+        ]}
+        pointerEvents="box-none"
+      >
         <View style={styles.controlDock}>
           <TouchableOpacity
             activeOpacity={0.8}
@@ -3802,7 +3771,7 @@ export const MapExplorer: React.FC<MapExplorerProps> = React.memo(({
               styles.dockBtn,
               showStyleMenu && styles.dockBtnActive,
             ]}
-            accessibilityLabel="Chọn lớp bản đồ"
+            accessibilityLabel="Chọn lớp bản đồ và phạm vi hiển thị"
           >
             <Layers
               size={16}
@@ -3833,49 +3802,6 @@ export const MapExplorer: React.FC<MapExplorerProps> = React.memo(({
               </TouchableOpacity>
             </>
           )}
-
-          {showLightButton && (
-            <>
-              <View style={styles.dockDivider} />
-              <TouchableOpacity
-                activeOpacity={0.8}
-                onPress={handleCycleLightPreset}
-                style={styles.dockBtn}
-                accessibilityLabel={
-                  autoLightByTime
-                    ? `Ánh sáng tự động theo giờ thực tế (${getLightPresetLabel(lightPreset)})`
-                    : `Đang chọn thủ công: ${getLightPresetLabel(lightPreset)}`
-                }
-              >
-                {lightPreset === 'dawn' ? (
-                  <Sunrise size={16} color={COLORS.accentDeep} />
-                ) : lightPreset === 'day' ? (
-                  <Sun size={16} color={COLORS.amberStar} />
-                ) : lightPreset === 'dusk' ? (
-                  <Sunset size={16} color={COLORS.accentDeep} />
-                ) : (
-                  <Moon size={15} color={COLORS.ink} />
-                )}
-                {autoLightByTime && <View style={styles.realtimeLightDot} />}
-              </TouchableOpacity>
-            </>
-          )}
-
-          <View style={styles.dockDivider} />
-          <TouchableOpacity
-            activeOpacity={0.8}
-            onPress={() => setShowRestaurantsOnMap((prev) => !prev)}
-            style={[
-              styles.dockBtn,
-              showRestaurantsOnMap && styles.dockBtnActive,
-            ]}
-            accessibilityLabel="Hiện hoặc ẩn quán ăn quanh di tích"
-          >
-            <Utensils
-              size={15}
-              color={showRestaurantsOnMap ? COLORS.white : COLORS.ink}
-            />
-          </TouchableOpacity>
         </View>
 
         {showStyleMenu && (
@@ -3913,6 +3839,102 @@ export const MapExplorer: React.FC<MapExplorerProps> = React.memo(({
                 </TouchableOpacity>
               );
             })}
+
+            {/* Scope Switcher tucked cleanly inside Layers menu */}
+            <View style={styles.popoverDivider} />
+            <View style={styles.stylePopoverHeader}>
+              <Globe size={12} color={COLORS.inkMuted} />
+              <Text style={styles.stylePopoverTitle}>Phạm vi bản đồ</Text>
+            </View>
+            <View style={{ flexDirection: 'row', gap: 5, paddingHorizontal: 4, paddingVertical: 4 }}>
+              <TouchableOpacity
+                activeOpacity={0.82}
+                onPress={() => {
+                  onToggleFocusHcmcOnly?.(true);
+                  sendToMap({ type: 'CMD', command: { type: 'FIT_SCOPE', focusHcmcOnly: true } });
+                  setShowStyleMenu(false);
+                }}
+                style={[
+                  styles.scopeSegBtn,
+                  { flex: 1, justifyContent: 'center', backgroundColor: COLORS.surfaceMuted },
+                  focusHcmcOnly && styles.scopeSegBtnActive,
+                ]}
+              >
+                <Text
+                  style={[
+                    styles.scopeSegText,
+                    focusHcmcOnly && styles.scopeSegTextActive,
+                  ]}
+                >
+                  TP.HCM
+                </Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                activeOpacity={0.82}
+                onPress={() => {
+                  onToggleFocusHcmcOnly?.(false);
+                  sendToMap({ type: 'CMD', command: { type: 'FIT_SCOPE', focusHcmcOnly: false } });
+                  setShowStyleMenu(false);
+                }}
+                style={[
+                  styles.scopeSegBtn,
+                  { flex: 1, justifyContent: 'center', backgroundColor: COLORS.surfaceMuted },
+                  !focusHcmcOnly && styles.scopeSegBtnActive,
+                ]}
+              >
+                <Text
+                  style={[
+                    styles.scopeSegText,
+                    !focusHcmcOnly && styles.scopeSegTextActive,
+                  ]}
+                >
+                  Việt Nam
+                </Text>
+              </TouchableOpacity>
+            </View>
+
+            {/* Fit All Heritage Sites tucked neatly inside Layers menu */}
+            <TouchableOpacity
+              activeOpacity={0.8}
+              onPress={() => {
+                handleFitAllMarkers();
+                setShowStyleMenu(false);
+              }}
+              style={styles.tokenActionRow}
+              accessibilityLabel="Xem toàn cảnh các di tích"
+            >
+              <Maximize2 size={13.5} color={COLORS.ink} />
+              <Text style={styles.tokenActionText}>Xem toàn cảnh di sản</Text>
+            </TouchableOpacity>
+
+            {/* Lighting Control tucked inside Layers menu */}
+            {showLightButton && (
+              <>
+                <View style={styles.popoverDivider} />
+                <TouchableOpacity
+                  activeOpacity={0.8}
+                  onPress={handleCycleLightPreset}
+                  onLongPress={handleResumeRealtimeLight}
+                  style={styles.tokenActionRow}
+                >
+                  {lightPreset === 'dawn' ? (
+                    <Sunrise size={14} color={COLORS.accentDeep} />
+                  ) : lightPreset === 'day' ? (
+                    <Sun size={14} color={COLORS.amberStar} />
+                  ) : lightPreset === 'dusk' ? (
+                    <Sunset size={14} color={COLORS.accentDeep} />
+                  ) : (
+                    <Moon size={13.5} color={COLORS.ink} />
+                  )}
+                  <Text style={styles.tokenActionText} numberOfLines={1}>
+                    {autoLightByTime
+                      ? `Ánh sáng: ${getLightPresetLabel(lightPreset)} (${clockLabel})`
+                      : `Ánh sáng: ${getLightPresetLabel(lightPreset)}`}
+                  </Text>
+                </TouchableOpacity>
+              </>
+            )}
+
             <View style={styles.popoverDivider} />
             <TouchableOpacity
               activeOpacity={0.8}
@@ -3928,45 +3950,20 @@ export const MapExplorer: React.FC<MapExplorerProps> = React.memo(({
         )}
       </View>
 
-      {/* Minimalist Bottom-Right Controls (Unified Zoom/Fit Dock + GPS Anchor) */}
+      {/* Minimalist Bottom-Right GPS Anchor (Apple Maps Style — Native Pinch/Scroll Zoom) */}
       <View
         style={[
           styles.rightControls,
-          activeRoute || focusedSite || focusedRestaurant
+          activeRoute ||
+          (!hideInternalSitePreview && focusedSite) ||
+          focusedRestaurant
             ? styles.rightControlsRaised
-            : null,
+            : typeof bottomRightOverlayOffset === 'number'
+              ? { bottom: bottomRightOverlayOffset }
+              : null,
         ]}
         pointerEvents="box-none"
       >
-        <View style={styles.controlDock}>
-          <TouchableOpacity
-            activeOpacity={0.8}
-            onPress={handleZoomIn}
-            style={styles.dockBtn}
-            accessibilityLabel="Phóng to bản đồ"
-          >
-            <Plus size={16} color={COLORS.ink} />
-          </TouchableOpacity>
-          <View style={styles.dockDivider} />
-          <TouchableOpacity
-            activeOpacity={0.8}
-            onPress={handleZoomOut}
-            style={styles.dockBtn}
-            accessibilityLabel="Thu nhỏ bản đồ"
-          >
-            <Minus size={16} color={COLORS.ink} />
-          </TouchableOpacity>
-          <View style={styles.dockDivider} />
-          <TouchableOpacity
-            activeOpacity={0.8}
-            onPress={handleFitAllMarkers}
-            style={styles.dockBtn}
-            accessibilityLabel="Xem toàn cảnh các di tích"
-          >
-            <Maximize2 size={15} color={COLORS.ink} />
-          </TouchableOpacity>
-        </View>
-
         <TouchableOpacity
           activeOpacity={0.85}
           onPress={handleCenterOnGps}
@@ -3982,11 +3979,11 @@ export const MapExplorer: React.FC<MapExplorerProps> = React.memo(({
         >
           {activeRoute ? (
             <Compass
-              size={19}
+              size={20}
               color={isFollowingNav ? COLORS.onAccent : COLORS.accentDeep}
             />
           ) : (
-            <LocateFixed size={19} color={COLORS.ink} />
+            <LocateFixed size={20} color={COLORS.ink} strokeWidth={2} />
           )}
         </TouchableOpacity>
       </View>
@@ -4018,7 +4015,11 @@ export const MapExplorer: React.FC<MapExplorerProps> = React.memo(({
       )}
 
       {/* Focused Heritage Site Quick Card */}
-      {focusedSite && focusedSiteMetrics && !activeRoute && !isRoutingLoading && (
+      {!hideInternalSitePreview &&
+        focusedSite &&
+        focusedSiteMetrics &&
+        !activeRoute &&
+        !isRoutingLoading && (
         <View style={styles.bottomCardWrap} pointerEvents="box-none">
           <View style={styles.previewCard}>
             <View style={styles.previewCardRow}>
@@ -4621,10 +4622,10 @@ const styles = StyleSheet.create({
     marginHorizontal: 9,
   },
   roundControlBtn: {
-    width: 42,
-    height: 42,
-    borderRadius: 21,
-    backgroundColor: 'rgba(255, 255, 255, 0.95)',
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    backgroundColor: 'rgba(255, 255, 255, 0.96)',
     borderWidth: 1,
     borderColor: COLORS.border,
     alignItems: 'center',
