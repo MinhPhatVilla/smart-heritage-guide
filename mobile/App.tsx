@@ -1,3 +1,4 @@
+import { Text, TextInput } from './src/components/Typography';
 import React, {
   Suspense,
   useCallback,
@@ -18,13 +19,13 @@ import {
   ScrollView,
   StyleSheet,
   Switch,
-  Text,
-  TextInput,
   TouchableOpacity,
   View,
   useWindowDimensions,
 } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
+import { useFonts } from 'expo-font';
+import { GUEST_FONT_FAMILY } from './src/fonts';
 import * as Haptics from 'expo-haptics';
 import {
   SafeAreaProvider,
@@ -45,6 +46,7 @@ import {
   Footprints,
   Globe,
   Headphones,
+  Home,
   Landmark,
   LocateFixed,
   Map as MapIcon,
@@ -146,6 +148,11 @@ const LazyAdminWorkspaceShell = React.lazy(
   () => import('./src/components/admin/AdminWorkspaceShell')
 );
 
+// Code-split toàn bộ giao diện Web thuần: thiết bị Mobile native không tải bundle Web
+const LazyWebAppShell = React.lazy(
+  () => import('./src/components/WebAppShell')
+);
+
 type MainTab = 'explore' | 'map' | 'journey' | 'ranking';
 
 const PROXIMITY_TRIGGER_METERS = 150;
@@ -208,7 +215,31 @@ function SmartHeritageAppContent() {
   >('all');
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [searchFocused, setSearchFocused] = useState<boolean>(false);
-  const [activeTab, setActiveTab] = useState<MainTab>('explore');
+  const [activeTab, setActiveTab] = useState<MainTab>(() => {
+    if (Platform.OS === 'web' && typeof window !== 'undefined') {
+      const h = window.location?.hash;
+      if (h === '#map') return 'map';
+      if (h === '#journey') return 'journey';
+      if (h === '#ranking') return 'ranking';
+    }
+    return 'explore';
+  });
+  const [showWebHome, setShowWebHome] = useState<boolean>(() => {
+    if (Platform.OS !== 'web') return false;
+    if (typeof window !== 'undefined') {
+      const h = window.location?.hash;
+      if (
+        h === '#app' ||
+        h === '#explore' ||
+        h === '#map' ||
+        h === '#journey' ||
+        h === '#ranking'
+      ) {
+        return false;
+      }
+    }
+    return true;
+  });
   const [exploreSection, setExploreSection] = useState<'sites' | 'dining'>('sites');
   const [isMapMounted, setIsMapMounted] = useState<boolean>(false);
 
@@ -804,6 +835,65 @@ function SmartHeritageAppContent() {
     [stopGpsWatch, stopWalkSimulation]
   );
 
+  // Đồng bộ lịch sử hash (#home / #explore / #map / #journey / #ranking) trên Web
+  useEffect(() => {
+    if (Platform.OS !== 'web' || typeof window === 'undefined') return;
+    const onHashChange = () => {
+      const h = window.location.hash;
+      if (h === '#explore' || h === '#app') {
+        setActiveTab('explore');
+        setShowWebHome(false);
+      } else if (h === '#map') {
+        setActiveTab('map');
+        setIsMapMounted(true);
+        setShowWebHome(false);
+      } else if (h === '#journey') {
+        setActiveTab('journey');
+        setShowWebHome(false);
+      } else if (h === '#ranking') {
+        setActiveTab('ranking');
+        setShowWebHome(false);
+      } else {
+        setShowWebHome(true);
+      }
+    };
+    window.addEventListener('hashchange', onHashChange);
+    return () => window.removeEventListener('hashchange', onHashChange);
+  }, []);
+
+  const handleWebRouteChange = useCallback(
+    (route: 'home' | MainTab) => {
+      if (Platform.OS !== 'web') return;
+      setMenuPopoverVisible(false);
+      setSearchFocused(false);
+      if (route === 'home') {
+        setShowWebHome(true);
+      } else {
+        setActiveTab(route);
+        if (route === 'map') {
+          setIsMapMounted(true);
+        }
+        setShowWebHome(false);
+      }
+      if (typeof window !== 'undefined') {
+        const nextHash = `#${route}`;
+        if (window.location.hash !== nextHash) {
+          try {
+            window.history.pushState(null, '', nextHash);
+          } catch {
+            window.location.hash = nextHash;
+          }
+        }
+      }
+      triggerHaptic('selection');
+    },
+    []
+  );
+
+  const handleReturnToWebHome = useCallback(() => {
+    handleWebRouteChange('home');
+  }, [handleWebRouteChange]);
+
   const handleStartNavigationToSite = useCallback(
     async (site: HeritageSite, explicitMode?: TravelMode) => {
       stopWalkSimulation();
@@ -828,6 +918,16 @@ function SmartHeritageAppContent() {
       }
 
       setSelectedSite(null);
+      if (Platform.OS === 'web') {
+        setShowWebHome(false);
+        if (typeof window !== 'undefined' && window.location.hash !== '#app') {
+          try {
+            window.history.pushState(null, '', '#app');
+          } catch {
+            window.location.hash = '#app';
+          }
+        }
+      }
       setActiveTab('map');
       setIsRoutingLoading(true);
       triggerHaptic('light');
@@ -870,6 +970,16 @@ function SmartHeritageAppContent() {
       }
 
       setSelectedSite(null);
+      if (Platform.OS === 'web') {
+        setShowWebHome(false);
+        if (typeof window !== 'undefined' && window.location.hash !== '#app') {
+          try {
+            window.history.pushState(null, '', '#app');
+          } catch {
+            window.location.hash = '#app';
+          }
+        }
+      }
       setActiveTab('map');
       setIsRoutingLoading(true);
       triggerHaptic('light');
@@ -1800,6 +1910,7 @@ function SmartHeritageAppContent() {
             onLogout={handleLogout}
             onEnterUserPreview={() => {
               setAdminPreviewAsUser(true);
+              setShowWebHome(false);
               setActiveTab('explore');
               setToastMessage('Đang xem ứng dụng như Du khách.');
               triggerHaptic('selection');
@@ -1848,18 +1959,143 @@ function SmartHeritageAppContent() {
     <View style={styles.root}>
       <StatusBar style="dark" />
 
-      {/* Editorial 1-Line Header with BrandLogo Lockup */}
-      <View
-        style={[
-          styles.header,
-          { paddingTop: Math.max(insets.top, 8) + 4 },
-        ]}
-      >
-        <View style={styles.headerInner}>
-          <BrandLogo variant="lockup" size={34} />
+      {Platform.OS === 'web' ? (
+        <Suspense
+          fallback={
+            <View style={styles.adminLoadingBox}>
+              <ActivityIndicator size="small" color={COLORS.accent} />
+              <Text style={styles.adminLoadingText}>
+                Đang tải DiGo Web...
+              </Text>
+            </View>
+          }
+        >
+          <LazyWebAppShell
+            activeRoute={showWebHome ? 'home' : activeTab}
+            onChangeRoute={handleWebRouteChange}
+            sites={catalogSites}
+            visitedRecords={visitedRecords}
+            selectedLanguage={selectedLanguage}
+            userLocation={userLocation}
+            weather={weather}
+            authState={authState}
+            onSelectSite={(site) => {
+              setSelectedSiteInitialTab('overview');
+              setSelectedSite(site);
+            }}
+            onNavigateToSite={handleStartNavigationToSite}
+            onNavigateToRestaurant={handleNavigateToRestaurant}
+            onRequestPhotoCheckIn={handleRequestPhotoCheckIn}
+            onDetectRealGps={handleDetectRealGps}
+            onOpenSmartTour={() => setSmartTourVisible(true)}
+            onOpenAiChat={handleOpenGlobalAiChat}
+            onOpenAuth={() => setAuthModalVisible(true)}
+            onOpenWeather={() => setWeatherSheetVisible(true)}
+            onOpenSettings={() => setMenuPopoverVisible(true)}
+            renderMapView={() => (
+              <MapExplorer
+                isVisible={!showWebHome && activeTab === 'map'}
+                userLocation={userLocation}
+                userHeading={userHeading}
+                sites={mapSites}
+                selectedSiteId={selectedSite?.id || activeRoute?.targetId}
+                visitedRecords={visitedRecords}
+                selectedLanguage={selectedLanguage}
+                activeRoute={activeRoute}
+                travelMode={travelMode}
+                onChangeTravelMode={handleChangeTravelMode}
+                isRoutingLoading={isRoutingLoading}
+                activeWalkSeconds={activeWalkSeconds}
+                isSimulatingWalk={isSimulatingWalk}
+                searchRadiusMeters={searchRadiusMeters}
+                focusHcmcOnly={focusHcmcOnly}
+                onToggleFocusHcmcOnly={handleToggleFocusHcmcOnly}
+                onSelectSite={setSelectedSite}
+                onStartRouteToSite={handleStartNavigationToSite}
+                onStartRouteToRestaurant={handleNavigateToRestaurant}
+                onSimulateWalkAlongRoute={handleSimulateWalkAlongRoute}
+                onFinishWalkAndCheckIn={handleFinishWalkAndCheckIn}
+                onCancelRoute={handleCancelRoute}
+                onDetectRealGps={handleDetectRealGps}
+                onMoveUserLocation={handleMoveUserLocation}
+              />
+            )}
+            renderJourneyView={() => (
+              <JourneyAndRankingView
+                viewMode="journey"
+                records={visitedRecords}
+                allSites={catalogSites}
+                userLocation={userLocation}
+                selectedLanguage={selectedLanguage}
+                authState={authState}
+                isSyncing={isSyncingCloud}
+                onSelectSiteById={(siteId) => {
+                  const target = catalogSites.find((s) => s.id === siteId);
+                  if (target) {
+                    setSelectedSiteInitialTab('overview');
+                    setSelectedSite(target);
+                  }
+                }}
+                onOpenReviewsForSite={(siteId) => {
+                  const target = catalogSites.find((s) => s.id === siteId);
+                  if (target) {
+                    setSelectedSiteInitialTab('reviews');
+                    setSelectedSite(target);
+                  }
+                }}
+                onOpenCaptureForSite={(siteId) => {
+                  const target = catalogSites.find((s) => s.id === siteId);
+                  if (target) handleRequestPhotoCheckIn(target);
+                }}
+                onOpenAuthModal={() => setAuthModalVisible(true)}
+              />
+            )}
+            renderRankingView={() => (
+              <JourneyAndRankingView
+                viewMode="ranking"
+                records={visitedRecords}
+                allSites={catalogSites}
+                userLocation={userLocation}
+                selectedLanguage={selectedLanguage}
+                authState={authState}
+                isSyncing={isSyncingCloud}
+                onSelectSiteById={(siteId) => {
+                  const target = catalogSites.find((s) => s.id === siteId);
+                  if (target) {
+                    setSelectedSiteInitialTab('overview');
+                    setSelectedSite(target);
+                  }
+                }}
+                onOpenReviewsForSite={(siteId) => {
+                  const target = catalogSites.find((s) => s.id === siteId);
+                  if (target) {
+                    setSelectedSiteInitialTab('reviews');
+                    setSelectedSite(target);
+                  }
+                }}
+                onOpenCaptureForSite={(siteId) => {
+                  const target = catalogSites.find((s) => s.id === siteId);
+                  if (target) handleRequestPhotoCheckIn(target);
+                }}
+                onOpenAuthModal={() => setAuthModalVisible(true)}
+              />
+            )}
+          />
+        </Suspense>
+      ) : (
+        <>
+          {/* Editorial 1-Line Header with BrandLogo Lockup */}
+          <View
+            style={[
+              styles.header,
+              { paddingTop: Math.max(insets.top, 8) + 4 },
+            ]}
+          >
+            <View style={styles.headerInner}>
+              <BrandLogo variant="lockup" size={56} />
 
-          <View style={styles.headerActions}>
-            {/* Compact Weather Pill (opens 4h forecast sheet) */}
+              <View style={styles.headerActions}>
+                {/* Compact Weather Pill (opens 4h forecast sheet) */}
             <TouchableOpacity
               activeOpacity={0.8}
               onPress={() => {
@@ -2763,6 +2999,8 @@ function SmartHeritageAppContent() {
           </Text>
         </TouchableOpacity>
       </View>
+        </>
+      )}
 
       {/* Filter & Location Bottom Sheet */}
       <Modal
@@ -3407,6 +3645,16 @@ function SmartHeritageAppContent() {
 }
 
 export function App() {
+  const [fontsLoaded, fontError] = useFonts(GUEST_FONT_FAMILY);
+
+  if (!fontsLoaded && !fontError) {
+    return (
+      <View style={{ flex: 1, backgroundColor: COLORS.bg, alignItems: 'center', justifyContent: 'center' }}>
+        <ActivityIndicator color={COLORS.accent} accessibilityLabel="Đang tải giao diện" />
+      </View>
+    );
+  }
+
   return (
     <SafeAreaProvider>
       <SmartHeritageAppContent />
@@ -3466,6 +3714,22 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
+  },
+  headerHomeBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    height: 38,
+    paddingHorizontal: 12,
+    borderRadius: RADII.pill,
+    backgroundColor: COLORS.accentSoft,
+    borderWidth: 1,
+    borderColor: COLORS.accentBorder,
+  },
+  headerHomeBtnText: {
+    fontSize: 12.5,
+    fontWeight: '700',
+    color: COLORS.accentDeep,
   },
   headerWeatherBtn: {
     flexDirection: 'row',
