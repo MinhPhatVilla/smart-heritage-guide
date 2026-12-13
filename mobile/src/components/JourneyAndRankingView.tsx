@@ -41,6 +41,7 @@ import { AuthSessionState } from '../services/authService';
 import {
   BadgeOut,
   LeaderboardEntryOut,
+  LeaderboardPeriod,
   LeaderboardSortBy,
   MyLeaderboardResponse,
   OFFLINE_FALLBACK_BADGES,
@@ -113,7 +114,8 @@ export const JourneyAndRankingView: React.FC<JourneyAndRankingViewProps> = ({
 
   // Community Leaderboard & Badges (100% auto-updating!)
   const [globalSortBy, setGlobalSortBy] =
-    useState<LeaderboardSortBy>('walking_time');
+    useState<LeaderboardSortBy>('sites_count');
+  const [globalPeriod, setGlobalPeriod] = useState<LeaderboardPeriod>('all');
   const [globalEntries, setGlobalEntries] = useState<LeaderboardEntryOut[]>([]);
   const [totalCommunityUsers, setTotalCommunityUsers] = useState<number>(0);
   const [badgesList, setBadgesList] = useState<BadgeOut[]>(
@@ -129,7 +131,7 @@ export const JourneyAndRankingView: React.FC<JourneyAndRankingViewProps> = ({
       if (!silent) setIsLoadingCommunity(true);
       setCommunityError(null);
       const [globalRes, allBadgesRes, myRes] = await Promise.all([
-        fetchGlobalLeaderboard(globalSortBy),
+        fetchGlobalLeaderboard(globalSortBy, 20, globalPeriod),
         fetchAllBadges(),
         authState?.isAuthenticated
           ? fetchMyLeaderboard()
@@ -164,7 +166,7 @@ export const JourneyAndRankingView: React.FC<JourneyAndRankingViewProps> = ({
         }
       }
     },
-    [authState?.isAuthenticated, globalSortBy]
+    [authState?.isAuthenticated, globalSortBy, globalPeriod]
   );
 
   // Tự động tải & cập nhật định kỳ mỗi 60s + khi dữ liệu hành trình đổi + khi quay lại ứng dụng
@@ -897,16 +899,18 @@ export const JourneyAndRankingView: React.FC<JourneyAndRankingViewProps> = ({
 
                 {/* Global Community Leaderboard */}
                 <Text style={styles.sectionHeading}>
-                  Bảng xếp hạng Cộng đồng
+                  Bảng xếp hạng Người dùng
                   {totalCommunityUsers > 0 ? ` (${totalCommunityUsers})` : ''}
                 </Text>
 
+                {/* 4 Criteria Sort Tabs (Default: Đi nhiều nơi nhất) */}
                 <View style={styles.sortChipsRow}>
                   {(
                     [
-                      { id: 'walking_time', label: 'Thời gian đi bộ' },
+                      { id: 'sites_count', label: 'Đi nhiều nơi nhất' },
+                      { id: 'heritage_score', label: 'Điểm Di sản' },
                       { id: 'walking_distance', label: 'Quãng đường' },
-                      { id: 'sites_count', label: 'Số di tích' },
+                      { id: 'walking_time', label: 'Thời gian' },
                     ] as const
                   ).map((opt) => {
                     const active = globalSortBy === opt.id;
@@ -932,6 +936,194 @@ export const JourneyAndRankingView: React.FC<JourneyAndRankingViewProps> = ({
                     );
                   })}
                 </View>
+
+                {/* Time Period Filter: Mọi thời đại · Tháng này · Tuần này */}
+                <View style={styles.periodChipsRow}>
+                  {(
+                    [
+                      { id: 'all', label: 'Mọi thời đại' },
+                      { id: 'month', label: 'Tháng này' },
+                      { id: 'week', label: 'Tuần này' },
+                    ] as const
+                  ).map((p) => {
+                    const active = globalPeriod === p.id;
+                    return (
+                      <TouchableOpacity
+                        key={p.id}
+                        onPress={() => setGlobalPeriod(p.id)}
+                        style={[
+                          styles.periodChip,
+                          active && styles.periodChipActive,
+                        ]}
+                        activeOpacity={0.8}
+                      >
+                        <Text
+                          style={[
+                            styles.periodChipText,
+                            active && styles.periodChipTextActive,
+                          ]}
+                        >
+                          {p.label}
+                        </Text>
+                      </TouchableOpacity>
+                    );
+                  })}
+                </View>
+
+                {/* Personal Rank Card ("Thứ hạng của bạn" + Motivational Gap) */}
+                {(() => {
+                  const myUserId = authState?.profile?.id;
+                  const myEntry = myUserId
+                    ? globalEntries.find((e) => e.user_id === myUserId)
+                    : null;
+                  const localSites = records.length;
+                  const localCats = new Set(
+                    records
+                      .map((r) => allSites.find((s) => s.id === r.siteId)?.category)
+                      .filter(Boolean)
+                  ).size;
+                  const localMeters = records.reduce(
+                    (sum, r) => sum + (r.walkingDistanceMeters || 0),
+                    0
+                  );
+                  const localHeritageScore =
+                    localSites * 120 +
+                    localCats * 80 +
+                    Math.floor(localMeters / 25);
+
+                  const myRankDisplay = myEntry?.rank ?? myBoard?.rank ?? null;
+                  const aboveEntry =
+                    myRankDisplay && myRankDisplay > 1
+                      ? globalEntries.find((e) => e.rank === myRankDisplay - 1)
+                      : !myEntry && globalEntries.length > 0
+                        ? globalEntries[globalEntries.length - 1]
+                        : null;
+
+                  let gapMessage = 'Bạn đang dẫn đầu bảng xếp hạng cộng đồng!';
+                  if (!authState?.isAuthenticated) {
+                    gapMessage = `Hành trình cục bộ: ${localSites} di tích · ${localHeritageScore} điểm Di sản. Đăng nhập để ghi danh lên bảng xếp hạng Cloud.`;
+                  } else if (aboveEntry && myEntry) {
+                    const diffSites = Math.max(
+                      1,
+                      aboveEntry.verified_sites_count - myEntry.verified_sites_count + 1
+                    );
+                    const diffScore = Math.max(
+                      10,
+                      (aboveEntry.heritage_score ?? aboveEntry.effort_score) -
+                        (myEntry.heritage_score ?? myEntry.effort_score) +
+                        1
+                    );
+                    gapMessage =
+                      globalSortBy === 'heritage_score'
+                        ? `Cần thêm ${diffScore} điểm Di sản để vượt lên Hạng #${aboveEntry.rank}.`
+                        : `Cần thêm ${diffSites} di tích nữa để vượt lên Hạng #${aboveEntry.rank}.`;
+                  } else if (!myEntry) {
+                    gapMessage =
+                      'Hoàn thành check-in di tích đầu tiên để xuất hiện trên bảng xếp hạng cộng đồng.';
+                  }
+
+                  return (
+                    <View style={styles.myRankCard}>
+                      <View style={styles.myRankTopRow}>
+                        <View style={styles.myRankBadge}>
+                          <Text style={styles.myRankBadgeText}>
+                            {myRankDisplay ? `Hạng #${myRankDisplay}` : 'Chưa xếp hạng'}
+                          </Text>
+                        </View>
+                        <Text style={styles.myRankTitle}>
+                          {authState?.isAuthenticated && authState.profile
+                            ? `Thứ hạng của ${authState.profile.display_name}`
+                            : 'Thứ hạng của bạn (Chế độ Khách)'}
+                        </Text>
+                      </View>
+                      <Text style={styles.myRankGapText}>{gapMessage}</Text>
+                      {!authState?.isAuthenticated && onOpenAuthModal && (
+                        <TouchableOpacity
+                          onPress={onOpenAuthModal}
+                          style={styles.myRankLoginBtn}
+                          activeOpacity={0.82}
+                        >
+                          <Text style={styles.myRankLoginBtnText}>
+                            Đăng nhập để đồng bộ & đua top
+                          </Text>
+                        </TouchableOpacity>
+                      )}
+                    </View>
+                  );
+                })()}
+
+                {/* Top 3 Podium */}
+                {globalEntries.length > 0 && !isLoadingCommunity && !communityError && (
+                  <View style={styles.podiumRow}>
+                    {globalEntries.slice(0, 3).map((entry) => {
+                      const initials = (entry.display_name || 'DG')
+                        .split(/\s+/)
+                        .slice(0, 2)
+                        .map((w) => w[0]?.toUpperCase() || '')
+                        .join('');
+                      const isFirst = entry.rank === 1;
+                      const hScore = entry.heritage_score ?? entry.effort_score;
+                      return (
+                        <View
+                          key={`podium-${entry.user_id}`}
+                          style={[
+                            styles.podiumCard,
+                            isFirst && styles.podiumCardFirst,
+                          ]}
+                        >
+                          <View
+                            style={[
+                              styles.podiumRankTag,
+                              isFirst && styles.podiumRankTagFirst,
+                            ]}
+                          >
+                            <Text
+                              style={[
+                                styles.podiumRankTagText,
+                                isFirst && styles.podiumRankTagTextFirst,
+                              ]}
+                            >
+                              TOP {entry.rank}
+                            </Text>
+                          </View>
+                          <View
+                            style={[
+                              styles.podiumAvatar,
+                              isFirst && styles.podiumAvatarFirst,
+                            ]}
+                          >
+                            <Text
+                              style={[
+                                styles.podiumAvatarText,
+                                isFirst && styles.podiumAvatarTextFirst,
+                              ]}
+                            >
+                              {initials || 'DG'}
+                            </Text>
+                          </View>
+                          <Text style={styles.podiumName} numberOfLines={1}>
+                            {entry.display_name}
+                          </Text>
+                          <Text style={styles.podiumTier} numberOfLines={1}>
+                            {entry.tier_title || 'Nhà Thám Hiểm'}
+                          </Text>
+                          <Text style={styles.podiumPrimaryMetric}>
+                            {globalSortBy === 'heritage_score'
+                              ? `${hScore} điểm`
+                              : globalSortBy === 'walking_distance'
+                                ? formatDistance(entry.total_verified_walking_meters)
+                                : globalSortBy === 'walking_time'
+                                  ? formatWalkingDuration(entry.total_verified_walking_seconds)
+                                  : `${entry.verified_sites_count} di tích`}
+                          </Text>
+                          <Text style={styles.podiumSubMetric}>
+                            {entry.badges_count} huy hiệu · {hScore} đ
+                          </Text>
+                        </View>
+                      );
+                    })}
+                  </View>
+                )}
 
                 {isLoadingCommunity && globalEntries.length === 0 ? (
                   <View style={styles.emptyCard}>
@@ -1025,6 +1217,10 @@ export const JourneyAndRankingView: React.FC<JourneyAndRankingViewProps> = ({
                               <Text style={styles.dotSep}>·</Text>
                               <Text style={styles.metricMuted}>
                                 {entry.verified_sites_count} di tích
+                              </Text>
+                              <Text style={styles.dotSep}>·</Text>
+                              <Text style={styles.metricStrong}>
+                                {entry.heritage_score ?? entry.effort_score} điểm
                               </Text>
                             </View>
                           </View>
@@ -2094,5 +2290,168 @@ const styles = StyleSheet.create({
     color: COLORS.white,
     fontSize: 13,
     lineHeight: 19,
+  },
+  periodChipsRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+    marginBottom: 14,
+  },
+  periodChip: {
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: Platform.OS === 'web' ? 0 : RADII.pill,
+    backgroundColor: COLORS.surface,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+  },
+  periodChipActive: {
+    backgroundColor: COLORS.accentSoft,
+    borderColor: COLORS.accent,
+  },
+  periodChipText: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: COLORS.inkSecondary,
+  },
+  periodChipTextActive: {
+    color: COLORS.accentDeep,
+    fontWeight: '700',
+  },
+  myRankCard: {
+    backgroundColor: COLORS.accentSoft,
+    borderWidth: 1,
+    borderColor: COLORS.accentBorder,
+    borderLeftWidth: 4,
+    borderLeftColor: COLORS.accent,
+    borderRadius: Platform.OS === 'web' ? 0 : RADII.lg,
+    padding: 14,
+    marginBottom: 16,
+    gap: 6,
+  },
+  myRankTopRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    flexWrap: 'wrap',
+  },
+  myRankBadge: {
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    backgroundColor: COLORS.accent,
+    borderRadius: Platform.OS === 'web' ? 0 : RADII.sm,
+  },
+  myRankBadgeText: {
+    fontSize: 11.5,
+    fontWeight: '700',
+    color: COLORS.onAccent,
+  },
+  myRankTitle: {
+    fontSize: 14,
+    fontWeight: '700',
+    color: COLORS.ink,
+  },
+  myRankGapText: {
+    fontSize: 12.5,
+    lineHeight: 18,
+    color: COLORS.inkSecondary,
+  },
+  myRankLoginBtn: {
+    alignSelf: 'flex-start',
+    marginTop: 4,
+    paddingHorizontal: 12,
+    paddingVertical: 7,
+    backgroundColor: COLORS.accent,
+    borderRadius: Platform.OS === 'web' ? 0 : RADII.sm,
+  },
+  myRankLoginBtnText: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: COLORS.onAccent,
+  },
+  podiumRow: {
+    flexDirection: 'row',
+    gap: 10,
+    marginBottom: 16,
+  },
+  podiumCard: {
+    flex: 1,
+    backgroundColor: COLORS.surface,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    borderRadius: Platform.OS === 'web' ? 0 : RADII.lg,
+    padding: 14,
+    alignItems: 'center',
+    gap: 5,
+  },
+  podiumCardFirst: {
+    borderColor: COLORS.accent,
+    borderTopWidth: 3,
+    backgroundColor: COLORS.surfaceElevated,
+  },
+  podiumRankTag: {
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    backgroundColor: COLORS.surfaceMuted,
+    borderRadius: Platform.OS === 'web' ? 0 : RADII.sm,
+  },
+  podiumRankTagFirst: {
+    backgroundColor: COLORS.amberBg,
+    borderWidth: 1,
+    borderColor: COLORS.amberBorder,
+  },
+  podiumRankTagText: {
+    fontSize: 10,
+    fontWeight: '800',
+    color: COLORS.inkSecondary,
+    letterSpacing: 0.8,
+  },
+  podiumRankTagTextFirst: {
+    color: COLORS.amberStar,
+  },
+  podiumAvatar: {
+    width: 44,
+    height: 44,
+    borderRadius: Platform.OS === 'web' ? 0 : 22,
+    backgroundColor: COLORS.accentSoft,
+    borderWidth: 1,
+    borderColor: COLORS.accentBorder,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginTop: 2,
+  },
+  podiumAvatarFirst: {
+    backgroundColor: COLORS.accent,
+    borderColor: COLORS.accent,
+  },
+  podiumAvatarText: {
+    fontSize: 15,
+    fontWeight: '800',
+    color: COLORS.accentDeep,
+  },
+  podiumAvatarTextFirst: {
+    color: COLORS.onAccent,
+  },
+  podiumName: {
+    fontSize: 13.5,
+    fontWeight: '700',
+    color: COLORS.ink,
+    marginTop: 2,
+  },
+  podiumTier: {
+    fontSize: 11,
+    fontWeight: '600',
+    color: COLORS.accentDeep,
+  },
+  podiumPrimaryMetric: {
+    fontSize: 15,
+    fontWeight: '800',
+    color: COLORS.ink,
+    marginTop: 2,
+  },
+  podiumSubMetric: {
+    fontSize: 11,
+    color: COLORS.inkMuted,
+    fontWeight: '600',
   },
 });
