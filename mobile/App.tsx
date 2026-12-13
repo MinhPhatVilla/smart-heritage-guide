@@ -136,6 +136,7 @@ import { PhotoCaptureModal } from './src/components/PhotoCaptureModal';
 import { JourneyAndRankingView } from './src/components/JourneyAndRankingView';
 import { AudioGuidePlayer } from './src/components/AudioGuidePlayer';
 import { SiteCard } from './src/components/SiteCard';
+import { RecommendedForYouSection } from './src/components/RecommendedForYouSection';
 import { SmartTourModal } from './src/components/SmartTourModal';
 import { AiChatModal } from './src/components/AiChatModal';
 import { AuthModal } from './src/components/AuthModal';
@@ -1880,6 +1881,24 @@ function SmartHeritageAppContent() {
           </TouchableOpacity>
         </View>
       )}
+
+      {exploreSection === 'sites' &&
+        selectedCategory === 'all' &&
+        searchQuery.trim().length === 0 && (
+          <RecommendedForYouSection
+            variant="mobile"
+            sites={catalogSites}
+            userLocation={userLocation}
+            visitedRecords={visitedRecords}
+            language={selectedLanguage}
+            weather={weather}
+            onSelectSite={(site) => {
+              setSelectedSiteInitialTab('overview');
+              setSelectedSite(site);
+            }}
+            onNavigateToSite={handleStartNavigationToSite}
+          />
+        )}
     </View>
   );
 

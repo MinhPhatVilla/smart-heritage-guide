@@ -35,6 +35,7 @@ import {
 import { Text } from './Typography';
 import { BrandLogo } from './BrandLogo';
 import { WebHomePage, WebHomeAppTarget } from './WebHomePage';
+import { RecommendedForYouSection } from './RecommendedForYouSection';
 import {
   HeritageCategory,
   HeritageSite,
@@ -611,9 +612,31 @@ export const WebAppShell: React.FC<WebAppShellProps> = ({
               )}
             </View>
 
-            {/* SHARP 0px HERITAGE GALLERY GRID */}
+            {/* PERSONALIZED RECOMMENDATIONS (JOURNEY + WEATHER AWARE) */}
+            {exploreSegment === 'sites' &&
+              selectedCategory === 'all' &&
+              searchQuery.trim().length === 0 && (
+                <RecommendedForYouSection
+                  variant="web"
+                  sites={sites}
+                  userLocation={userLocation}
+                  visitedRecords={visitedRecords}
+                  language={selectedLanguage}
+                  weather={weather}
+                  onSelectSite={onSelectSite}
+                  onNavigateToSite={onNavigateToSite}
+                />
+              )}
+
+            {/* SHARP 0px HERITAGE GALLERY GRID (SORTED BY DISTANCE) */}
             {exploreSegment === 'sites' ? (
-              filteredSites.length === 0 ? (
+              <>
+                <View style={styles.distanceListHeader}>
+                  <Text style={styles.distanceListTitle}>
+                    Tất cả di tích ({filteredSites.length}) — Xếp theo khoảng cách gần bạn
+                  </Text>
+                </View>
+                {filteredSites.length === 0 ? (
                 <View style={styles.emptyBox}>
                   <Text style={styles.emptyTitle}>
                     Không tìm thấy di tích phù hợp với từ khóa hiện tại.
@@ -755,7 +778,8 @@ export const WebAppShell: React.FC<WebAppShellProps> = ({
                     );
                   })}
                 </View>
-              )
+              )}
+              </>
             ) : (
               /* SHARP 0px CULINARY GALLERY GRID */
               <View style={styles.gridRow}>
@@ -1253,6 +1277,15 @@ const styles = StyleSheet.create({
   },
 
   // Sharp 0px Gallery Grid
+  distanceListHeader: {
+    marginBottom: 16,
+  },
+  distanceListTitle: {
+    fontSize: 16,
+    fontWeight: '700',
+    color: COLORS.ink,
+    letterSpacing: -0.2,
+  },
   gridRow: {
     flexDirection: 'row',
     flexWrap: 'wrap',

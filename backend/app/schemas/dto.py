@@ -265,6 +265,25 @@ class AdminTranslateSiteResponse(BaseModel):
 # ---------------------------------------------------------------------------
 # Smart AI Pillar 1: Explainable Recommendations & 2-Opt Walking Tour Planner
 # ---------------------------------------------------------------------------
+VenueType = Literal["indoor", "outdoor", "mixed"]
+WeatherSeverity = Literal["normal", "rain_caution", "severe_storm"]
+
+
+class WeatherContextDTO(BaseModel):
+    temperature_c: float = 30.0
+    apparent_temperature_c: float = 32.0
+    humidity_percent: float = 70.0
+    rain_probability_percent: float = 15.0
+    next_3h_rain_max_percent: float = 15.0
+    condition_kind: str = "partly_cloudy"
+    condition_label: str = "Ít mây · Nắng nhẹ"
+    indoor_preferred: bool = False
+    uv_index: Optional[float] = None
+    wind_speed_kmh: Optional[float] = None
+    precipitation_mm: Optional[float] = None
+    severity: Optional[WeatherSeverity] = None
+
+
 class RecommendationRequest(BaseModel):
     lat: float = Field(..., ge=-90.0, le=90.0)
     lng: float = Field(..., ge=-180.0, le=180.0)
@@ -274,14 +293,17 @@ class RecommendationRequest(BaseModel):
     max_results: int = Field(default=6, ge=1, le=50)
     current_hour: Optional[int] = Field(default=None, ge=0, le=23)
     radius_m: Optional[float] = Field(default=None, ge=100.0)
+    weather_context: Optional[WeatherContextDTO] = None
 
 
 class ScoreBreakdown(BaseModel):
     distance_score: float
     novelty_score: float
     category_score: float
+    similarity_score: float = 0.0
     rating_score: float
     status_score: float
+    weather_score: float = 0.9
 
 
 class RecommendedSiteItem(BaseModel):
@@ -290,6 +312,7 @@ class RecommendedSiteItem(BaseModel):
     city: str
     district: Optional[str] = None
     category: str
+    venue_type: VenueType = "mixed"
     lat: float
     lng: float
     cover_image: str = ""
@@ -308,6 +331,9 @@ class RecommendationResponse(BaseModel):
     items: list[RecommendedSiteItem]
     recommended_restaurants: list[RestaurantOut] = Field(default_factory=list)
     context_summary: str
+    weather_adapted: bool = False
+    weather_severity: WeatherSeverity = "normal"
+    weather_advisory: Optional[str] = None
 
 
 class TourPlanRequest(BaseModel):
@@ -321,6 +347,8 @@ class TourPlanRequest(BaseModel):
     language: SupportedLanguage = "vi"
     max_stops: int = Field(default=5, ge=1, le=10)
     travel_mode: TravelMode = "walking"
+    target_date: Optional[str] = None
+    weather_context: Optional[WeatherContextDTO] = None
 
 
 class TourStopItem(BaseModel):
@@ -329,6 +357,7 @@ class TourStopItem(BaseModel):
     site_id: str
     name: str
     category: str
+    venue_type: VenueType = "mixed"
     lat: float
     lng: float
     cover_image: str = ""
@@ -357,6 +386,10 @@ class TourPlanResponse(BaseModel):
     route_polyline: list[list[float]] = Field(default_factory=list)
     meal_stop_included: bool = False
     travel_mode: TravelMode = "walking"
+    target_date: Optional[str] = None
+    weather_adapted: bool = False
+    weather_severity: WeatherSeverity = "normal"
+    weather_advisory: Optional[str] = None
     summary: str
 
 
@@ -596,6 +629,12 @@ class JourneyBulkSyncResponse(BaseModel):
 # ---------------------------------------------------------------------------
 # Leaderboard
 # ---------------------------------------------------------------------------
+LeaderboardSortMetric = Literal[
+    "sites_count", "heritage_score", "walking_distance", "walking_time"
+]
+LeaderboardPeriod = Literal["all", "month", "week"]
+
+
 class LeaderboardEntryOut(BaseModel):
     rank: int
     user_id: str
@@ -604,12 +643,17 @@ class LeaderboardEntryOut(BaseModel):
     total_verified_walking_seconds: int
     total_verified_walking_meters: int
     verified_sites_count: int
+    unique_categories_visited: int = 0
+    verified_reviews_count: int = 0
     badges_count: int = 0
     effort_score: int = 0
+    heritage_score: int = 0
+    tier_title: str = "Người Khởi Hành"
 
 
 class GlobalLeaderboardResponse(BaseModel):
-    sort_by: Literal["walking_time", "walking_distance", "sites_count"]
+    sort_by: LeaderboardSortMetric
+    period: LeaderboardPeriod = "all"
     total_users: int
     entries: list[LeaderboardEntryOut]
 
