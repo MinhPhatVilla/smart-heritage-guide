@@ -310,13 +310,7 @@ export const SmartTourModal: React.FC<SmartTourModalProps> = ({
         {/* Header */}
         <View style={styles.header}>
           <View style={styles.headerTitleCol}>
-            <View style={styles.eyebrowRow}>
-              <Compass size={12} color={COLORS.accentDeep} />
-              <Text style={styles.eyebrow}>
-                SMART AI · EXPLAINABLE + 2-OPT TOUR PLANNER
-              </Text>
-            </View>
-            <Text style={styles.headerTitle}>Lập Lịch Trình AI</Text>
+            <Text style={styles.headerTitle}>Lập lịch trình tham quan</Text>
           </View>
           <TouchableOpacity
             onPress={onClose}
@@ -396,7 +390,7 @@ export const SmartTourModal: React.FC<SmartTourModalProps> = ({
               })}
             </View>
 
-            <Text style={styles.sectionLabel}>0. Chọn ngày dự kiến đi (Dự báo 7 ngày Open-Meteo)</Text>
+            <Text style={styles.sectionLabel}>Ngày đi</Text>
             <ScrollView
               horizontal
               showsHorizontalScrollIndicator={false}
@@ -599,7 +593,7 @@ export const SmartTourModal: React.FC<SmartTourModalProps> = ({
               )}
               <Text style={styles.generateBtnText}>
                 {isLoading
-                  ? 'Đang tối ưu lộ trình 2-Opt...'
+                  ? 'Đang tạo lịch trình...'
                   : `Tạo lịch trình (${TRAVEL_MODE_OPTIONS.find((m) => m.id === travelMode)?.label || 'Đi bộ'})`}
               </Text>
             </TouchableOpacity>
@@ -786,10 +780,10 @@ export const SmartTourModal: React.FC<SmartTourModalProps> = ({
                   <Award size={13} color={COLORS.visited} />
                   <Text style={styles.optBannerText}>
                     {plan.distance_saved_meters > 0
-                      ? `Thuật toán 2-Opt giúp rút ngắn ${formatDistance(
+                      ? `Tuyến đường rút ngắn được ${formatDistance(
                           plan.distance_saved_meters
                         )} quãng đường di chuyển.`
-                      : `Thứ tự di chuyển đã đạt tối ưu bằng Nearest-Neighbor + 2-Opt.`}
+                      : `Thứ tự di chuyển đã được sắp xếp hợp lý nhất.`}
                   </Text>
                 </View>
               </View>

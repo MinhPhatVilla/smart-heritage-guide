@@ -93,12 +93,7 @@ export const RecommendedForYouSection: React.FC<RecommendedForYouSectionProps> =
       <View style={styles.webWrap}>
         <View style={styles.webHeaderRow}>
           <View style={styles.webHeaderLeft}>
-            <Text style={styles.webTitle}>Gợi ý dành riêng cho bạn</Text>
-            <Text style={styles.webSubtitle}>
-              {rec.basedOnVisitedNames.length > 0
-                ? 'Chọn lọc từ hành trình bạn đã đi và điều kiện thời tiết hiện tại'
-                : 'Chọn lọc các điểm nổi bật phù hợp thời tiết hiện tại'}
-            </Text>
+            <Text style={styles.webTitle}>Gợi ý cho bạn</Text>
           </View>
 
           {rec.weatherAdapted && (
@@ -120,8 +115,8 @@ export const RecommendedForYouSection: React.FC<RecommendedForYouSectionProps> =
                 ]}
               >
                 {rec.weatherSeverity === 'severe_storm'
-                  ? 'Cảnh báo mưa dông · Ưu tiên trong nhà'
-                  : 'Trời mưa · Ưu tiên điểm trong nhà'}
+                  ? 'Mưa dông · Trong nhà'
+                  : 'Trời mưa · Trong nhà'}
               </Text>
             </View>
           )}
@@ -219,17 +214,14 @@ export const RecommendedForYouSection: React.FC<RecommendedForYouSectionProps> =
       <View style={styles.mobileHeader}>
         <View style={styles.mobileTitleRow}>
           <Compass size={14} color={COLORS.accentDeep} strokeWidth={2.2} />
-          <Text style={styles.mobileTitle}>Đề xuất dành cho bạn</Text>
+          <Text style={styles.mobileTitle}>Gợi ý cho bạn</Text>
           {rec.weatherAdapted && (
             <View style={styles.mobileIndoorPill}>
               <CloudRain size={11} color={COLORS.accentDeep} strokeWidth={2.2} />
-              <Text style={styles.mobileIndoorPillText}>Ưu tiên trong nhà</Text>
+              <Text style={styles.mobileIndoorPillText}>Trong nhà</Text>
             </View>
           )}
         </View>
-        <Text style={styles.mobileSubtitle} numberOfLines={2}>
-          {rec.headlineReason}
-        </Text>
       </View>
 
       <ScrollView

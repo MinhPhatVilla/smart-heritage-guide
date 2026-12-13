@@ -240,15 +240,10 @@ export const AuthModal: React.FC<AuthModalProps> = ({
   const modalHeader = (
     <View style={styles.header}>
       <View style={styles.headerTextCol}>
-        <Text style={styles.eyebrow}>
-          {authState.isAuthenticated
-            ? 'HỒ SƠ ĐỒNG BỘ CLOUD'
-            : 'TÀI KHOẢN TÙY CHỌN · OFFLINE-FIRST'}
-        </Text>
         <Text style={styles.headerTitle}>
           {authState.isAuthenticated
             ? 'Tài khoản của bạn'
-            : 'Đăng nhập & Đồng bộ'}
+            : 'Đăng nhập'}
         </Text>
       </View>
       <TouchableOpacity

@@ -614,7 +614,7 @@ export const WebAppShell: React.FC<WebAppShellProps> = ({
               <>
                 <View style={styles.distanceListHeader}>
                   <Text style={styles.distanceListTitle}>
-                    Tất cả di tích ({filteredSites.length}) — Xếp theo khoảng cách gần bạn
+                    Tất cả di tích ({filteredSites.length})
                   </Text>
                 </View>
                 {filteredSites.length === 0 ? (
