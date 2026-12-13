@@ -88,7 +88,7 @@ const HERITAGE_SHEET_COPY: Record<SupportedLanguage, HeritageSheetCopy> = {
       `Bạn đang ở gần (${dist}) · Bấm Play để nghe thuyết minh`,
     ticketLabel: 'Vé',
     navigateBtn: 'Dẫn đường',
-    askAiBtn: 'Hỏi AI',
+    askAiBtn: 'Hỏi DiGo',
     checkInBtn: 'Check-in',
     detailsBtn: 'Chi tiết',
     formatMinutes: (sec) => `${Math.max(1, Math.round(sec / 60))} phút`,
@@ -105,7 +105,7 @@ const HERITAGE_SHEET_COPY: Record<SupportedLanguage, HeritageSheetCopy> = {
       `You are nearby (${dist}) · Tap Play for audio guide`,
     ticketLabel: 'Ticket',
     navigateBtn: 'Directions',
-    askAiBtn: 'Ask AI',
+    askAiBtn: 'Ask DiGo',
     checkInBtn: 'Check in',
     detailsBtn: 'Details',
     formatMinutes: (sec) => `${Math.max(1, Math.round(sec / 60))} min`,
@@ -122,7 +122,7 @@ const HERITAGE_SHEET_COPY: Record<SupportedLanguage, HeritageSheetCopy> = {
       `Vous êtes tout près (${dist}) · Appuyez sur Play`,
     ticketLabel: 'Billet',
     navigateBtn: 'Itinéraire',
-    askAiBtn: 'IA',
+    askAiBtn: 'Guide',
     checkInBtn: 'Check-in',
     detailsBtn: 'Détails',
     formatMinutes: (sec) => `${Math.max(1, Math.round(sec / 60))} min`,
@@ -138,7 +138,7 @@ const HERITAGE_SHEET_COPY: Record<SupportedLanguage, HeritageSheetCopy> = {
     proximityBanner: (dist) => `您已靠近（${dist}）· 点击播放语音导览`,
     ticketLabel: '门票',
     navigateBtn: '导航',
-    askAiBtn: '问 AI',
+    askAiBtn: '问 DiGo',
     checkInBtn: '打卡',
     detailsBtn: '详情',
     formatMinutes: (sec) => `${Math.max(1, Math.round(sec / 60))} 分钟`,
@@ -154,7 +154,7 @@ const HERITAGE_SHEET_COPY: Record<SupportedLanguage, HeritageSheetCopy> = {
     proximityBanner: (dist) => `すぐ近くです（${dist}）・再生をタップ`,
     ticketLabel: '料金',
     navigateBtn: 'ルート',
-    askAiBtn: 'AIに質問',
+    askAiBtn: '質問',
     checkInBtn: '記録',
     detailsBtn: '詳細',
     formatMinutes: (sec) => `${Math.max(1, Math.round(sec / 60))} 分`,
@@ -316,7 +316,7 @@ export const MapHeritageSheet: React.FC<MapHeritageSheetProps> = ({
                 activeOpacity={0.78}
                 onPress={onOpenCameraVision}
                 style={styles.peekIconBtn}
-                accessibilityLabel="Camera AI"
+                accessibilityLabel="Camera"
               >
                 <Camera size={17} color={COLORS.ink} strokeWidth={1.85} />
               </TouchableOpacity>
@@ -904,14 +904,14 @@ const styles = StyleSheet.create({
   actionsBar: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 4,
+    gap: 3,
   },
   primaryActionBtn: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 3.5,
-    paddingHorizontal: 9.5,
+    gap: 3,
+    paddingHorizontal: 8,
     paddingVertical: 9,
     borderRadius: RADII.pill,
     backgroundColor: COLORS.accent,
@@ -925,8 +925,8 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 3.5,
-    paddingHorizontal: 8,
+    gap: 3,
+    paddingHorizontal: 6.5,
     paddingVertical: 9,
     borderRadius: RADII.pill,
     backgroundColor: COLORS.surfaceTint,

@@ -1,28 +1,43 @@
 import { Text } from './Typography';
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
-  Animated,
   Modal,
   Platform,
-  Pressable,
   ScrollView,
   StyleSheet,
   Switch,
+  TextInput,
   TouchableOpacity,
   View,
-  useWindowDimensions,
 } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import {
+  AlertTriangle,
+  ArrowDown,
+  ArrowLeft,
+  ArrowUp,
+  Award,
   Bike,
+  BookmarkCheck,
+  Calendar,
   Car,
-  ChevronLeft,
-  ChevronRight,
+  CheckCircle2,
+  Clock,
+  CloudLightning,
+  CloudRain,
   CloudSun,
+  Compass,
+  Droplets,
   Footprints,
   Navigation,
-  Sparkles,
+  Plus,
+  RefreshCw,
+  Route,
+  Search,
+  Sun,
+  Trash2,
+  Umbrella,
   Utensils,
   WifiOff,
   X,
@@ -31,6 +46,7 @@ import {
   HeritageCategory,
   HeritageSite,
   SupportedLanguage,
+  TRAVEL_MODE_OPTIONS,
   TravelMode,
 } from '../types/heritage';
 import {
@@ -39,12 +55,33 @@ import {
   fetchSmartTourPlan,
 } from '../services/aiService';
 import {
+  DailyWeatherForecast,
   WeatherSnapshot,
+  dailyForecastToWeatherContext,
+  fetchSevenDayForecast,
+  findBestClearDay,
   toWeatherContextPayload,
 } from '../services/weatherService';
-import { formatDistance } from '../utils/geoUtils';
-import { useSheetDragGesture } from '../hooks/useSheetDragGesture';
-import { COLORS, RADII, SHADOWS } from '../theme';
+import {
+  SavedTourPlan,
+  buildLocalTourPlan,
+  buildManualTourPlan,
+  evaluateSavedTourWeather,
+  loadSavedTourPlans,
+  persistSavedTourPlans,
+  swapOutdoorStopsToIndoor,
+  venueTypeLabelVi,
+} from '../utils/recommendationEngine';
+import { formatDistance, normalizeVietnamese } from '../utils/geoUtils';
+import {
+  MAX_LEG_DISTANCE_M,
+  REMOTE_GPS_THRESHOLD_M,
+  SAIGON_CENTER_COORDS,
+  TOUR_ORIGIN_PRESETS,
+  estimateTravelMinutesByMode,
+  suggestPracticalModeForDistance,
+} from '../utils/travelTimeUtils';
+import { COLORS, RADII, SERIF_FONT, SHADOWS, SPACING } from '../theme';
 
 export interface SmartTourModalProps {
   visible: boolean;
@@ -61,218 +98,28 @@ export interface SmartTourModalProps {
 
 const TIME_BUDGET_OPTIONS = [60, 90, 120, 180] as const;
 
-const TRAVEL_MODES: TravelMode[] = ['walking', 'motorbike', 'car'];
-
-const CATEGORY_ORDER: HeritageCategory[] = [
-  'monument',
-  'museum',
-  'temple',
-  'imperial',
-  'ancient_town',
+const CATEGORY_OPTIONS: Array<{ id: HeritageCategory; label: string }> = [
+  { id: 'monument', label: 'Di tích & Biểu tượng' },
+  { id: 'museum', label: 'Bảo tàng' },
+  { id: 'temple', label: 'Đền Chùa' },
+  { id: 'imperial', label: 'Dinh thự & Lăng' },
+  { id: 'ancient_town', label: 'Chợ cổ & Sinh quyển' },
 ];
 
-interface TourCopy {
-  setupTitle: string;
-  resultTitle: string;
-  editBtn: string;
-  closeA11y: string;
-  travelLabel: string;
-  durationLabel: string;
-  interestsLabel: string;
-  optionalTag: string;
-  mealTitle: string;
-  mealSubtitle: string;
-  generateCta: string;
-  generatingCta: string;
-  offlineTitle: string;
-  errorTitle: string;
-  startCtaPrefix: string;
-  dishesPrefix: string;
-  rainShort: (pct: number) => string;
-  formatBudget: (mins: number) => string;
-  formatStay: (mins: number) => string;
-  formatStopsSummary: (sites: number, hasMeal: boolean) => string;
-  formatTotalMins: (mins: number) => string;
-  formatSaved: (dist: string) => string;
-  formatLeg: (modeLabel: string, dist: string, mins: number) => string;
-  modes: Record<TravelMode, string>;
-  categories: Record<HeritageCategory, string>;
+function stripAiJargon(text?: string | null): string {
+  if (!text) return '';
+  return text
+    .replace(/\bAI\s+ưu\s+tiên\b/gi, 'Ưu tiên')
+    .replace(/\bAI\s+gợi\s+ý\b/gi, 'Gợi ý')
+    .replace(/\bAI\s+đã\b/gi, 'Đã')
+    .replace(/\bAI\s+tự\s+động\b/gi, 'Tự động')
+    .replace(/\bSmart\s+AI\b/gi, 'DiGo')
+    .replace(/\b2-Opt\b/gi, '')
+    .replace(/\bExplainable\b/gi, '')
+    .replace(/\bAI\b/g, 'DiGo')
+    .replace(/\s{2,}/g, ' ')
+    .trim();
 }
-
-const TOUR_COPY: Record<SupportedLanguage, TourCopy> = {
-  vi: {
-    setupTitle: 'Lập lịch trình',
-    resultTitle: 'Lịch trình gợi ý',
-    editBtn: 'Chỉnh lại',
-    closeA11y: 'Đóng lập lịch trình',
-    travelLabel: 'Di chuyển',
-    durationLabel: 'Thời gian',
-    interestsLabel: 'Sở thích',
-    optionalTag: 'Tuỳ chọn',
-    mealTitle: 'Gợi ý quán ngon',
-    mealSubtitle: 'Thêm điểm ăn uống phù hợp khung giờ',
-    generateCta: 'Tạo lịch trình',
-    generatingCta: 'Đang tạo lịch trình…',
-    offlineTitle: 'Đang ở chế độ ngoại tuyến',
-    errorTitle: 'Chưa tạo được lịch trình',
-    startCtaPrefix: 'Bắt đầu',
-    dishesPrefix: 'Món gợi ý',
-    rainShort: (pct) => `Mưa ${pct}%`,
-    formatBudget: (mins) => (mins >= 120 ? `${mins / 60} giờ` : `${mins} phút`),
-    formatStay: (mins) => `${mins} phút`,
-    formatStopsSummary: (sites, hasMeal) =>
-      `${sites} di sản${hasMeal ? ' · 1 điểm ăn uống' : ''}`,
-    formatTotalMins: (mins) => `${mins} phút`,
-    formatSaved: (dist) => `Rút ngắn ${dist}`,
-    formatLeg: (modeLabel, dist, mins) => `${modeLabel} ${dist} · ${mins} phút`,
-    modes: { walking: 'Đi bộ', motorbike: 'Xe máy', car: 'Ô tô' },
-    categories: {
-      monument: 'Di tích',
-      museum: 'Bảo tàng',
-      temple: 'Đền chùa',
-      imperial: 'Dinh thự',
-      ancient_town: 'Chợ & Phố cổ',
-    },
-  },
-  en: {
-    setupTitle: 'Plan a tour',
-    resultTitle: 'Your itinerary',
-    editBtn: 'Edit',
-    closeA11y: 'Close tour planner',
-    travelLabel: 'Transport',
-    durationLabel: 'Duration',
-    interestsLabel: 'Interests',
-    optionalTag: 'Optional',
-    mealTitle: 'Local food stop',
-    mealSubtitle: 'Include a nearby dining spot along the way',
-    generateCta: 'Create itinerary',
-    generatingCta: 'Creating itinerary…',
-    offlineTitle: 'Currently offline',
-    errorTitle: 'Could not create itinerary',
-    startCtaPrefix: 'Start',
-    dishesPrefix: 'Try',
-    rainShort: (pct) => `${pct}% rain`,
-    formatBudget: (mins) => (mins >= 120 ? `${mins / 60} hrs` : `${mins} min`),
-    formatStay: (mins) => `${mins} min`,
-    formatStopsSummary: (sites, hasMeal) =>
-      `${sites} stops${hasMeal ? ' · 1 food stop' : ''}`,
-    formatTotalMins: (mins) => `${mins} min`,
-    formatSaved: (dist) => `Saved ${dist}`,
-    formatLeg: (modeLabel, dist, mins) => `${modeLabel} ${dist} · ${mins} min`,
-    modes: { walking: 'Walk', motorbike: 'Scooter', car: 'Car' },
-    categories: {
-      monument: 'Landmarks',
-      museum: 'Museums',
-      temple: 'Temples',
-      imperial: 'Palaces',
-      ancient_town: 'Old Markets',
-    },
-  },
-  fr: {
-    setupTitle: 'Créer un itinéraire',
-    resultTitle: 'Votre itinéraire',
-    editBtn: 'Modifier',
-    closeA11y: 'Fermer le planificateur',
-    travelLabel: 'Déplacement',
-    durationLabel: 'Durée',
-    interestsLabel: 'Centres d’intérêt',
-    optionalTag: 'Facultatif',
-    mealTitle: 'Pause gourmande',
-    mealSubtitle: 'Ajouter un bon restaurant sur le trajet',
-    generateCta: 'Créer l’itinéraire',
-    generatingCta: 'Création en cours…',
-    offlineTitle: 'Mode hors ligne',
-    errorTitle: 'Impossible de créer l’itinéraire',
-    startCtaPrefix: 'Démarrer',
-    dishesPrefix: 'À goûter',
-    rainShort: (pct) => `Pluie ${pct}%`,
-    formatBudget: (mins) => (mins >= 120 ? `${mins / 60} h` : `${mins} min`),
-    formatStay: (mins) => `${mins} min`,
-    formatStopsSummary: (sites, hasMeal) =>
-      `${sites} sites${hasMeal ? ' · 1 pause repas' : ''}`,
-    formatTotalMins: (mins) => `${mins} min`,
-    formatSaved: (dist) => `${dist} économisés`,
-    formatLeg: (modeLabel, dist, mins) => `${modeLabel} ${dist} · ${mins} min`,
-    modes: { walking: 'À pied', motorbike: 'Scooter', car: 'Voiture' },
-    categories: {
-      monument: 'Monuments',
-      museum: 'Musées',
-      temple: 'Temples',
-      imperial: 'Palais',
-      ancient_town: 'Marchés',
-    },
-  },
-  zh: {
-    setupTitle: '规划行程',
-    resultTitle: '推荐行程',
-    editBtn: '调整',
-    closeA11y: '关闭行程规划',
-    travelLabel: '出行方式',
-    durationLabel: '可用时间',
-    interestsLabel: '偏好类型',
-    optionalTag: '可选',
-    mealTitle: '推荐美食站点',
-    mealSubtitle: '按时段在沿途加入地道餐馆',
-    generateCta: '生成行程',
-    generatingCta: '正在生成行程…',
-    offlineTitle: '当前处于离线状态',
-    errorTitle: '暂无法生成行程',
-    startCtaPrefix: '出发',
-    dishesPrefix: '推荐菜品',
-    rainShort: (pct) => `降雨 ${pct}%`,
-    formatBudget: (mins) =>
-      mins >= 120 ? `${mins / 60} 小时` : `${mins} 分钟`,
-    formatStay: (mins) => `${mins} 分钟`,
-    formatStopsSummary: (sites, hasMeal) =>
-      `${sites} 处景点${hasMeal ? ' · 1 处美食' : ''}`,
-    formatTotalMins: (mins) => `${mins} 分钟`,
-    formatSaved: (dist) => `少走 ${dist}`,
-    formatLeg: (modeLabel, dist, mins) => `${modeLabel} ${dist} · ${mins} 分钟`,
-    modes: { walking: '步行', motorbike: '摩托', car: '驾车' },
-    categories: {
-      monument: '地标古迹',
-      museum: '博物馆',
-      temple: '寺庙',
-      imperial: '宫殿',
-      ancient_town: '老街市集',
-    },
-  },
-  ja: {
-    setupTitle: 'ルート作成',
-    resultTitle: 'おすすめルート',
-    editBtn: '変更',
-    closeA11y: 'ルート作成を閉じる',
-    travelLabel: '移動手段',
-    durationLabel: '所要時間',
-    interestsLabel: '興味のある分野',
-    optionalTag: '任意',
-    mealTitle: 'グルメ立ち寄り',
-    mealSubtitle: '時間帯に合う周辺の名店を追加',
-    generateCta: 'ルートを作成',
-    generatingCta: 'ルートを作成中…',
-    offlineTitle: 'オフラインです',
-    errorTitle: 'ルートを作成できませんでした',
-    startCtaPrefix: '案内開始',
-    dishesPrefix: 'おすすめ',
-    rainShort: (pct) => `降水 ${pct}%`,
-    formatBudget: (mins) =>
-      mins >= 120 ? `${mins / 60}時間` : `${mins}分`,
-    formatStay: (mins) => `${mins}分`,
-    formatStopsSummary: (sites, hasMeal) =>
-      `${sites}か所${hasMeal ? ' · グルメ1軒' : ''}`,
-    formatTotalMins: (mins) => `${mins}分`,
-    formatSaved: (dist) => `${dist}短縮`,
-    formatLeg: (modeLabel, dist, mins) => `${modeLabel} ${dist} · ${mins}分`,
-    modes: { walking: '徒歩', motorbike: 'バイク', car: '車' },
-    categories: {
-      monument: '史跡',
-      museum: '博物館',
-      temple: '寺院',
-      imperial: '宮殿',
-      ancient_town: '市場・旧市街',
-    },
-  },
-};
 
 export const SmartTourModal: React.FC<SmartTourModalProps> = ({
   visible,
@@ -286,12 +133,12 @@ export const SmartTourModal: React.FC<SmartTourModalProps> = ({
   onStartNavigateStop,
   onSelectSite,
 }) => {
-  const { width } = useWindowDimensions();
-  const insets = useSafeAreaInsets();
-  const isDesktop = Platform.OS === 'web' && width >= 680;
-  const copy = TOUR_COPY[selectedLanguage] || TOUR_COPY.vi;
-
   const [travelMode, setTravelMode] = useState<TravelMode>(initialTravelMode);
+  const [selectedOriginId, setSelectedOriginId] = useState<string>('gps');
+  const [plannerMode, setPlannerMode] = useState<'ai' | 'manual'>('ai');
+  const [manualSearch, setManualSearch] = useState<string>('');
+  const [manualSiteIds, setManualSiteIds] = useState<string[]>([]);
+  const [manualStartHour, setManualStartHour] = useState<number>(9);
   const [availableMinutes, setAvailableMinutes] = useState<number>(120);
   const [selectedCategories, setSelectedCategories] = useState<
     HeritageCategory[]
@@ -299,16 +146,121 @@ export const SmartTourModal: React.FC<SmartTourModalProps> = ({
   const [includeMealStop, setIncludeMealStop] = useState<boolean>(true);
   const [isLoading, setIsLoading] = useState<boolean>(false);
   const [plan, setPlan] = useState<TourPlanResponse | null>(null);
-  const [step, setStep] = useState<'setup' | 'result'>('setup');
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [isOfflineError, setIsOfflineError] = useState<boolean>(false);
 
+  // 7-day Open-Meteo Forecast & Scenario 2 Saved Plans
+  const [dailyForecasts, setDailyForecasts] = useState<DailyWeatherForecast[]>([]);
+  const [selectedDateIso, setSelectedDateIso] = useState<string>('');
+  const [savedPlans, setSavedPlans] = useState<SavedTourPlan[]>([]);
+  const [planSavedFeedback, setPlanSavedFeedback] = useState<string | null>(null);
+  const [swapLog, setSwapLog] = useState<Array<{ fromName: string; toName: string }>>([]);
+
+  // Clear unsaved draft itinerary & transient alerts whenever the modal closes
   useEffect(() => {
-    if (visible) {
-      setTravelMode(initialTravelMode);
-      setStep(plan ? 'result' : 'setup');
+    if (!visible) {
+      setPlan(null);
+      setErrorMsg(null);
+      setIsOfflineError(false);
+      setPlanSavedFeedback(null);
+      setSwapLog([]);
     }
-  }, [visible, initialTravelMode]);
+  }, [visible]);
+
+  // Detect if user's live GPS is far from Saigon (>15 km) and auto-switch to pre-planning from District 1
+  const gpsNearestSiteDistM = useMemo(() => {
+    if (allSites.length === 0) return 0;
+    const toRad = (deg: number) => (deg * Math.PI) / 180;
+    let best = Number.POSITIVE_INFINITY;
+    for (const s of allSites) {
+      const dLat = toRad(s.lat - userLocation[0]);
+      const dLng = toRad(s.lng - userLocation[1]);
+      const a =
+        Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+        Math.cos(toRad(userLocation[0])) *
+          Math.cos(toRad(s.lat)) *
+          Math.sin(dLng / 2) *
+          Math.sin(dLng / 2);
+      const d = 6371000 * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+      if (d < best) best = d;
+    }
+    return Number.isFinite(best) ? best : 0;
+  }, [allSites, userLocation]);
+
+  const isRemoteUser = gpsNearestSiteDistM > REMOTE_GPS_THRESHOLD_M;
+
+  useEffect(() => {
+    if (!visible) return;
+    if (isRemoteUser && selectedOriginId === 'gps') {
+      setSelectedOriginId('q1_center');
+    }
+  }, [visible, isRemoteUser, selectedOriginId]);
+
+  const activeOriginPreset = useMemo(
+    () => TOUR_ORIGIN_PRESETS.find((p) => p.id === selectedOriginId) || null,
+    [selectedOriginId]
+  );
+
+  const effectiveOrigin: [number, number] = activeOriginPreset
+    ? activeOriginPreset.coords
+    : userLocation;
+
+  const effectiveOriginLabel = activeOriginPreset
+    ? activeOriginPreset.label
+    : 'Vị trí hiện tại';
+
+  useEffect(() => {
+    if (!visible) return;
+    let active = true;
+    void (async () => {
+      const [days, stored] = await Promise.all([
+        fetchSevenDayForecast(effectiveOrigin[0], effectiveOrigin[1]),
+        loadSavedTourPlans(),
+      ]);
+      if (!active) return;
+      setDailyForecasts(days);
+      setSelectedDateIso((prev) => prev || days[0]?.dateIso || '');
+      setSavedPlans(stored);
+    })();
+    return () => {
+      active = false;
+    };
+  }, [visible, effectiveOrigin]);
+
+  const nearestSiteDistM = useMemo(() => {
+    if (allSites.length === 0) return 0;
+    const toRad = (deg: number) => (deg * Math.PI) / 180;
+    let best = Number.POSITIVE_INFINITY;
+    for (const s of allSites) {
+      const dLat = toRad(s.lat - effectiveOrigin[0]);
+      const dLng = toRad(s.lng - effectiveOrigin[1]);
+      const a =
+        Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+        Math.cos(toRad(effectiveOrigin[0])) *
+          Math.cos(toRad(s.lat)) *
+          Math.sin(dLng / 2) *
+          Math.sin(dLng / 2);
+      const d = 6371000 * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+      if (d < best) best = d;
+    }
+    return Number.isFinite(best) ? best : 0;
+  }, [allSites, effectiveOrigin]);
+
+  const isOriginTooFarForMode = nearestSiteDistM > MAX_LEG_DISTANCE_M[travelMode];
+  const suggestedPracticalMode = suggestPracticalModeForDistance(
+    nearestSiteDistM,
+    travelMode
+  );
+
+  const selectedDayForecast = useMemo(
+    () => dailyForecasts.find((d) => d.dateIso === selectedDateIso) || dailyForecasts[0] || null,
+    [dailyForecasts, selectedDateIso]
+  );
+
+  const activeSavedPlans = useMemo(
+    () => savedPlans.filter((p) => p.status !== 'cancelled'),
+    [savedPlans]
+  );
 
   const toggleCategory = (cat: HeritageCategory) => {
     setSelectedCategories((prev) =>
@@ -316,14 +268,31 @@ export const SmartTourModal: React.FC<SmartTourModalProps> = ({
     );
   };
 
-  const handleGenerateTour = async () => {
+  const handleGenerateTour = async (
+    overrideDateIso?: string,
+    overrideTravelMode?: TravelMode,
+    overrideOriginCoords?: [number, number]
+  ) => {
     setIsLoading(true);
     setErrorMsg(null);
     setIsOfflineError(false);
+    setPlanSavedFeedback(null);
+    setSwapLog([]);
+
+    const activeMode = overrideTravelMode || travelMode;
+    const activeOrigin = overrideOriginCoords || effectiveOrigin;
+    const targetDate = overrideDateIso || selectedDayForecast?.dateIso || undefined;
+    const dayForPlan = overrideDateIso
+      ? dailyForecasts.find((d) => d.dateIso === overrideDateIso) || selectedDayForecast
+      : selectedDayForecast;
+
+    const effectiveWeatherCtx = dayForPlan
+      ? dailyForecastToWeatherContext(dayForPlan)
+      : toWeatherContextPayload(weather);
 
     const res = await fetchSmartTourPlan({
-      lat: userLocation[0],
-      lng: userLocation[1],
+      lat: activeOrigin[0],
+      lng: activeOrigin[1],
       available_minutes: availableMinutes,
       start_hour: new Date().getHours(),
       preferred_categories: selectedCategories,
@@ -331,19 +300,213 @@ export const SmartTourModal: React.FC<SmartTourModalProps> = ({
       include_meal_stop: includeMealStop,
       language: selectedLanguage,
       max_stops: availableMinutes >= 150 ? 6 : 4,
-      travel_mode: travelMode,
-      weather_context: toWeatherContextPayload(weather),
+      travel_mode: activeMode,
+      target_date: targetDate,
+      weather_context: effectiveWeatherCtx,
     });
 
     setIsLoading(false);
 
-    if (res.ok) {
+    if (res.ok && res.data.stops.length > 0) {
       setPlan(res.data);
-      setStep('result');
     } else {
-      setErrorMsg(res.error);
-      setIsOfflineError(res.isOffline);
+      // Seamless local fallback so AI tour planning ALWAYS succeeds even offline or if backend is unreachable
+      const fallbackPlan = buildLocalTourPlan({
+        allSites,
+        userLocation: activeOrigin,
+        availableMinutes,
+        startHour: new Date().getHours(),
+        travelMode: activeMode,
+        language: selectedLanguage,
+        preferredCategories: selectedCategories,
+        visitedSiteIds,
+        maxStops: availableMinutes >= 150 ? 6 : 4,
+        targetDate,
+        weatherContext: effectiveWeatherCtx,
+      });
+      if (fallbackPlan.stops.length > 0) {
+        setPlan(fallbackPlan);
+        setErrorMsg(null);
+        setIsOfflineError(false);
+      } else {
+        setErrorMsg(res.ok ? 'Không tìm thấy điểm phù hợp.' : res.error);
+        setIsOfflineError(!res.ok && res.isOffline);
+      }
     }
+  };
+
+  const manualSelectedSites = useMemo(
+    () =>
+      manualSiteIds
+        .map((id) => allSites.find((s) => s.id === id))
+        .filter((s): s is HeritageSite => Boolean(s)),
+    [manualSiteIds, allSites]
+  );
+
+  const manualCatalogResults = useMemo(() => {
+    const q = normalizeVietnamese(manualSearch);
+    const list = allSites.filter((site) => {
+      if (!q) return true;
+      const tr = site.translations[selectedLanguage] || site.translations.vi;
+      return normalizeVietnamese(`${tr.name} ${site.city} ${site.district || ''}`).includes(q);
+    });
+    return list.slice(0, 14);
+  }, [allSites, manualSearch, selectedLanguage]);
+
+  const toggleManualSite = (siteId: string) => {
+    setManualSiteIds((prev) =>
+      prev.includes(siteId) ? prev.filter((id) => id !== siteId) : [...prev, siteId]
+    );
+  };
+
+  const moveManualSite = (index: number, delta: -1 | 1) => {
+    setManualSiteIds((prev) => {
+      const target = index + delta;
+      if (target < 0 || target >= prev.length) return prev;
+      const copy = [...prev];
+      const temp = copy[index];
+      copy[index] = copy[target];
+      copy[target] = temp;
+      return copy;
+    });
+  };
+
+  const handleGenerateManualTour = (
+    overrideTravelMode?: TravelMode,
+    overrideOriginCoords?: [number, number]
+  ) => {
+    if (manualSelectedSites.length === 0) {
+      setErrorMsg('Vui lòng chọn ít nhất 1 địa điểm để tạo lịch trình thủ công.');
+      return;
+    }
+    setErrorMsg(null);
+    setPlanSavedFeedback(null);
+    setSwapLog([]);
+    const activeMode = overrideTravelMode || travelMode;
+    const activeOrigin = overrideOriginCoords || effectiveOrigin;
+    const effectiveWeatherCtx = selectedDayForecast
+      ? dailyForecastToWeatherContext(selectedDayForecast)
+      : toWeatherContextPayload(weather);
+    const manualPlan = buildManualTourPlan({
+      selectedSites: manualSelectedSites,
+      userLocation: activeOrigin,
+      startHour: manualStartHour,
+      travelMode: activeMode,
+      language: selectedLanguage,
+      targetDate: selectedDayForecast?.dateIso,
+      weatherContext: effectiveWeatherCtx,
+      startFromFirstSite: selectedOriginId === 'gps' && isRemoteUser,
+    });
+    setPlan(manualPlan);
+  };
+
+  const handleSelectTravelMode = (nextMode: TravelMode) => {
+    setTravelMode(nextMode);
+    if (nextMode !== travelMode && plan && !isLoading) {
+      if (plannerMode === 'manual') {
+        if (manualSelectedSites.length > 0) {
+          handleGenerateManualTour(nextMode);
+        }
+      } else {
+        void handleGenerateTour(undefined, nextMode);
+      }
+    }
+  };
+
+  const handleSelectOrigin = (nextOriginId: string) => {
+    setSelectedOriginId(nextOriginId);
+    if (nextOriginId !== selectedOriginId && plan && !isLoading) {
+      const preset = TOUR_ORIGIN_PRESETS.find((p) => p.id === nextOriginId);
+      const nextOriginCoords: [number, number] = preset ? preset.coords : userLocation;
+      if (plannerMode === 'manual') {
+        if (manualSelectedSites.length > 0) {
+          handleGenerateManualTour(undefined, nextOriginCoords);
+        }
+      } else {
+        void handleGenerateTour(undefined, undefined, nextOriginCoords);
+      }
+    }
+  };
+
+  const handleSaveCurrentPlan = async () => {
+    if (!plan) return;
+    const targetDate =
+      plan.target_date || selectedDayForecast?.dateIso || new Date().toISOString().slice(0, 10);
+    const entry: SavedTourPlan = {
+      id: `tour-${Date.now()}`,
+      targetDate,
+      createdAt: new Date().toISOString(),
+      plannedWeatherSeverity:
+        plan.weather_severity || selectedDayForecast?.severity || 'normal',
+      status: 'active',
+      originCoords: effectiveOrigin,
+      originLabel: effectiveOriginLabel,
+      plan: { ...plan, target_date: targetDate },
+    };
+    const next = [entry, ...savedPlans].slice(0, 10);
+    setSavedPlans(next);
+    await persistSavedTourPlans(next);
+    setPlanSavedFeedback(`Đã lưu lịch trình cho ngày ${targetDate}`);
+  };
+
+  const handleSwapSavedPlanToIndoor = async (saved: SavedTourPlan) => {
+    const dayForecast =
+      dailyForecasts.find((d) => d.dateIso === saved.targetDate) || selectedDayForecast;
+    const weatherCtx = dayForecast
+      ? dailyForecastToWeatherContext(dayForecast)
+      : toWeatherContextPayload(weather);
+
+    const result = swapOutdoorStopsToIndoor({
+      savedPlan: saved,
+      allSites,
+      userLocation,
+      language: selectedLanguage,
+      weatherContext: weatherCtx,
+    });
+
+    const updatedEntry: SavedTourPlan = {
+      ...saved,
+      plannedWeatherSeverity: dayForecast?.severity || 'rain_caution',
+      plan: result.updatedPlan,
+    };
+    const next = savedPlans.map((p) => (p.id === saved.id ? updatedEntry : p));
+    setSavedPlans(next);
+    await persistSavedTourPlans(next);
+    setPlan(result.updatedPlan);
+    setSwapLog(result.replacements);
+    setPlanSavedFeedback(
+      result.replacements.length > 0
+        ? `Đã đổi ${result.replacements.length} điểm ngoài trời sang điểm trong nhà.`
+        : 'Tất cả điểm dừng đã phù hợp không gian trong nhà.'
+    );
+  };
+
+  const handleRescheduleSavedPlan = async (
+    saved: SavedTourPlan,
+    newDateIso: string
+  ) => {
+    const next = savedPlans.map((p) =>
+      p.id === saved.id
+        ? {
+            ...p,
+            targetDate: newDateIso,
+            status: 'rescheduled' as const,
+            plannedWeatherSeverity: 'normal' as const,
+            plan: { ...p.plan, target_date: newDateIso },
+          }
+        : p
+    );
+    setSavedPlans(next);
+    await persistSavedTourPlans(next);
+    setSelectedDateIso(newDateIso);
+    setPlanSavedFeedback(`Đã dời lịch trình sang ngày nắng đẹp ${newDateIso}.`);
+  };
+
+  const handleCancelSavedPlan = async (savedId: string) => {
+    const next = savedPlans.filter((p) => p.id !== savedId);
+    setSavedPlans(next);
+    await persistSavedTourPlans(next);
+    setPlanSavedFeedback('Đã hủy lịch trình do điều kiện thời tiết.');
   };
 
   const firstHeritageStop: TourStopItem | undefined = plan?.stops.find(
@@ -360,7 +523,9 @@ export const SmartTourModal: React.FC<SmartTourModalProps> = ({
   };
 
   const activePlanMode: TravelMode = plan?.travel_mode || travelMode;
-  const activeModeLabel = copy.modes[activePlanMode] || copy.modes.walking;
+  const activeModeMeta =
+    TRAVEL_MODE_OPTIONS.find((m) => m.id === activePlanMode) ||
+    TRAVEL_MODE_OPTIONS[0];
 
   const handleOpenStopDetail = (stop: TourStopItem) => {
     const matched = allSites.find((s) => s.id === stop.site_id);
@@ -369,769 +534,1740 @@ export const SmartTourModal: React.FC<SmartTourModalProps> = ({
     onSelectSite(matched);
   };
 
-  const weatherSummaryLine = weather
-    ? selectedLanguage === 'vi'
-      ? `${Math.round(weather.temperatureC)}°C · ${weather.conditionLabelVi} · ${copy.rainShort(weather.rainProbabilityPercent)}`
-      : `${Math.round(weather.temperatureC)}°C · ${copy.rainShort(weather.rainProbabilityPercent)}`
-    : null;
+  const modalInnerContent = (
+    <>
+        {/* Header with prominent Back + Close */}
+        <View style={styles.header}>
+          <TouchableOpacity
+            onPress={onClose}
+            style={styles.backBtn}
+            accessibilityRole="button"
+            accessibilityLabel="Quay lại trang trước"
+            activeOpacity={0.75}
+          >
+            <ArrowLeft size={17} color={COLORS.accentDeep} />
+            <Text style={styles.backBtnText}>Quay lại</Text>
+          </TouchableOpacity>
+          <View style={styles.headerTitleCol}>
+            <Text style={styles.headerTitle} numberOfLines={1}>
+              Lập lịch trình tham quan
+            </Text>
+          </View>
+          <TouchableOpacity
+            onPress={onClose}
+            style={[styles.closeBtn, Platform.OS === 'web' && styles.webCloseBtn]}
+            accessibilityRole="button"
+            accessibilityLabel="Đóng lập lịch trình"
+            activeOpacity={0.75}
+          >
+            <X size={20} color={COLORS.ink} />
+          </TouchableOpacity>
+        </View>
 
-  const weatherAdviceShort =
-    weather && selectedLanguage === 'vi' && weather.aiTourAdvice?.headlineVi
-      ? weather.aiTourAdvice.headlineVi
-      : null;
+        <ScrollView
+          style={Platform.OS === 'web' ? styles.webScroll : styles.scroll}
+          contentContainerStyle={styles.scrollContent}
+          showsVerticalScrollIndicator={Platform.OS === 'web'}
+          keyboardShouldPersistTaps="handled"
+        >
+          {/* Mode Switcher: AI Auto vs Manual Pick */}
+          <View style={styles.modeTabRow}>
+            <TouchableOpacity
+              onPress={() => {
+                setPlannerMode('ai');
+                setErrorMsg(null);
+              }}
+              style={[
+                styles.modeTabBtn,
+                plannerMode === 'ai' && styles.modeTabBtnActive,
+              ]}
+              activeOpacity={0.82}
+            >
+              <Route
+                size={14}
+                color={plannerMode === 'ai' ? COLORS.onAccent : COLORS.accentDeep}
+              />
+              <Text
+                style={[
+                  styles.modeTabText,
+                  plannerMode === 'ai' && styles.modeTabTextActive,
+                ]}
+              >
+                Gợi ý lộ trình
+              </Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              onPress={() => {
+                setPlannerMode('manual');
+                setErrorMsg(null);
+              }}
+              style={[
+                styles.modeTabBtn,
+                plannerMode === 'manual' && styles.modeTabBtnActive,
+              ]}
+              activeOpacity={0.82}
+            >
+              <Plus
+                size={14}
+                color={plannerMode === 'manual' ? COLORS.onAccent : COLORS.accentDeep}
+              />
+              <Text
+                style={[
+                  styles.modeTabText,
+                  plannerMode === 'manual' && styles.modeTabTextActive,
+                ]}
+              >
+                Tự chọn thủ công ({manualSiteIds.length})
+              </Text>
+            </TouchableOpacity>
+          </View>
 
-  const showingResult = step === 'result' && Boolean(plan);
+          {/* Live Weather Context Banner for AI Planning */}
+          {weather && (
+            <View style={styles.weatherContextBanner}>
+              <View style={styles.weatherContextTop}>
+                <CloudSun size={15} color={COLORS.accentDeep} />
+                <Text style={styles.weatherContextTitle}>
+                  Thời tiết hiện tại: {Math.round(weather.temperatureC)}°C · {weather.conditionLabelVi}
+                </Text>
+              </View>
+              <View style={styles.weatherContextMetrics}>
+                <View style={styles.weatherContextChip}>
+                  <Droplets size={11} color={COLORS.gpsBlue} />
+                  <Text style={styles.weatherContextChipText}>
+                    Độ ẩm {weather.humidityPercent}%
+                  </Text>
+                </View>
+                <View style={styles.weatherContextChip}>
+                  <Umbrella size={11} color={COLORS.accentDeep} />
+                  <Text style={styles.weatherContextChipText}>
+                    Mưa {weather.rainProbabilityPercent}% (3h tới: {weather.next3HoursRainMaxPercent}%)
+                  </Text>
+                </View>
+              </View>
+              <Text style={styles.weatherContextHint}>
+                {stripAiJargon(weather.aiTourAdvice.headlineVi)} — {stripAiJargon(weather.aiTourAdvice.detailVi)}
+              </Text>
+            </View>
+          )}
 
-  const sheetDrag = useSheetDragGesture({
-    enabled: !isDesktop && visible,
-    allowDragDown: true,
-    allowDragUp: false,
-    dismissOnSwipeDown: true,
-    onSwipeDown: onClose,
-    resetKey: `${visible}-${step}`,
-  });
+          {/* Configuration Card */}
+          <View style={styles.configCard}>
+            <Text style={styles.sectionLabel}>1. Phương tiện di chuyển</Text>
+            <View style={styles.budgetRow}>
+              {TRAVEL_MODE_OPTIONS.map((opt) => {
+                const active = travelMode === opt.id;
+                const iconColor = active ? COLORS.white : COLORS.inkSecondary;
+                return (
+                  <TouchableOpacity
+                    key={opt.id}
+                    onPress={() => handleSelectTravelMode(opt.id)}
+                    style={[styles.budgetChip, active && styles.budgetChipActive]}
+                    activeOpacity={0.8}
+                  >
+                    {opt.id === 'walking' ? (
+                      <Footprints size={13} color={iconColor} />
+                    ) : opt.id === 'motorbike' ? (
+                      <Bike size={13} color={iconColor} />
+                    ) : (
+                      <Car size={13} color={iconColor} />
+                    )}
+                    <Text
+                      style={[
+                        styles.budgetChipText,
+                        active && styles.budgetChipTextActive,
+                      ]}
+                    >
+                      {opt.label}
+                    </Text>
+                  </TouchableOpacity>
+                );
+              })}
+            </View>
+
+            <Text style={styles.sectionLabel}>Xuất phát từ</Text>
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              contentContainerStyle={styles.datePickerRow}
+            >
+              {!isRemoteUser && (
+                <TouchableOpacity
+                  onPress={() => handleSelectOrigin('gps')}
+                  style={[
+                    styles.catChip,
+                    selectedOriginId === 'gps' && styles.catChipActive,
+                  ]}
+                  activeOpacity={0.8}
+                >
+                  <Text
+                    style={[
+                      styles.catChipText,
+                      selectedOriginId === 'gps' && styles.catChipTextActive,
+                    ]}
+                  >
+                    Vị trí hiện tại
+                  </Text>
+                </TouchableOpacity>
+              )}
+              {TOUR_ORIGIN_PRESETS.map((preset) => {
+                const active = selectedOriginId === preset.id;
+                return (
+                  <TouchableOpacity
+                    key={preset.id}
+                    onPress={() => handleSelectOrigin(preset.id)}
+                    style={[styles.catChip, active && styles.catChipActive]}
+                    activeOpacity={0.8}
+                  >
+                    <Text
+                      style={[
+                        styles.catChipText,
+                        active && styles.catChipTextActive,
+                      ]}
+                    >
+                      {preset.label}
+                    </Text>
+                  </TouchableOpacity>
+                );
+              })}
+            </ScrollView>
+
+            {isOriginTooFarForMode && (
+              <View style={styles.dayWeatherAlert}>
+                <AlertTriangle size={15} color={COLORS.accentDeep} />
+                <View style={{ flex: 1, gap: 6 }}>
+                  <Text style={styles.dayWeatherAlertTitle}>
+                    Điểm di tích gần nhất cách {effectiveOriginLabel} {formatDistance(nearestSiteDistM)} — vượt bán kính hợp lý cho {TRAVEL_MODE_OPTIONS.find((m) => m.id === travelMode)?.label}.
+                  </Text>
+                  <View style={styles.savedActionsRow}>
+                    {suggestedPracticalMode && nearestSiteDistM <= MAX_LEG_DISTANCE_M[suggestedPracticalMode] && (
+                      <TouchableOpacity
+                        onPress={() => handleSelectTravelMode(suggestedPracticalMode)}
+                        style={styles.savedBtnPrimary}
+                      >
+                        <Text style={styles.savedBtnPrimaryText}>
+                          Đổi sang {TRAVEL_MODE_OPTIONS.find((m) => m.id === suggestedPracticalMode)?.label} (~{estimateTravelMinutesByMode(nearestSiteDistM, suggestedPracticalMode)}p)
+                        </Text>
+                      </TouchableOpacity>
+                    )}
+                    {selectedOriginId !== 'q1_center' && (
+                      <TouchableOpacity
+                        onPress={() => handleSelectOrigin('q1_center')}
+                        style={styles.savedBtnOutline}
+                      >
+                        <Text style={styles.savedBtnOutlineText}>
+                          Xuất phát từ Trung tâm Quận 1
+                        </Text>
+                      </TouchableOpacity>
+                    )}
+                  </View>
+                </View>
+              </View>
+            )}
+
+            <Text style={styles.sectionLabel}>Ngày đi</Text>
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              contentContainerStyle={styles.datePickerRow}
+            >
+              {dailyForecasts.map((day) => {
+                const active = day.dateIso === selectedDayForecast?.dateIso;
+                const isStorm = day.severity === 'severe_storm';
+                const isRain = day.severity === 'rain_caution';
+                return (
+                  <TouchableOpacity
+                    key={day.dateIso}
+                    onPress={() => setSelectedDateIso(day.dateIso)}
+                    style={[
+                      styles.dateChip,
+                      active && styles.dateChipActive,
+                      isStorm && !active && styles.dateChipStorm,
+                      isRain && !active && styles.dateChipRain,
+                    ]}
+                    activeOpacity={0.8}
+                  >
+                    <View style={styles.dateChipTop}>
+                      {isStorm ? (
+                        <CloudLightning
+                          size={13}
+                          color={active ? COLORS.white : COLORS.danger}
+                        />
+                      ) : isRain ? (
+                        <CloudRain
+                          size={13}
+                          color={active ? COLORS.white : COLORS.gpsBlue}
+                        />
+                      ) : (
+                        <Sun
+                          size={13}
+                          color={active ? COLORS.white : COLORS.amberStar}
+                        />
+                      )}
+                      <Text
+                        style={[
+                          styles.dateChipLabel,
+                          active && styles.dateChipLabelActive,
+                        ]}
+                      >
+                        {day.labelVi}
+                      </Text>
+                    </View>
+                    <Text
+                      style={[
+                        styles.dateChipMeta,
+                        active && styles.dateChipMetaActive,
+                      ]}
+                    >
+                      {day.tempMaxC}°C · Mưa {day.rainProbabilityMaxPercent}%
+                    </Text>
+                  </TouchableOpacity>
+                );
+              })}
+            </ScrollView>
+
+            {selectedDayForecast && selectedDayForecast.severity !== 'normal' && (
+              <View
+                style={[
+                  styles.dayWeatherAlert,
+                  selectedDayForecast.severity === 'severe_storm' &&
+                    styles.dayWeatherAlertStorm,
+                ]}
+              >
+                <AlertTriangle
+                  size={15}
+                  color={
+                    selectedDayForecast.severity === 'severe_storm'
+                      ? COLORS.danger
+                      : COLORS.accentDeep
+                  }
+                />
+                <View style={{ flex: 1, gap: 4 }}>
+                  <Text
+                    style={[
+                      styles.dayWeatherAlertTitle,
+                      selectedDayForecast.severity === 'severe_storm' && {
+                        color: COLORS.danger,
+                      },
+                    ]}
+                  >
+                    {selectedDayForecast.severity === 'severe_storm'
+                      ? `Cảnh báo mưa dông / thời tiết khắc nghiệt (${selectedDayForecast.labelVi})`
+                      : `Dự báo có mưa (${selectedDayForecast.rainProbabilityMaxPercent}%) — Sẽ ưu tiên điểm trong nhà`}
+                  </Text>
+                  {selectedDayForecast.severity === 'severe_storm' &&
+                    (() => {
+                      const clearDay = findBestClearDay(
+                        dailyForecasts,
+                        selectedDayForecast.dateIso
+                      );
+                      if (!clearDay || clearDay.dateIso === selectedDayForecast.dateIso) {
+                        return null;
+                      }
+                      return (
+                        <TouchableOpacity
+                          onPress={() => setSelectedDateIso(clearDay.dateIso)}
+                          style={styles.suggestClearBtn}
+                        >
+                          <Calendar size={12} color={COLORS.accentDeep} />
+                          <Text style={styles.suggestClearBtnText}>
+                            Đổi sang ngày nắng đẹp gần nhất: {clearDay.labelVi}
+                          </Text>
+                        </TouchableOpacity>
+                      );
+                    })()}
+                </View>
+              </View>
+            )}
+
+            {plannerMode === 'manual' ? (
+              <View style={styles.manualWrap}>
+                <Text style={styles.sectionLabel}>Giờ bắt đầu</Text>
+                <View style={styles.budgetRow}>
+                  {[8, 9, 14, 16].map((h) => {
+                    const active = manualStartHour === h;
+                    return (
+                      <TouchableOpacity
+                        key={h}
+                        onPress={() => setManualStartHour(h)}
+                        style={[styles.budgetChip, active && styles.budgetChipActive]}
+                      >
+                        <Clock
+                          size={13}
+                          color={active ? COLORS.white : COLORS.inkSecondary}
+                        />
+                        <Text
+                          style={[
+                            styles.budgetChipText,
+                            active && styles.budgetChipTextActive,
+                          ]}
+                        >
+                          {h < 10 ? `0${h}:00` : `${h}:00`}
+                        </Text>
+                      </TouchableOpacity>
+                    );
+                  })}
+                </View>
+
+                <Text style={styles.sectionLabel}>
+                  Chọn địa điểm muốn đi ({manualSiteIds.length} đã chọn)
+                </Text>
+                <View style={styles.manualSearchWrap}>
+                  <Search size={15} color={COLORS.inkMuted} />
+                  <TextInput
+                    value={manualSearch}
+                    onChangeText={setManualSearch}
+                    placeholder="Tìm di tích, bảo tàng, chùa..."
+                    placeholderTextColor={COLORS.inkMuted}
+                    style={styles.manualSearchInput}
+                  />
+                  {manualSearch.length > 0 && (
+                    <TouchableOpacity onPress={() => setManualSearch('')}>
+                      <X size={14} color={COLORS.inkMuted} />
+                    </TouchableOpacity>
+                  )}
+                </View>
+
+                {manualSelectedSites.length > 0 && (
+                  <View style={styles.manualSelectedList}>
+                    {manualSelectedSites.map((s, idx) => {
+                      const tr = s.translations[selectedLanguage] || s.translations.vi;
+                      return (
+                        <View key={`sel-${s.id}`} style={styles.manualSelectedRow}>
+                          <Text style={styles.manualOrderNum}>{idx + 1}</Text>
+                          <Text style={styles.manualSelectedName} numberOfLines={1}>
+                            {tr.name}
+                          </Text>
+                          <View style={styles.manualRowBtns}>
+                            <TouchableOpacity
+                              onPress={() => moveManualSite(idx, -1)}
+                              disabled={idx === 0}
+                              style={styles.manualSmallBtn}
+                            >
+                              <ArrowUp size={12} color={COLORS.accentDeep} />
+                            </TouchableOpacity>
+                            <TouchableOpacity
+                              onPress={() => moveManualSite(idx, 1)}
+                              disabled={idx === manualSelectedSites.length - 1}
+                              style={styles.manualSmallBtn}
+                            >
+                              <ArrowDown size={12} color={COLORS.accentDeep} />
+                            </TouchableOpacity>
+                            <TouchableOpacity
+                              onPress={() => toggleManualSite(s.id)}
+                              style={styles.manualSmallBtn}
+                            >
+                              <X size={12} color={COLORS.danger} />
+                            </TouchableOpacity>
+                          </View>
+                        </View>
+                      );
+                    })}
+                  </View>
+                )}
+
+                <ScrollView
+                  style={styles.manualCatalogList}
+                  contentContainerStyle={styles.manualCatalogListContent}
+                  nestedScrollEnabled
+                  showsVerticalScrollIndicator
+                >
+                  {manualCatalogResults.map((site) => {
+                    const tr = site.translations[selectedLanguage] || site.translations.vi;
+                    const chosen = manualSiteIds.includes(site.id);
+                    return (
+                      <TouchableOpacity
+                        key={`cat-${site.id}`}
+                        onPress={() => toggleManualSite(site.id)}
+                        style={[
+                          styles.manualCatalogRow,
+                          chosen && styles.manualCatalogRowActive,
+                        ]}
+                        activeOpacity={0.8}
+                      >
+                        <View style={{ flex: 1 }}>
+                          <Text style={styles.manualCatalogName} numberOfLines={1}>
+                            {tr.name}
+                          </Text>
+                          <Text style={styles.manualCatalogMeta} numberOfLines={1}>
+                            {site.city}
+                          </Text>
+                        </View>
+                        <View
+                          style={[
+                            styles.manualPickBadge,
+                            chosen && styles.manualPickBadgeActive,
+                          ]}
+                        >
+                          <Text
+                            style={[
+                              styles.manualPickBadgeText,
+                              chosen && styles.manualPickBadgeTextActive,
+                            ]}
+                          >
+                            {chosen ? 'Đã chọn' : '+ Thêm'}
+                          </Text>
+                        </View>
+                      </TouchableOpacity>
+                    );
+                  })}
+                </ScrollView>
+
+                <TouchableOpacity
+                  onPress={() => handleGenerateManualTour()}
+                  style={styles.generateBtn}
+                  activeOpacity={0.85}
+                >
+                  <Calendar size={16} color={COLORS.onAccent} />
+                  <Text style={styles.generateBtnText}>
+                    Tạo lịch trình thủ công ({manualSiteIds.length} điểm)
+                  </Text>
+                </TouchableOpacity>
+              </View>
+            ) : (
+              <>
+            <Text style={styles.sectionLabel}>2. Quỹ thời gian rảnh của bạn</Text>
+            <View style={styles.budgetRow}>
+              {TIME_BUDGET_OPTIONS.map((mins) => {
+                const active = availableMinutes === mins;
+                return (
+                  <TouchableOpacity
+                    key={mins}
+                    onPress={() => setAvailableMinutes(mins)}
+                    style={[styles.budgetChip, active && styles.budgetChipActive]}
+                    activeOpacity={0.8}
+                  >
+                    <Clock
+                      size={13}
+                      color={active ? COLORS.white : COLORS.inkSecondary}
+                    />
+                    <Text
+                      style={[
+                        styles.budgetChipText,
+                        active && styles.budgetChipTextActive,
+                      ]}
+                    >
+                      {mins} phút
+                    </Text>
+                  </TouchableOpacity>
+                );
+              })}
+            </View>
+
+            <Text style={styles.sectionLabel}>
+              3. Sở thích di sản (để trống = chọn cân bằng)
+            </Text>
+            <View style={styles.categoryWrap}>
+              {CATEGORY_OPTIONS.map((cat) => {
+                const active = selectedCategories.includes(cat.id);
+                return (
+                  <TouchableOpacity
+                    key={cat.id}
+                    onPress={() => toggleCategory(cat.id)}
+                    style={[styles.catChip, active && styles.catChipActive]}
+                    activeOpacity={0.8}
+                  >
+                    <Text
+                      style={[
+                        styles.catChipText,
+                        active && styles.catChipTextActive,
+                      ]}
+                    >
+                      {cat.label}
+                    </Text>
+                  </TouchableOpacity>
+                );
+              })}
+            </View>
+
+            <View style={styles.mealToggleRow}>
+              <View style={styles.mealToggleTextCol}>
+                <View style={styles.mealLabelRow}>
+                  <Utensils size={14} color={COLORS.accentDeep} />
+                  <Text style={styles.mealLabel}>Tự động chèn điểm ẩm thực</Text>
+                </View>
+                <Text style={styles.mealHint}>
+                  Chọn quán ngon gần lộ trình phù hợp khung giờ ăn hiện tại
+                </Text>
+              </View>
+              <Switch
+                value={includeMealStop}
+                onValueChange={setIncludeMealStop}
+                trackColor={{ false: COLORS.borderStrong, true: COLORS.accent }}
+                thumbColor={COLORS.white}
+              />
+            </View>
+
+            <TouchableOpacity
+              onPress={() => void handleGenerateTour()}
+              disabled={isLoading}
+              style={[
+                styles.generateBtn,
+                isLoading && styles.generateBtnDisabled,
+              ]}
+              activeOpacity={0.85}
+            >
+              {isLoading ? (
+                <ActivityIndicator size="small" color={COLORS.onAccent} />
+              ) : (
+                <Route size={16} color={COLORS.onAccent} />
+              )}
+              <Text style={styles.generateBtnText}>
+                {isLoading
+                  ? 'Đang tạo lịch trình...'
+                  : `Tạo lịch trình (${TRAVEL_MODE_OPTIONS.find((m) => m.id === travelMode)?.label || 'Đi bộ'})`}
+              </Text>
+            </TouchableOpacity>
+              </>
+            )}
+          </View>
+
+          {/* Error / Offline Banner */}
+          {errorMsg && (
+            <View style={styles.errorCard}>
+              <View style={styles.errorHeader}>
+                <WifiOff size={15} color={COLORS.amber} />
+                <Text style={styles.errorTitle}>
+                  {isOfflineError
+                    ? 'Đang ở chế độ Offline'
+                    : 'Không tạo được lịch trình'}
+                </Text>
+              </View>
+              <Text style={styles.errorText}>{errorMsg}</Text>
+            </View>
+          )}
+
+          {/* SCENARIO 2: SAVED PLANS WEATHER WATCH (AUTO-ADAPT ON RAIN / CANCEL ON STORM) */}
+          {activeSavedPlans.length > 0 && (
+            <View style={styles.savedSection}>
+              <View style={styles.savedHeaderRow}>
+                <Calendar size={14} color={COLORS.accentDeep} />
+                <Text style={styles.savedSectionTitle}>
+                  Lịch trình đã lưu · Theo dõi thời tiết ({activeSavedPlans.length})
+                </Text>
+              </View>
+              {activeSavedPlans.slice(0, 2).map((saved) => {
+                const dayForecast =
+                  dailyForecasts.find((d) => d.dateIso === saved.targetDate) || null;
+                const evalRes = evaluateSavedTourWeather(
+                  saved,
+                  dayForecast,
+                  dailyForecasts,
+                  allSites
+                );
+                return (
+                  <View
+                    key={saved.id}
+                    style={[
+                      styles.savedCard,
+                      evalRes.actionRecommended === 'cancel_or_reschedule' &&
+                        styles.savedCardStorm,
+                      evalRes.actionRecommended === 'swap_indoor' &&
+                        styles.savedCardRain,
+                    ]}
+                  >
+                    <View style={styles.savedCardTop}>
+                      <Text style={styles.savedCardDate}>
+                        Ngày {saved.targetDate} · {saved.plan.total_sites} di tích
+                      </Text>
+                      <TouchableOpacity
+                        onPress={() => void handleCancelSavedPlan(saved.id)}
+                        style={styles.savedDeleteBtn}
+                        accessibilityLabel="Hủy lịch trình đã lưu"
+                      >
+                        <Trash2 size={13} color={COLORS.danger} />
+                        <Text style={styles.savedDeleteText}>Hủy</Text>
+                      </TouchableOpacity>
+                    </View>
+
+                    <Text
+                      style={[
+                        styles.savedEvalHeadline,
+                        evalRes.actionRecommended === 'cancel_or_reschedule' && {
+                          color: COLORS.danger,
+                        },
+                      ]}
+                    >
+                      {evalRes.headlineVi}
+                    </Text>
+                    <Text style={styles.savedEvalDetail}>{evalRes.detailVi}</Text>
+
+                    <View style={styles.savedActionsRow}>
+                      <TouchableOpacity
+                        onPress={() => setPlan(saved.plan)}
+                        style={styles.savedBtnOutline}
+                      >
+                        <Text style={styles.savedBtnOutlineText}>Xem lộ trình</Text>
+                      </TouchableOpacity>
+
+                      {(evalRes.actionRecommended === 'swap_indoor' ||
+                        evalRes.actionRecommended === 'cancel_or_reschedule') && (
+                        <TouchableOpacity
+                          onPress={() => void handleSwapSavedPlanToIndoor(saved)}
+                          style={styles.savedBtnPrimary}
+                        >
+                          <RefreshCw size={12} color={COLORS.onAccent} />
+                          <Text style={styles.savedBtnPrimaryText}>
+                            Đổi sang trong nhà
+                          </Text>
+                        </TouchableOpacity>
+                      )}
+
+                      {evalRes.actionRecommended === 'cancel_or_reschedule' &&
+                        evalRes.suggestedClearDay && (
+                          <TouchableOpacity
+                            onPress={() =>
+                              void handleRescheduleSavedPlan(
+                                saved,
+                                evalRes.suggestedClearDay!.dateIso
+                              )
+                            }
+                            style={styles.savedBtnOutline}
+                          >
+                            <Calendar size={12} color={COLORS.accentDeep} />
+                            <Text style={styles.savedBtnOutlineText}>
+                              Dời sang {evalRes.suggestedClearDay.labelVi}
+                            </Text>
+                          </TouchableOpacity>
+                        )}
+                    </View>
+                  </View>
+                );
+              })}
+            </View>
+          )}
+
+          {planSavedFeedback && (
+            <View style={styles.feedbackBanner}>
+              <CheckCircle2 size={14} color={COLORS.visited} />
+              <Text style={styles.feedbackBannerText}>{planSavedFeedback}</Text>
+            </View>
+          )}
+
+          {swapLog.length > 0 && (
+            <View style={styles.swapDiffCard}>
+              <Text style={styles.swapDiffTitle}>So sánh Trước → Sau (Chuyển sang trong nhà)</Text>
+              {swapLog.map((item, idx) => (
+                <Text key={idx} style={styles.swapDiffLine}>
+                  • {item.fromName} → {item.toName}
+                </Text>
+              ))}
+            </View>
+          )}
+
+          {/* Optimized Plan Result */}
+          {plan && (
+            <View style={styles.resultSection}>
+              <View style={styles.summaryCard}>
+                <View style={styles.summaryTopRow}>
+                  <Text style={styles.summaryTitle}>
+                    Lộ trình đề xuất ({plan.total_sites} di tích
+                    {plan.meal_stop_included ? ' + 1 bữa ăn' : ''})
+                  </Text>
+                  <TouchableOpacity
+                    onPress={() => void handleSaveCurrentPlan()}
+                    style={styles.savePlanBtn}
+                    activeOpacity={0.82}
+                  >
+                    <BookmarkCheck size={13} color={COLORS.accentDeep} />
+                    <Text style={styles.savePlanBtnText}>Lưu lịch trình</Text>
+                  </TouchableOpacity>
+                </View>
+                {plan.weather_advisory && (
+                  <View style={styles.weatherAdvisoryStrip}>
+                    <Umbrella size={13} color={COLORS.accentDeep} />
+                    <Text style={styles.weatherAdvisoryText}>
+                      {stripAiJargon(plan.weather_advisory)}
+                    </Text>
+                  </View>
+                )}
+                <Text style={styles.summarySubtitle}>{stripAiJargon(plan.summary)}</Text>
+
+                <View style={styles.kpiRow}>
+                  <View style={styles.kpiPill}>
+                    <Text style={styles.kpiLabel}>Tổng thời lượng</Text>
+                    <Text style={styles.kpiValue}>
+                      {plan.total_duration_minutes} phút
+                    </Text>
+                  </View>
+                  <View style={styles.kpiPill}>
+                    <Text style={styles.kpiLabel}>{activeModeMeta.label}</Text>
+                    <Text style={styles.kpiValue}>
+                      {formatDistance(plan.total_walking_meters)} ·{' '}
+                      {plan.total_walking_minutes}p
+                    </Text>
+                  </View>
+                </View>
+
+                <View style={styles.optBanner}>
+                  <Award size={13} color={COLORS.visited} />
+                  <Text style={styles.optBannerText}>
+                    {plan.distance_saved_meters > 0
+                      ? `Tuyến đường rút ngắn được ${formatDistance(
+                          plan.distance_saved_meters
+                        )} quãng đường di chuyển.`
+                      : `Thứ tự di chuyển đã được sắp xếp hợp lý nhất.`}
+                  </Text>
+                </View>
+              </View>
+
+              {/* Stop Timeline */}
+              <View style={styles.timelineList}>
+                {plan.stops.map((stop) => {
+                  const isMeal = stop.stop_type === 'meal';
+                  return (
+                    <TouchableOpacity
+                      key={`${stop.order}-${stop.site_id}`}
+                      activeOpacity={isMeal ? 1 : 0.8}
+                      onPress={() => !isMeal && handleOpenStopDetail(stop)}
+                      style={[styles.stopCard, isMeal && styles.stopCardMeal]}
+                    >
+                      <View style={styles.stopTopRow}>
+                        <View
+                          style={[
+                            styles.orderCircle,
+                            isMeal && styles.orderCircleMeal,
+                          ]}
+                        >
+                          {isMeal ? (
+                            <Utensils size={13} color={COLORS.white} />
+                          ) : (
+                            <Text style={styles.orderText}>{stop.order}</Text>
+                          )}
+                        </View>
+
+                        <View style={styles.stopMain}>
+                          <View style={styles.stopTimeRow}>
+                            <Text style={styles.stopTime}>
+                              {stop.arrival_time} – {stop.departure_time}
+                            </Text>
+                            <Text style={styles.stopStay}>
+                              ({stop.stay_minutes} phút)
+                            </Text>
+                            {!isMeal && stop.venue_type && (
+                              <View style={styles.scoreBadge}>
+                                <Text style={styles.scoreBadgeText}>
+                                  {venueTypeLabelVi(stop.venue_type)}
+                                </Text>
+                              </View>
+                            )}
+                            {!isMeal && stop.score > 0 && (
+                              <View style={styles.scoreBadge}>
+                                <Text style={styles.scoreBadgeText}>
+                                  Phù hợp {Math.round(stop.score * 100)}%
+                                </Text>
+                              </View>
+                            )}
+                          </View>
+
+                          <Text style={styles.stopName}>{stop.name}</Text>
+
+                          <View style={styles.walkLegRow}>
+                            {activePlanMode === 'walking' ? (
+                              <Footprints size={12} color={COLORS.accentDeep} />
+                            ) : activePlanMode === 'motorbike' ? (
+                              <Bike size={12} color={COLORS.accentDeep} />
+                            ) : (
+                              <Car size={12} color={COLORS.accentDeep} />
+                            )}
+                            <Text style={styles.walkLegText}>
+                              {activeModeMeta.label} chặng này:{' '}
+                              {formatDistance(stop.walk_from_prev_meters)} (~
+                              {stop.walk_from_prev_minutes} phút)
+                            </Text>
+                          </View>
+
+                          {isMeal && stop.specialty_dishes.length > 0 && (
+                            <Text style={styles.dishesText}>
+                              Món gợi ý: {stop.specialty_dishes.join(' · ')}
+                            </Text>
+                          )}
+
+                          {stop.reasons.length > 0 && (
+                            <View style={styles.reasonsWrap}>
+                              {stop.reasons.map((reason, rIdx) => (
+                                <View key={rIdx} style={styles.reasonChip}>
+                                  <Text style={styles.reasonText}>
+                                    {stripAiJargon(reason)}
+                                  </Text>
+                                </View>
+                              ))}
+                            </View>
+                          )}
+                        </View>
+                      </View>
+                    </TouchableOpacity>
+                  );
+                })}
+              </View>
+            </View>
+          )}
+        </ScrollView>
+
+        {/* Footer CTA to Start Navigating the First Stop */}
+        {firstHeritageSite && (
+          <View style={styles.footer}>
+            <TouchableOpacity
+              onPress={handleStartFirstStop}
+              style={styles.startTourBtn}
+              activeOpacity={0.85}
+            >
+              <Navigation size={16} color={COLORS.onAccent} />
+              <Text style={styles.startTourBtnText} numberOfLines={1}>
+                Bắt đầu dẫn đường điểm 1: {firstHeritageStop?.name}
+              </Text>
+            </TouchableOpacity>
+          </View>
+        )}
+    </>
+  );
+
+  if (Platform.OS === 'web') {
+    if (!visible) return null;
+    return (
+      <Modal
+        visible={visible}
+        transparent
+        animationType="fade"
+        onRequestClose={onClose}
+      >
+        <View style={styles.webBackdrop}>
+          <TouchableOpacity
+            style={styles.webBackdropDismiss}
+            activeOpacity={1}
+            onPress={onClose}
+            accessibilityLabel="Đóng hộp thoại lập lịch trình"
+          />
+          <View style={styles.webDialogCard}>{modalInnerContent}</View>
+        </View>
+      </Modal>
+    );
+  }
 
   return (
     <Modal
       visible={visible}
-      transparent
-      animationType={isDesktop ? 'fade' : 'slide'}
+      animationType="slide"
+      presentationStyle="pageSheet"
       onRequestClose={onClose}
     >
-      <View
-        style={[
-          styles.backdrop,
-          isDesktop ? styles.backdropDesktop : styles.backdropMobile,
-        ]}
-      >
-        <Pressable
-          style={StyleSheet.absoluteFill}
-          onPress={onClose}
-          accessibilityLabel={copy.closeA11y}
-        />
-
-        <Animated.View
-          style={[
-            styles.sheet,
-            isDesktop
-              ? styles.sheetDesktop
-              : [
-                  styles.sheetMobile,
-                  { paddingBottom: Math.max(insets.bottom, 12) },
-                  sheetDrag.animatedSheetStyle,
-                ],
-          ]}
-        >
-          {!isDesktop && (
-            <View
-              {...sheetDrag.panHandlers}
-              style={[styles.grabberWrap, sheetDrag.grabberWebStyle]}
-              accessibilityRole="adjustable"
-              accessibilityLabel={copy.closeA11y}
-            >
-              <View style={styles.grabber} />
-            </View>
-          )}
-
-          {/* Clean Flat Header */}
-          <View style={styles.header}>
-            {showingResult ? (
-              <TouchableOpacity
-                onPress={() => setStep('setup')}
-                style={styles.backBtn}
-                activeOpacity={0.7}
-              >
-                <ChevronLeft size={18} color={COLORS.accentDeep} strokeWidth={2.2} />
-                <Text style={styles.backBtnText}>{copy.editBtn}</Text>
-              </TouchableOpacity>
-            ) : null}
-
-            <Text
-              style={[
-                styles.headerTitle,
-                showingResult && styles.headerTitleCentered,
-              ]}
-              numberOfLines={1}
-            >
-              {showingResult ? copy.resultTitle : copy.setupTitle}
-            </Text>
-
-            <TouchableOpacity
-              onPress={onClose}
-              style={styles.closeBtn}
-              accessibilityLabel={copy.closeA11y}
-              activeOpacity={0.75}
-            >
-              <X size={16} color={COLORS.inkSecondary} strokeWidth={2.2} />
-            </TouchableOpacity>
-          </View>
-
-          {/* Body: Step 1 (Setup) OR Step 2 (Result) */}
-          <ScrollView
-            style={styles.scroll}
-            contentContainerStyle={styles.scrollContent}
-            showsVerticalScrollIndicator={false}
-          >
-            {!showingResult ? (
-              <>
-                {/* Sleek 1-Line Weather Strip */}
-                {weatherSummaryLine && (
-                  <View style={styles.weatherStrip}>
-                    <CloudSun
-                      size={16}
-                      color={COLORS.accentDeep}
-                      strokeWidth={2}
-                      style={{ marginTop: 1 }}
-                    />
-                    <View style={styles.weatherTextCol}>
-                      <Text style={styles.weatherLine} numberOfLines={1}>
-                        {weatherSummaryLine}
-                      </Text>
-                      {weatherAdviceShort && (
-                        <Text style={styles.weatherHint} numberOfLines={1}>
-                          {weatherAdviceShort}
-                        </Text>
-                      )}
-                    </View>
-                  </View>
-                )}
-
-                {/* Travel Mode — iOS Segmented Control */}
-                <View style={styles.fieldGroup}>
-                  <Text style={styles.fieldLabel}>{copy.travelLabel}</Text>
-                  <View style={styles.segmentedTrack}>
-                    {TRAVEL_MODES.map((modeId) => {
-                      const active = travelMode === modeId;
-                      const iconColor = active ? COLORS.ink : COLORS.inkMuted;
-                      return (
-                        <TouchableOpacity
-                          key={modeId}
-                          onPress={() => setTravelMode(modeId)}
-                          style={[
-                            styles.segmentedItem,
-                            active && styles.segmentedItemActive,
-                          ]}
-                          activeOpacity={0.8}
-                        >
-                          {modeId === 'walking' ? (
-                            <Footprints size={14} color={iconColor} strokeWidth={2} />
-                          ) : modeId === 'motorbike' ? (
-                            <Bike size={14} color={iconColor} strokeWidth={2} />
-                          ) : (
-                            <Car size={14} color={iconColor} strokeWidth={2} />
-                          )}
-                          <Text
-                            style={[
-                              styles.segmentedText,
-                              active && styles.segmentedTextActive,
-                            ]}
-                            numberOfLines={1}
-                          >
-                            {copy.modes[modeId]}
-                          </Text>
-                        </TouchableOpacity>
-                      );
-                    })}
-                  </View>
-                </View>
-
-                {/* Duration — Clean 4-Pill Row */}
-                <View style={styles.fieldGroup}>
-                  <Text style={styles.fieldLabel}>{copy.durationLabel}</Text>
-                  <View style={styles.durationRow}>
-                    {TIME_BUDGET_OPTIONS.map((mins) => {
-                      const active = availableMinutes === mins;
-                      return (
-                        <TouchableOpacity
-                          key={mins}
-                          onPress={() => setAvailableMinutes(mins)}
-                          style={[
-                            styles.durationPill,
-                            active && styles.durationPillActive,
-                          ]}
-                          activeOpacity={0.8}
-                        >
-                          <Text
-                            style={[
-                              styles.durationText,
-                              active && styles.durationTextActive,
-                            ]}
-                            numberOfLines={1}
-                          >
-                            {copy.formatBudget(mins)}
-                          </Text>
-                        </TouchableOpacity>
-                      );
-                    })}
-                  </View>
-                </View>
-
-                {/* Interests — Optional Soft Pills */}
-                <View style={styles.fieldGroup}>
-                  <View style={styles.fieldLabelRow}>
-                    <Text style={styles.fieldLabel}>{copy.interestsLabel}</Text>
-                    <Text style={styles.optionalTag}>{copy.optionalTag}</Text>
-                  </View>
-                  <View style={styles.categoryWrap}>
-                    {CATEGORY_ORDER.map((catId) => {
-                      const active = selectedCategories.includes(catId);
-                      return (
-                        <TouchableOpacity
-                          key={catId}
-                          onPress={() => toggleCategory(catId)}
-                          style={[
-                            styles.catPill,
-                            active && styles.catPillActive,
-                          ]}
-                          activeOpacity={0.78}
-                        >
-                          <Text
-                            style={[
-                              styles.catPillText,
-                              active && styles.catPillTextActive,
-                            ]}
-                          >
-                            {copy.categories[catId]}
-                          </Text>
-                        </TouchableOpacity>
-                      );
-                    })}
-                  </View>
-                </View>
-
-                {/* Clean Food Stop Row */}
-                <View style={styles.mealRow}>
-                  <View style={styles.mealTextCol}>
-                    <Text style={styles.mealTitle}>{copy.mealTitle}</Text>
-                    <Text style={styles.mealSubtitle} numberOfLines={1}>
-                      {copy.mealSubtitle}
-                    </Text>
-                  </View>
-                  <Switch
-                    value={includeMealStop}
-                    onValueChange={setIncludeMealStop}
-                    trackColor={{
-                      false: COLORS.borderStrong,
-                      true: COLORS.accent,
-                    }}
-                    thumbColor={COLORS.white}
-                  />
-                </View>
-
-                {/* Offline / Error Banner */}
-                {errorMsg && (
-                  <View style={styles.errorBanner}>
-                    <WifiOff size={15} color={COLORS.amber} />
-                    <View style={styles.errorTextCol}>
-                      <Text style={styles.errorTitle}>
-                        {isOfflineError ? copy.offlineTitle : copy.errorTitle}
-                      </Text>
-                      <Text style={styles.errorBody}>{errorMsg}</Text>
-                    </View>
-                  </View>
-                )}
-              </>
-            ) : (
-              plan && (
-                <>
-                  {/* Flat Summary Strip */}
-                  <View style={styles.resultSummary}>
-                    <View style={styles.resultTopRow}>
-                      <Text style={styles.resultHeadline}>
-                        {copy.formatStopsSummary(
-                          plan.total_sites,
-                          plan.meal_stop_included
-                        )}
-                      </Text>
-                      {plan.distance_saved_meters > 0 && (
-                        <View style={styles.savedPill}>
-                          <Text style={styles.savedPillText}>
-                            {copy.formatSaved(
-                              formatDistance(plan.distance_saved_meters)
-                            )}
-                          </Text>
-                        </View>
-                      )}
-                    </View>
-                    <Text style={styles.resultMetrics}>
-                      {copy.formatTotalMins(plan.total_duration_minutes)} ·{' '}
-                      {activeModeLabel}{' '}
-                      {formatDistance(plan.total_walking_meters)} (
-                      {copy.formatTotalMins(plan.total_walking_minutes)})
-                    </Text>
-                  </View>
-
-                  {/* Clean Apple-Style Connected Timeline */}
-                  <View style={styles.timeline}>
-                    {plan.stops.map((stop, idx) => {
-                      const isMeal = stop.stop_type === 'meal';
-                      const isLast = idx === plan.stops.length - 1;
-                      const primaryReason = stop.reasons?.[0] || null;
-                      return (
-                        <TouchableOpacity
-                          key={`${stop.order}-${stop.site_id}`}
-                          activeOpacity={isMeal ? 1 : 0.72}
-                          onPress={() => !isMeal && handleOpenStopDetail(stop)}
-                          style={styles.stopRow}
-                        >
-                          <View style={styles.timelineRail}>
-                            <View
-                              style={[
-                                styles.nodeCircle,
-                                isMeal && styles.nodeCircleMeal,
-                              ]}
-                            >
-                              {isMeal ? (
-                                <Utensils size={12} color={COLORS.white} />
-                              ) : (
-                                <Text style={styles.nodeNumber}>
-                                  {stop.order}
-                                </Text>
-                              )}
-                            </View>
-                            {!isLast && <View style={styles.railLine} />}
-                          </View>
-
-                          <View
-                            style={[
-                              styles.stopContent,
-                              !isLast && styles.stopContentBorder,
-                            ]}
-                          >
-                            <View style={styles.stopMetaRow}>
-                              <Text style={styles.stopTime}>
-                                {stop.arrival_time} – {stop.departure_time}
-                              </Text>
-                              <Text style={styles.stopDuration}>
-                                · {copy.formatStay(stop.stay_minutes)}
-                              </Text>
-                            </View>
-
-                            <View style={styles.stopTitleRow}>
-                              <Text style={styles.stopName} numberOfLines={2}>
-                                {stop.name}
-                              </Text>
-                              {!isMeal && (
-                                <ChevronRight
-                                  size={16}
-                                  color={COLORS.inkMuted}
-                                />
-                              )}
-                            </View>
-
-                            <Text style={styles.stopLeg}>
-                              {copy.formatLeg(
-                                activeModeLabel,
-                                formatDistance(stop.walk_from_prev_meters),
-                                stop.walk_from_prev_minutes
-                              )}
-                            </Text>
-
-                            {isMeal && stop.specialty_dishes.length > 0 && (
-                              <Text style={styles.stopDishes} numberOfLines={1}>
-                                {copy.dishesPrefix}:{' '}
-                                {stop.specialty_dishes.join(' · ')}
-                              </Text>
-                            )}
-
-                            {primaryReason && (
-                              <Text style={styles.stopReason} numberOfLines={2}>
-                                {primaryReason}
-                              </Text>
-                            )}
-                          </View>
-                        </TouchableOpacity>
-                      );
-                    })}
-                  </View>
-                </>
-              )
-            )}
-          </ScrollView>
-
-          {/* Pinned Bottom Primary CTA */}
-          <View style={styles.footer}>
-            {!showingResult ? (
-              <TouchableOpacity
-                onPress={handleGenerateTour}
-                disabled={isLoading}
-                style={[
-                  styles.primaryBtn,
-                  isLoading && styles.primaryBtnDisabled,
-                ]}
-                activeOpacity={0.85}
-              >
-                {isLoading ? (
-                  <ActivityIndicator size="small" color={COLORS.onAccent} />
-                ) : (
-                  <Sparkles size={16} color={COLORS.onAccent} strokeWidth={2} />
-                )}
-                <Text style={styles.primaryBtnText}>
-                  {isLoading ? copy.generatingCta : copy.generateCta}
-                </Text>
-              </TouchableOpacity>
-            ) : firstHeritageSite ? (
-              <TouchableOpacity
-                onPress={handleStartFirstStop}
-                style={styles.primaryBtn}
-                activeOpacity={0.85}
-              >
-                <Navigation size={15} color={COLORS.onAccent} strokeWidth={2.2} />
-                <Text style={styles.primaryBtnText} numberOfLines={1}>
-                  {copy.startCtaPrefix} · {firstHeritageStop?.name}
-                </Text>
-              </TouchableOpacity>
-            ) : null}
-          </View>
-        </Animated.View>
-      </View>
+      <SafeAreaView style={styles.safeArea} edges={['top', 'bottom']}>
+        {modalInnerContent}
+      </SafeAreaView>
     </Modal>
   );
 };
 
 const styles = StyleSheet.create({
-  backdrop: {
+  safeArea: {
     flex: 1,
-    backgroundColor: 'rgba(15, 23, 20, 0.36)',
-    ...(Platform.OS === 'web'
-      ? ({
-          backdropFilter: 'blur(8px)',
-          WebkitBackdropFilter: 'blur(8px)',
-        } as object)
-      : {}),
+    backgroundColor: COLORS.bg,
   },
-  backdropDesktop: {
-    justifyContent: 'center',
+  webBackdrop: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
+    width: '100%',
+    height: '100%',
+    backgroundColor: 'rgba(20, 46, 38, 0.48)',
     alignItems: 'center',
+    justifyContent: 'center',
     padding: 20,
   },
-  backdropMobile: {
-    justifyContent: 'flex-end',
+  webBackdropDismiss: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
   },
-  sheet: {
-    backgroundColor: COLORS.surface,
+  webDialogCard: {
+    width: '100%',
+    maxWidth: 780,
+    maxHeight: '92%',
+    backgroundColor: COLORS.bg,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    borderRadius: 20,
     overflow: 'hidden',
+    zIndex: 2,
     ...SHADOWS.floating,
   },
-  sheetDesktop: {
-    width: '100%',
-    maxWidth: 448,
-    maxHeight: '86%',
-    borderRadius: 24,
+  webScroll: {
+    flexGrow: 0,
+    flexShrink: 1,
+  },
+  webCloseBtn: {
+    borderRadius: 18,
     borderWidth: 1,
     borderColor: COLORS.border,
   },
-  sheetMobile: {
-    width: '100%',
-    maxHeight: '88%',
-    borderTopLeftRadius: 24,
-    borderTopRightRadius: 24,
-  },
-  grabberWrap: {
+  backBtn: {
+    flexDirection: 'row',
     alignItems: 'center',
-    paddingTop: 10,
-    paddingBottom: 6,
+    gap: 5,
+    paddingHorizontal: 10,
+    paddingVertical: 7,
+    borderRadius: Platform.OS === 'web' ? 0 : RADII.md,
+    backgroundColor: COLORS.accentSoft,
+    borderWidth: 1,
+    borderColor: COLORS.accentBorder,
+    marginRight: 10,
   },
-  grabber: {
-    width: 36,
-    height: 4,
-    borderRadius: 2,
-    backgroundColor: COLORS.borderStrong,
+  backBtnText: {
+    fontSize: 12.5,
+    fontWeight: '700',
+    color: COLORS.accentDeep,
+  },
+  modeTabRow: {
+    flexDirection: 'row',
+    gap: 8,
+    marginBottom: 14,
+  },
+  modeTabBtn: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 7,
+    paddingVertical: 11,
+    borderRadius: Platform.OS === 'web' ? 0 : RADII.md,
+    backgroundColor: COLORS.surface,
+    borderWidth: 1,
+    borderColor: COLORS.accentBorder,
+  },
+  modeTabBtnActive: {
+    backgroundColor: COLORS.accent,
+    borderColor: COLORS.accent,
+  },
+  modeTabText: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: COLORS.accentDeep,
+  },
+  modeTabTextActive: {
+    color: COLORS.onAccent,
+  },
+  manualWrap: {
+    gap: 10,
+  },
+  manualSearchWrap: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    paddingHorizontal: 12,
+    height: 40,
+    backgroundColor: COLORS.bg,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    borderRadius: Platform.OS === 'web' ? 0 : RADII.md,
+  },
+  manualSearchInput: {
+    flex: 1,
+    fontSize: 13.5,
+    color: COLORS.ink,
+    height: 38,
+  },
+  manualSelectedList: {
+    gap: 6,
+    padding: 10,
+    backgroundColor: COLORS.accentSoft,
+    borderWidth: 1,
+    borderColor: COLORS.accentBorder,
+    borderRadius: Platform.OS === 'web' ? 0 : RADII.md,
+  },
+  manualSelectedRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    backgroundColor: COLORS.surface,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    paddingHorizontal: 10,
+    paddingVertical: 7,
+  },
+  manualOrderNum: {
+    fontSize: 12,
+    fontWeight: '800',
+    color: COLORS.accentDeep,
+    width: 18,
+  },
+  manualSelectedName: {
+    flex: 1,
+    fontSize: 12.5,
+    fontWeight: '700',
+    color: COLORS.ink,
+  },
+  manualRowBtns: {
+    flexDirection: 'row',
+    gap: 4,
+  },
+  manualSmallBtn: {
+    width: 26,
+    height: 26,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: COLORS.bg,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+  },
+  manualCatalogList: {
+    maxHeight: 260,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    backgroundColor: COLORS.surface,
+    padding: 6,
+  },
+  manualCatalogListContent: {
+    gap: 6,
+  },
+  manualCatalogRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 9,
+    backgroundColor: COLORS.bg,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    borderRadius: Platform.OS === 'web' ? 0 : RADII.md,
+  },
+  manualCatalogRowActive: {
+    borderColor: COLORS.accent,
+    backgroundColor: COLORS.accentSoft,
+  },
+  manualCatalogName: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: COLORS.ink,
+  },
+  manualCatalogMeta: {
+    fontSize: 11,
+    color: COLORS.inkMuted,
+  },
+  manualPickBadge: {
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    backgroundColor: COLORS.surface,
+    borderWidth: 1,
+    borderColor: COLORS.accentBorder,
+  },
+  manualPickBadgeActive: {
+    backgroundColor: COLORS.accent,
+    borderColor: COLORS.accent,
+  },
+  manualPickBadgeText: {
+    fontSize: 11.5,
+    fontWeight: '700',
+    color: COLORS.accentDeep,
+  },
+  manualPickBadgeTextActive: {
+    color: COLORS.onAccent,
+  },
+  datePickerRow: {
+    flexDirection: 'row',
+    gap: 8,
+    paddingVertical: 4,
+    marginBottom: 10,
+  },
+  dateChip: {
+    paddingHorizontal: 11,
+    paddingVertical: 8,
+    borderRadius: Platform.OS === 'web' ? 0 : RADII.md,
+    backgroundColor: COLORS.surface,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    gap: 3,
+    minWidth: 118,
+  },
+  dateChipActive: {
+    backgroundColor: COLORS.accent,
+    borderColor: COLORS.accent,
+  },
+  dateChipRain: {
+    borderColor: COLORS.accentBorder,
+    backgroundColor: COLORS.accentSoft,
+  },
+  dateChipStorm: {
+    borderColor: COLORS.danger,
+    backgroundColor: COLORS.dangerBg,
+  },
+  dateChipTop: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+  },
+  dateChipLabel: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: COLORS.ink,
+  },
+  dateChipLabelActive: {
+    color: COLORS.onAccent,
+  },
+  dateChipMeta: {
+    fontSize: 10.5,
+    color: COLORS.inkMuted,
+    fontWeight: '600',
+  },
+  dateChipMetaActive: {
+    color: COLORS.onAccent,
+  },
+  dayWeatherAlert: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 8,
+    padding: 10,
+    borderRadius: Platform.OS === 'web' ? 0 : RADII.md,
+    backgroundColor: COLORS.accentSoft,
+    borderWidth: 1,
+    borderColor: COLORS.accentBorder,
+    marginBottom: 12,
+  },
+  dayWeatherAlertStorm: {
+    backgroundColor: COLORS.dangerBg,
+    borderColor: COLORS.danger,
+  },
+  dayWeatherAlertTitle: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: COLORS.accentDeep,
+  },
+  suggestClearBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    alignSelf: 'flex-start',
+    paddingHorizontal: 9,
+    paddingVertical: 5,
+    backgroundColor: COLORS.surface,
+    borderWidth: 1,
+    borderColor: COLORS.accentBorder,
+    borderRadius: Platform.OS === 'web' ? 0 : RADII.sm,
+    marginTop: 2,
+  },
+  suggestClearBtnText: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: COLORS.accentDeep,
+  },
+  savedSection: {
+    gap: 10,
+    marginBottom: 14,
+  },
+  savedHeaderRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  savedSectionTitle: {
+    fontSize: 13.5,
+    fontWeight: '700',
+    color: COLORS.ink,
+  },
+  savedCard: {
+    backgroundColor: COLORS.surface,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    borderRadius: Platform.OS === 'web' ? 0 : RADII.lg,
+    padding: 14,
+    gap: 6,
+  },
+  savedCardRain: {
+    borderColor: COLORS.accent,
+    backgroundColor: COLORS.accentSoft,
+  },
+  savedCardStorm: {
+    borderColor: COLORS.danger,
+    backgroundColor: COLORS.dangerBg,
+  },
+  savedCardTop: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+  },
+  savedCardDate: {
+    fontSize: 11.5,
+    fontWeight: '700',
+    color: COLORS.inkMuted,
+  },
+  savedDeleteBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    borderWidth: 1,
+    borderColor: COLORS.danger,
+    backgroundColor: COLORS.surface,
+    borderRadius: Platform.OS === 'web' ? 0 : RADII.sm,
+  },
+  savedDeleteText: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: COLORS.danger,
+  },
+  savedEvalHeadline: {
+    fontSize: 13.5,
+    fontWeight: '700',
+    color: COLORS.ink,
+  },
+  savedEvalDetail: {
+    fontSize: 12,
+    lineHeight: 17,
+    color: COLORS.inkSecondary,
+  },
+  savedActionsRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+    marginTop: 6,
+  },
+  savedBtnPrimary: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    paddingHorizontal: 11,
+    paddingVertical: 7,
+    backgroundColor: COLORS.accent,
+    borderRadius: Platform.OS === 'web' ? 0 : RADII.sm,
+  },
+  savedBtnPrimaryText: {
+    fontSize: 11.5,
+    fontWeight: '700',
+    color: COLORS.onAccent,
+  },
+  savedBtnOutline: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    paddingHorizontal: 11,
+    paddingVertical: 7,
+    backgroundColor: COLORS.surface,
+    borderWidth: 1,
+    borderColor: COLORS.accentBorder,
+    borderRadius: Platform.OS === 'web' ? 0 : RADII.sm,
+  },
+  savedBtnOutlineText: {
+    fontSize: 11.5,
+    fontWeight: '700',
+    color: COLORS.accentDeep,
+  },
+  feedbackBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    padding: 10,
+    backgroundColor: COLORS.accentSoft,
+    borderWidth: 1,
+    borderColor: COLORS.accentBorder,
+    borderRadius: Platform.OS === 'web' ? 0 : RADII.md,
+    marginBottom: 12,
+  },
+  feedbackBannerText: {
+    fontSize: 12.5,
+    fontWeight: '700',
+    color: COLORS.accentDeep,
+    flex: 1,
+  },
+  swapDiffCard: {
+    padding: 12,
+    backgroundColor: COLORS.surface,
+    borderWidth: 1,
+    borderColor: COLORS.accentBorder,
+    borderRadius: Platform.OS === 'web' ? 0 : RADII.md,
+    marginBottom: 12,
+    gap: 4,
+  },
+  swapDiffTitle: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: COLORS.accentDeep,
+  },
+  swapDiffLine: {
+    fontSize: 12,
+    color: COLORS.inkSecondary,
+  },
+  summaryTopRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+    flexWrap: 'wrap',
+  },
+  savePlanBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    backgroundColor: COLORS.accentSoft,
+    borderWidth: 1,
+    borderColor: COLORS.accentBorder,
+    borderRadius: Platform.OS === 'web' ? 0 : RADII.sm,
+  },
+  savePlanBtnText: {
+    fontSize: 11.5,
+    fontWeight: '700',
+    color: COLORS.accentDeep,
+  },
+  weatherAdvisoryStrip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: 10,
+    paddingVertical: 7,
+    backgroundColor: COLORS.accentSoft,
+    borderWidth: 1,
+    borderColor: COLORS.accentBorder,
+    borderRadius: Platform.OS === 'web' ? 0 : RADII.sm,
+    marginTop: 6,
+  },
+  weatherAdvisoryText: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: COLORS.accentDeep,
+    flex: 1,
   },
   header: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingHorizontal: 20,
-    paddingTop: 14,
-    paddingBottom: 14,
+    paddingHorizontal: SPACING.lg,
+    paddingVertical: SPACING.md,
     borderBottomWidth: 1,
-    borderBottomColor: COLORS.hairline,
-    gap: 10,
+    borderBottomColor: COLORS.border,
+    backgroundColor: COLORS.surface,
   },
-  headerTitle: {
+  headerTitleCol: {
     flex: 1,
-    fontSize: 18,
-    fontWeight: '700',
-    letterSpacing: -0.3,
-    color: COLORS.ink,
+    paddingRight: SPACING.sm,
   },
-  headerTitleCentered: {
-    textAlign: 'center',
-  },
-  backBtn: {
+  eyebrowRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 2,
-    paddingVertical: 4,
-    paddingRight: 4,
+    gap: 5,
   },
-  backBtnText: {
-    fontSize: 13.5,
-    fontWeight: '600',
+  eyebrow: {
+    fontSize: 10,
+    fontWeight: '700',
+    letterSpacing: 0.6,
     color: COLORS.accentDeep,
   },
+  headerTitle: {
+    marginTop: 2,
+    fontFamily: SERIF_FONT,
+    fontSize: 19,
+    fontWeight: '700',
+    color: COLORS.ink,
+  },
   closeBtn: {
-    width: 32,
-    height: 32,
-    borderRadius: 16,
+    width: 36,
+    height: 36,
+    borderRadius: RADII.pill,
     backgroundColor: COLORS.surfaceMuted,
     alignItems: 'center',
     justifyContent: 'center',
   },
   scroll: {
-    flexGrow: 0,
-    flexShrink: 1,
+    flex: 1,
   },
   scrollContent: {
-    paddingHorizontal: 20,
-    paddingTop: 16,
-    paddingBottom: 16,
-    gap: 18,
+    padding: SPACING.lg,
+    gap: SPACING.md,
+    paddingBottom: SPACING.xxl,
   },
-  weatherStrip: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    gap: 10,
-    backgroundColor: COLORS.bg,
-    borderRadius: 14,
-    paddingHorizontal: 13,
-    paddingVertical: 10,
-  },
-  weatherTextCol: {
-    flex: 1,
-    gap: 2,
-  },
-  weatherLine: {
-    fontSize: 13,
-    fontWeight: '600',
-    color: COLORS.ink,
-    fontVariant: ['tabular-nums'],
-  },
-  weatherHint: {
-    fontSize: 12,
-    color: COLORS.inkMuted,
-  },
-  fieldGroup: {
-    gap: 9,
-  },
-  fieldLabelRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-  },
-  fieldLabel: {
-    fontSize: 13,
-    fontWeight: '600',
-    color: COLORS.inkSecondary,
-  },
-  optionalTag: {
-    fontSize: 12,
-    color: COLORS.inkMuted,
-  },
-  segmentedTrack: {
-    flexDirection: 'row',
-    backgroundColor: COLORS.surfaceMuted,
-    borderRadius: 13,
-    padding: 3,
-    gap: 3,
-  },
-  segmentedItem: {
-    flex: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 5,
-    paddingVertical: 9,
-    borderRadius: 10,
-  },
-  segmentedItemActive: {
+  configCard: {
     backgroundColor: COLORS.surface,
+    borderRadius: RADII.lg,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    padding: SPACING.md,
+    gap: SPACING.md,
     ...SHADOWS.card,
   },
-  segmentedText: {
-    fontSize: 13,
-    fontWeight: '500',
-    color: COLORS.inkMuted,
+  weatherContextBanner: {
+    backgroundColor: COLORS.surface,
+    borderRadius: RADII.lg,
+    borderWidth: 1,
+    borderColor: COLORS.accentBorder,
+    padding: 12,
+    gap: 7,
+    ...SHADOWS.card,
   },
-  segmentedTextActive: {
+  weatherContextTop: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 7,
+  },
+  weatherContextTitle: {
+    flex: 1,
+    fontSize: 12.5,
     fontWeight: '700',
     color: COLORS.ink,
   },
-  durationRow: {
+  weatherContextMetrics: {
     flexDirection: 'row',
-    gap: 7,
+    flexWrap: 'wrap',
+    gap: 6,
   },
-  durationPill: {
-    flex: 1,
+  weatherContextChip: {
+    flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'center',
-    paddingVertical: 9.5,
-    borderRadius: 12,
+    gap: 4,
     backgroundColor: COLORS.bg,
+    borderRadius: RADII.pill,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    paddingHorizontal: 9,
+    paddingVertical: 4,
   },
-  durationPillActive: {
-    backgroundColor: COLORS.accent,
-  },
-  durationText: {
-    fontSize: 13,
+  weatherContextChipText: {
+    fontSize: 11,
     fontWeight: '600',
     color: COLORS.inkSecondary,
-    fontVariant: ['tabular-nums'],
   },
-  durationTextActive: {
-    color: COLORS.onAccent,
+  weatherContextHint: {
+    fontSize: 11.5,
+    lineHeight: 16.5,
+    color: COLORS.inkSecondary,
+  },
+  sectionLabel: {
+    fontSize: 12.5,
     fontWeight: '700',
+    color: COLORS.ink,
+  },
+  budgetRow: {
+    flexDirection: 'row',
+    gap: SPACING.sm,
+  },
+  budgetChip: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 4,
+    paddingVertical: 9,
+    borderRadius: RADII.md,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    backgroundColor: COLORS.bg,
+  },
+  budgetChipActive: {
+    backgroundColor: COLORS.accent,
+    borderColor: COLORS.accent,
+  },
+  budgetChipText: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: COLORS.inkSecondary,
+  },
+  budgetChipTextActive: {
+    color: COLORS.white,
   },
   categoryWrap: {
     flexDirection: 'row',
     flexWrap: 'wrap',
-    gap: 8,
+    gap: SPACING.xs + 2,
   },
-  catPill: {
-    paddingHorizontal: 13,
-    paddingVertical: 8,
+  catChip: {
+    paddingHorizontal: 11,
+    paddingVertical: 6,
     borderRadius: RADII.pill,
+    borderWidth: 1,
+    borderColor: COLORS.border,
     backgroundColor: COLORS.bg,
   },
-  catPillActive: {
+  catChipActive: {
     backgroundColor: COLORS.accentSoft,
+    borderColor: COLORS.accentBorder,
   },
-  catPillText: {
-    fontSize: 13,
+  catChipText: {
+    fontSize: 12,
     fontWeight: '500',
     color: COLORS.inkSecondary,
   },
-  catPillTextActive: {
+  catChipTextActive: {
     color: COLORS.accentDeep,
     fontWeight: '700',
   },
-  mealRow: {
+  mealToggleRow: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    gap: 12,
-    paddingTop: 14,
+    gap: SPACING.md,
+    paddingTop: SPACING.xs,
     borderTopWidth: 1,
-    borderTopColor: COLORS.hairline,
+    borderTopColor: COLORS.border,
   },
-  mealTextCol: {
+  mealToggleTextCol: {
     flex: 1,
     gap: 2,
   },
-  mealTitle: {
-    fontSize: 14,
+  mealLabelRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  mealLabel: {
+    fontSize: 13,
     fontWeight: '600',
     color: COLORS.ink,
   },
-  mealSubtitle: {
-    fontSize: 12,
+  mealHint: {
+    fontSize: 11.5,
     color: COLORS.inkMuted,
   },
-  errorBanner: {
+  generateBtn: {
     flexDirection: 'row',
-    alignItems: 'flex-start',
-    gap: 10,
-    backgroundColor: COLORS.amberBg,
-    borderRadius: 14,
-    padding: 12,
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    backgroundColor: COLORS.accent,
+    paddingVertical: 12,
+    borderRadius: RADII.md,
   },
-  errorTextCol: {
-    flex: 1,
-    gap: 2,
+  generateBtnDisabled: {
+    opacity: 0.65,
+  },
+  generateBtnText: {
+    color: COLORS.onAccent,
+    fontSize: 13.5,
+    fontWeight: '700',
+  },
+  errorCard: {
+    backgroundColor: COLORS.amberBg,
+    borderWidth: 1,
+    borderColor: COLORS.amberBorder,
+    borderRadius: RADII.lg,
+    padding: SPACING.md,
+    gap: 4,
+  },
+  errorHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
   },
   errorTitle: {
     fontSize: 13,
     fontWeight: '700',
     color: COLORS.ink,
   },
-  errorBody: {
-    fontSize: 12,
-    lineHeight: 17,
+  errorText: {
+    fontSize: 12.5,
+    lineHeight: 18,
     color: COLORS.inkSecondary,
   },
-  resultSummary: {
-    backgroundColor: COLORS.bg,
-    borderRadius: 14,
-    paddingHorizontal: 14,
-    paddingVertical: 12,
-    gap: 4,
+  resultSection: {
+    gap: SPACING.md,
   },
-  resultTopRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: 8,
+  summaryCard: {
+    backgroundColor: COLORS.surface,
+    borderRadius: RADII.lg,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    padding: SPACING.md,
+    gap: SPACING.sm,
+    ...SHADOWS.card,
   },
-  resultHeadline: {
-    fontSize: 15,
+  summaryTitle: {
+    fontFamily: SERIF_FONT,
+    fontSize: 16,
     fontWeight: '700',
     color: COLORS.ink,
   },
-  savedPill: {
-    backgroundColor: COLORS.visitedBg,
-    borderRadius: RADII.pill,
-    paddingHorizontal: 9,
-    paddingVertical: 3,
+  summarySubtitle: {
+    fontSize: 12.5,
+    lineHeight: 18,
+    color: COLORS.inkSecondary,
   },
-  savedPillText: {
-    fontSize: 11,
+  kpiRow: {
+    flexDirection: 'row',
+    gap: SPACING.sm,
+  },
+  kpiPill: {
+    flex: 1,
+    backgroundColor: COLORS.surfaceMuted,
+    borderRadius: RADII.md,
+    padding: SPACING.sm + 2,
+    gap: 2,
+  },
+  kpiLabel: {
+    fontSize: 10.5,
+    color: COLORS.inkMuted,
+    fontWeight: '600',
+  },
+  kpiValue: {
+    fontSize: 13.5,
     fontWeight: '700',
+    color: COLORS.ink,
+  },
+  optBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    backgroundColor: COLORS.visitedBg,
+    borderWidth: 1,
+    borderColor: COLORS.visitedBorder,
+    borderRadius: RADII.md,
+    paddingHorizontal: SPACING.sm + 2,
+    paddingVertical: SPACING.sm,
+  },
+  optBannerText: {
+    flex: 1,
+    fontSize: 11.5,
+    fontWeight: '600',
     color: COLORS.visited,
   },
-  resultMetrics: {
-    fontSize: 12.5,
-    color: COLORS.inkSecondary,
-    fontVariant: ['tabular-nums'],
+  timelineList: {
+    gap: SPACING.sm + 2,
   },
-  timeline: {
-    paddingTop: 2,
+  stopCard: {
+    backgroundColor: COLORS.surface,
+    borderRadius: RADII.lg,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    padding: SPACING.md,
+    ...SHADOWS.card,
   },
-  stopRow: {
+  stopCardMeal: {
+    backgroundColor: COLORS.amberBg,
+    borderColor: COLORS.amberBorder,
+  },
+  stopTopRow: {
     flexDirection: 'row',
-    gap: 12,
+    gap: SPACING.md,
   },
-  timelineRail: {
-    width: 26,
-    alignItems: 'center',
-  },
-  nodeCircle: {
-    width: 26,
-    height: 26,
-    borderRadius: 13,
+  orderCircle: {
+    width: 28,
+    height: 28,
+    borderRadius: RADII.pill,
     backgroundColor: COLORS.accent,
     alignItems: 'center',
     justifyContent: 'center',
     marginTop: 2,
   },
-  nodeCircleMeal: {
+  orderCircleMeal: {
     backgroundColor: COLORS.amber,
   },
-  nodeNumber: {
+  orderText: {
     color: COLORS.white,
     fontSize: 12,
-    fontWeight: '700',
+    fontWeight: '800',
   },
-  railLine: {
+  stopMain: {
     flex: 1,
-    width: 2,
-    backgroundColor: COLORS.hairline,
-    marginVertical: 4,
+    gap: 4,
   },
-  stopContent: {
-    flex: 1,
-    paddingBottom: 16,
-    gap: 3,
-  },
-  stopContentBorder: {
-    marginBottom: 10,
-    borderBottomWidth: 1,
-    borderBottomColor: COLORS.hairline,
-  },
-  stopMetaRow: {
+  stopTimeRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 5,
+    flexWrap: 'wrap',
+    gap: 6,
   },
   stopTime: {
     fontSize: 12,
@@ -1139,63 +2275,80 @@ const styles = StyleSheet.create({
     color: COLORS.accentDeep,
     fontVariant: ['tabular-nums'],
   },
-  stopDuration: {
-    fontSize: 12,
+  stopStay: {
+    fontSize: 11,
     color: COLORS.inkMuted,
   },
-  stopTitleRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: 6,
+  scoreBadge: {
+    backgroundColor: COLORS.surfaceMuted,
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+    borderRadius: RADII.xs,
   },
-  stopName: {
-    flex: 1,
-    fontSize: 15,
+  scoreBadgeText: {
+    fontSize: 10,
     fontWeight: '700',
-    letterSpacing: -0.2,
     color: COLORS.ink,
   },
-  stopLeg: {
-    fontSize: 12,
+  stopName: {
+    fontFamily: SERIF_FONT,
+    fontSize: 15,
+    fontWeight: '700',
+    color: COLORS.ink,
+  },
+  walkLegRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+  },
+  walkLegText: {
+    fontSize: 11.5,
     color: COLORS.inkSecondary,
   },
-  stopDishes: {
+  dishesText: {
     fontSize: 12,
-    fontWeight: '600',
-    color: COLORS.accentDeep,
-    marginTop: 2,
+    fontWeight: '500',
+    color: COLORS.ink,
   },
-  stopReason: {
-    fontSize: 12,
-    lineHeight: 17,
-    color: COLORS.inkMuted,
-    marginTop: 2,
+  reasonsWrap: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 5,
+    marginTop: 4,
+  },
+  reasonChip: {
+    backgroundColor: COLORS.bg,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    borderRadius: RADII.sm,
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+  },
+  reasonText: {
+    fontSize: 11,
+    color: COLORS.inkSecondary,
   },
   footer: {
-    paddingHorizontal: 20,
-    paddingTop: 12,
-    paddingBottom: 16,
+    paddingHorizontal: SPACING.lg,
+    paddingVertical: SPACING.md,
     borderTopWidth: 1,
-    borderTopColor: COLORS.hairline,
+    borderTopColor: COLORS.border,
     backgroundColor: COLORS.surface,
+    ...SHADOWS.bar,
   },
-  primaryBtn: {
+  startTourBtn: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
     gap: 8,
-    height: 48,
-    borderRadius: 14,
-    paddingHorizontal: 16,
     backgroundColor: COLORS.accent,
+    paddingVertical: 13,
+    paddingHorizontal: SPACING.md,
+    borderRadius: RADII.md,
   },
-  primaryBtnDisabled: {
-    opacity: 0.65,
-  },
-  primaryBtnText: {
+  startTourBtnText: {
     color: COLORS.onAccent,
-    fontSize: 14.5,
+    fontSize: 13,
     fontWeight: '700',
     flexShrink: 1,
   },

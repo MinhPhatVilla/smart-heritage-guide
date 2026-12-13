@@ -210,22 +210,29 @@ function mergeJourneyRecord(
   return [created, ...records];
 }
 
+const SEED_DEMO_IDS = new Set(['visit-hcm-1', 'visit-hcm-2', 'visit-hcm-3']);
+
 /**
  * Tải danh sách hành trình đã lưu từ AsyncStorage.
- * Nếu chưa có dữ liệu, tự động khởi tạo 3 hành trình mẫu TP.HCM.
+ * Không tự động bơm dữ liệu mẫu giả khi người dùng chưa có hành trình thật.
  */
 export async function loadJourneys(): Promise<VisitedSiteRecord[]> {
   try {
     const raw = await AsyncStorage.getItem(JOURNEY_STORAGE_KEY);
     if (raw === null) {
-      const seeded = cloneSeedJourneys();
-      await saveJourneys(seeded);
-      return seeded;
+      return [];
     }
     const parsed: unknown = JSON.parse(raw);
-    return Array.isArray(parsed) ? (parsed as VisitedSiteRecord[]) : cloneSeedJourneys();
+    if (!Array.isArray(parsed)) return [];
+    const cleaned = (parsed as VisitedSiteRecord[]).filter(
+      (r) => r && !SEED_DEMO_IDS.has(r.id)
+    );
+    if (cleaned.length !== parsed.length) {
+      await saveJourneys(cleaned);
+    }
+    return cleaned;
   } catch {
-    return cloneSeedJourneys();
+    return [];
   }
 }
 

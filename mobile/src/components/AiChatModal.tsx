@@ -84,12 +84,12 @@ interface AiChatCopy {
 
 const AI_CHAT_COPY: Record<SupportedLanguage, AiChatCopy> = {
   vi: {
-    title: 'Trợ lý DiGo',
+    title: 'Hướng dẫn DiGo',
     globalSub: 'Đồng hành khám phá di sản Việt',
     emptyGlobalHeadline: 'Bạn muốn khám phá gì hôm nay?',
     emptyGlobalBody: 'Hỏi về lịch sử, kiến trúc, lộ trình đi bộ hoặc quán ngon quanh đây.',
     emptySiteBody: 'Hỏi nhanh về lịch sử, giờ mở cửa, giá vé hoặc món ngon gần đây.',
-    closeA11y: 'Đóng trợ lý DiGo',
+    closeA11y: 'Đóng Hướng dẫn DiGo',
     switchLangA11y: 'Đổi ngôn ngữ',
     clearSiteA11y: 'Hỏi toàn TP.HCM',
     sendA11y: 'Gửi câu hỏi',

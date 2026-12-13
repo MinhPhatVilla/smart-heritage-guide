@@ -11,6 +11,9 @@ import { WeatherContextPayload } from './weatherService';
 // Smart AI Pillar 1: Explainable Recommendations & 2-Opt Walking Tour Planner
 // ---------------------------------------------------------------------------
 
+export type VenueType = 'indoor' | 'outdoor' | 'mixed';
+export type WeatherSeverity = 'normal' | 'rain_caution' | 'severe_storm';
+
 export interface RecommendationRequest {
   lat: number;
   lng: number;
@@ -20,14 +23,17 @@ export interface RecommendationRequest {
   max_results?: number;
   current_hour?: number;
   radius_m?: number;
+  weather_context?: WeatherContextPayload;
 }
 
 export interface ScoreBreakdown {
   distance_score: number;
   novelty_score: number;
   category_score: number;
+  similarity_score?: number;
   rating_score: number;
   status_score: number;
+  weather_score?: number;
 }
 
 export interface BackendRestaurant {
@@ -54,6 +60,7 @@ export interface RecommendedSiteItem {
   city: string;
   district?: string | null;
   category: string;
+  venue_type?: VenueType;
   lat: number;
   lng: number;
   cover_image: string;
@@ -72,6 +79,9 @@ export interface RecommendationResponse {
   items: RecommendedSiteItem[];
   recommended_restaurants: BackendRestaurant[];
   context_summary: string;
+  weather_adapted?: boolean;
+  weather_severity?: WeatherSeverity;
+  weather_advisory?: string | null;
 }
 
 export interface TourPlanRequest {
@@ -85,6 +95,7 @@ export interface TourPlanRequest {
   language?: SupportedLanguage;
   max_stops?: number;
   travel_mode?: TravelMode;
+  target_date?: string;
   weather_context?: WeatherContextPayload;
 }
 
@@ -94,6 +105,7 @@ export interface TourStopItem {
   site_id: string;
   name: string;
   category: string;
+  venue_type?: VenueType;
   lat: number;
   lng: number;
   cover_image: string;
@@ -122,6 +134,10 @@ export interface TourPlanResponse {
   route_polyline: [number, number][];
   meal_stop_included: boolean;
   travel_mode?: TravelMode;
+  target_date?: string | null;
+  weather_adapted?: boolean;
+  weather_severity?: WeatherSeverity;
+  weather_advisory?: string | null;
   summary: string;
 }
 
@@ -206,17 +222,25 @@ export interface LeaderboardEntryOut {
   total_verified_walking_seconds: number;
   total_verified_walking_meters: number;
   verified_sites_count: number;
+  unique_categories_visited?: number;
+  verified_reviews_count?: number;
   badges_count: number;
   effort_score: number;
+  heritage_score?: number;
+  tier_title?: string;
 }
 
 export type LeaderboardSortBy =
-  | 'walking_time'
+  | 'sites_count'
+  | 'heritage_score'
   | 'walking_distance'
-  | 'sites_count';
+  | 'walking_time';
+
+export type LeaderboardPeriod = 'all' | 'month' | 'week';
 
 export interface GlobalLeaderboardResponse {
   sort_by: LeaderboardSortBy;
+  period?: LeaderboardPeriod;
   total_users: number;
   entries: LeaderboardEntryOut[];
 }
@@ -369,12 +393,13 @@ export async function identifyHeritageFromImage(
 }
 
 export async function fetchGlobalLeaderboard(
-  sortBy: LeaderboardSortBy = 'walking_time',
-  limit = 20
+  sortBy: LeaderboardSortBy = 'sites_count',
+  limit = 20,
+  period: LeaderboardPeriod = 'all'
 ): Promise<ApiResult<GlobalLeaderboardResponse>> {
   return apiRequest<GlobalLeaderboardResponse>('/api/v1/leaderboard/global', {
     method: 'GET',
-    query: { sort_by: sortBy, limit },
+    query: { sort_by: sortBy, period, limit },
     timeoutMs: 8000,
   });
 }

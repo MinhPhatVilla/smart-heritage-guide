@@ -36,6 +36,7 @@ import { AuthSessionState } from '../services/authService';
 import {
   BadgeOut,
   LeaderboardEntryOut,
+  LeaderboardPeriod,
   LeaderboardSortBy,
   MyLeaderboardResponse,
   OFFLINE_FALLBACK_BADGES,
@@ -90,6 +91,11 @@ interface JourneyCopy {
   sortWalk: string;
   sortDistance: string;
   sortSites: string;
+  sortScore: string;
+  periodAll: string;
+  periodMonth: string;
+  periodWeek: string;
+  scoreUnit: (n: number) => string;
   signInPrompt: string;
   emptyRanking: string;
   youBadge: string;
@@ -119,6 +125,11 @@ const JOURNEY_COPY: Record<SupportedLanguage, JourneyCopy> = {
     sortWalk: 'Thời gian',
     sortDistance: 'Quãng đường',
     sortSites: 'Di sản',
+    sortScore: 'Điểm',
+    periodAll: 'Mọi lúc',
+    periodMonth: 'Tháng này',
+    periodWeek: 'Tuần này',
+    scoreUnit: (n) => `${n} đ`,
     signInPrompt: 'Đăng nhập để lưu thứ hạng và đồng bộ huy hiệu',
     emptyRanking: 'Chưa có dữ liệu xếp hạng cộng đồng.',
     youBadge: 'Bạn',
@@ -146,6 +157,11 @@ const JOURNEY_COPY: Record<SupportedLanguage, JourneyCopy> = {
     sortWalk: 'Time',
     sortDistance: 'Distance',
     sortSites: 'Sites',
+    sortScore: 'Score',
+    periodAll: 'All time',
+    periodMonth: 'This month',
+    periodWeek: 'This week',
+    scoreUnit: (n) => `${n} pts`,
     signInPrompt: 'Sign in to join the leaderboard and save badges',
     emptyRanking: 'Community leaderboard is unavailable offline.',
     youBadge: 'You',
@@ -173,6 +189,11 @@ const JOURNEY_COPY: Record<SupportedLanguage, JourneyCopy> = {
     sortWalk: 'Temps',
     sortDistance: 'Distance',
     sortSites: 'Sites',
+    sortScore: 'Score',
+    periodAll: 'Tout',
+    periodMonth: 'Ce mois',
+    periodWeek: 'Semaine',
+    scoreUnit: (n) => `${n} pts`,
     signInPrompt: 'Connectez-vous pour rejoindre le classement',
     emptyRanking: 'Classement indisponible hors ligne.',
     youBadge: 'Vous',
@@ -200,6 +221,11 @@ const JOURNEY_COPY: Record<SupportedLanguage, JourneyCopy> = {
     sortWalk: '时长',
     sortDistance: '里程',
     sortSites: '景点',
+    sortScore: '积分',
+    periodAll: '全部',
+    periodMonth: '本月',
+    periodWeek: '本周',
+    scoreUnit: (n) => `${n} 分`,
     signInPrompt: '登录以同步排行榜名次与徽章',
     emptyRanking: '离线状态下暂无法加载社区排行榜。',
     youBadge: '我',
@@ -227,6 +253,11 @@ const JOURNEY_COPY: Record<SupportedLanguage, JourneyCopy> = {
     sortWalk: '時間',
     sortDistance: '距離',
     sortSites: 'スポット',
+    sortScore: 'スコア',
+    periodAll: '全期間',
+    periodMonth: '今月',
+    periodWeek: '今週',
+    scoreUnit: (n) => `${n} pt`,
     signInPrompt: 'ログインしてランキングとバッジを保存',
     emptyRanking: 'オフラインのためランキングを取得できません。',
     youBadge: 'あなた',
@@ -259,7 +290,8 @@ export const JourneyAndRankingView: React.FC<JourneyAndRankingViewProps> = ({
   const [previewPhoto, setPreviewPhoto] = useState<AlbumPhotoItem | null>(null);
 
   const [globalSortBy, setGlobalSortBy] =
-    useState<LeaderboardSortBy>('walking_time');
+    useState<LeaderboardSortBy>('sites_count');
+  const [globalPeriod, setGlobalPeriod] = useState<LeaderboardPeriod>('all');
   const [globalEntries, setGlobalEntries] = useState<LeaderboardEntryOut[]>([]);
   const [badgesList, setBadgesList] = useState<BadgeOut[]>(
     OFFLINE_FALLBACK_BADGES
@@ -292,7 +324,7 @@ export const JourneyAndRankingView: React.FC<JourneyAndRankingViewProps> = ({
       if (!silent) setIsLoadingCommunity(true);
       setCommunityError(null);
       const [globalRes, allBadgesRes, myRes] = await Promise.all([
-        fetchGlobalLeaderboard(globalSortBy),
+        fetchGlobalLeaderboard(globalSortBy, 20, globalPeriod),
         fetchAllBadges(),
         authState?.isAuthenticated
           ? fetchMyLeaderboard()
@@ -323,7 +355,7 @@ export const JourneyAndRankingView: React.FC<JourneyAndRankingViewProps> = ({
         }
       }
     },
-    [authState?.isAuthenticated, globalSortBy]
+    [authState?.isAuthenticated, globalSortBy, globalPeriod]
   );
 
   useEffect(() => {
@@ -740,13 +772,14 @@ export const JourneyAndRankingView: React.FC<JourneyAndRankingViewProps> = ({
             {/* Community Leaderboard */}
             {rankingTab === 'community' && (
               <View style={styles.sectionBlock}>
-                {/* Compact Sort Pills */}
+                {/* Compact Sort & Period Pills */}
                 <View style={styles.sortRow}>
                   {(
                     [
-                      { id: 'walking_time', label: copy.sortWalk },
-                      { id: 'walking_distance', label: copy.sortDistance },
                       { id: 'sites_count', label: copy.sortSites },
+                      { id: 'heritage_score', label: copy.sortScore },
+                      { id: 'walking_distance', label: copy.sortDistance },
+                      { id: 'walking_time', label: copy.sortWalk },
                     ] as Array<{ id: LeaderboardSortBy; label: string }>
                   ).map((opt) => {
                     const active = globalSortBy === opt.id;
@@ -754,6 +787,38 @@ export const JourneyAndRankingView: React.FC<JourneyAndRankingViewProps> = ({
                       <TouchableOpacity
                         key={opt.id}
                         onPress={() => setGlobalSortBy(opt.id)}
+                        style={[
+                          styles.sortPill,
+                          active && styles.sortPillActive,
+                        ]}
+                        activeOpacity={0.78}
+                      >
+                        <Text
+                          style={[
+                            styles.sortPillText,
+                            active && styles.sortPillTextActive,
+                          ]}
+                        >
+                          {opt.label}
+                        </Text>
+                      </TouchableOpacity>
+                    );
+                  })}
+                </View>
+
+                <View style={styles.sortRow}>
+                  {(
+                    [
+                      { id: 'all', label: copy.periodAll },
+                      { id: 'month', label: copy.periodMonth },
+                      { id: 'week', label: copy.periodWeek },
+                    ] as Array<{ id: LeaderboardPeriod; label: string }>
+                  ).map((opt) => {
+                    const active = globalPeriod === opt.id;
+                    return (
+                      <TouchableOpacity
+                        key={opt.id}
+                        onPress={() => setGlobalPeriod(opt.id)}
                         style={[
                           styles.sortPill,
                           active && styles.sortPillActive,
@@ -791,13 +856,19 @@ export const JourneyAndRankingView: React.FC<JourneyAndRankingViewProps> = ({
                       const primaryMetric =
                         globalSortBy === 'sites_count'
                           ? copy.sitesUnit(entry.verified_sites_count)
-                          : globalSortBy === 'walking_distance'
-                            ? formatDistance(
-                                entry.total_verified_walking_meters || 0
+                          : globalSortBy === 'heritage_score'
+                            ? copy.scoreUnit(
+                                Math.round(
+                                  entry.heritage_score ?? entry.effort_score ?? 0
+                                )
                               )
-                            : copy.formatMinutes(
-                                entry.total_verified_walking_seconds || 0
-                              );
+                            : globalSortBy === 'walking_distance'
+                              ? formatDistance(
+                                  entry.total_verified_walking_meters || 0
+                                )
+                              : copy.formatMinutes(
+                                  entry.total_verified_walking_seconds || 0
+                                );
                       return (
                         <View key={`${entry.user_id}-${entry.rank}`}>
                           <View

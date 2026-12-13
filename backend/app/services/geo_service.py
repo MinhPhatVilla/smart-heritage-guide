@@ -13,10 +13,18 @@ from app.core.config import settings
 EARTH_RADIUS_METERS = 6_371_000.0
 DEFAULT_WALKING_SPEED_MPS = 1.35  # ~4.86 km/h comfortable sightseeing walk
 TRAVEL_MODE_SPEED_MPS: dict[str, float] = {
-    "walking": DEFAULT_WALKING_SPEED_MPS,  # ~4.9 km/h
-    "motorbike": 8.5,                      # ~30.6 km/h urban + suburban motorbike
-    "car": 11.0,                           # ~39.6 km/h urban + intercity car
+    "walking": 1.25,     # 4.5 km/h comfortable sightseeing walk
+    "motorbike": 7.8,    # ~28 km/h urban motorbike
+    "car": 10.0,         # ~36 km/h urban car
 }
+
+MAX_LEG_DISTANCE_M: dict[str, float] = {
+    "walking": 3500.0,
+    "motorbike": 25000.0,
+    "car": 80000.0,
+}
+
+MAX_TRAVEL_TIME_RATIO = 0.40
 
 
 def haversine_meters(lat1: float, lng1: float, lat2: float, lng2: float) -> float:

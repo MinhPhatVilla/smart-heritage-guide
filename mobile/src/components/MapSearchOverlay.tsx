@@ -98,7 +98,7 @@ const SEARCH_OVERLAY_COPY: Record<SupportedLanguage, SearchOverlayCopy> = {
     closeLabel: 'Đóng',
     emptyResult: (q) => `Không tìm thấy "${q}".`,
     nearPrefix: 'Gần',
-    aiTourChip: 'Lập tour AI',
+    aiTourChip: 'Lập lịch trình',
     nearbyChip: 'Gần tôi',
     foodChip: 'Quán ngon',
     categories: {
@@ -117,7 +117,7 @@ const SEARCH_OVERLAY_COPY: Record<SupportedLanguage, SearchOverlayCopy> = {
     closeLabel: 'Done',
     emptyResult: (q) => `No results for "${q}".`,
     nearPrefix: 'Near',
-    aiTourChip: 'AI Tour',
+    aiTourChip: 'Plan Tour',
     nearbyChip: 'Near me',
     foodChip: 'Dining',
     categories: {
@@ -136,7 +136,7 @@ const SEARCH_OVERLAY_COPY: Record<SupportedLanguage, SearchOverlayCopy> = {
     closeLabel: 'Fermer',
     emptyResult: (q) => `Aucun résultat pour « ${q} ».`,
     nearPrefix: 'Près de',
-    aiTourChip: 'Circuit IA',
+    aiTourChip: 'Itinéraire',
     nearbyChip: 'Près de moi',
     foodChip: 'Cuisine',
     categories: {
@@ -155,7 +155,7 @@ const SEARCH_OVERLAY_COPY: Record<SupportedLanguage, SearchOverlayCopy> = {
     closeLabel: '完成',
     emptyResult: (q) => `未找到"${q}"相关地点。`,
     nearPrefix: '靠近',
-    aiTourChip: 'AI 行程',
+    aiTourChip: '规划行程',
     nearbyChip: '附近',
     foodChip: '美食',
     categories: {
@@ -174,7 +174,7 @@ const SEARCH_OVERLAY_COPY: Record<SupportedLanguage, SearchOverlayCopy> = {
     closeLabel: '完了',
     emptyResult: (q) => `「${q}」は見つかりませんでした。`,
     nearPrefix: '近く：',
-    aiTourChip: 'AI ツアー',
+    aiTourChip: 'ルート作成',
     nearbyChip: '現在地周辺',
     foodChip: 'グルメ',
     categories: {

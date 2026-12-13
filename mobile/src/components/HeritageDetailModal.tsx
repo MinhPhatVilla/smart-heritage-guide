@@ -145,7 +145,7 @@ const DETAIL_COPY: Record<SupportedLanguage, DetailModalCopy> = {
     introHeading: 'Giới thiệu & Kiến trúc',
     showBtn: 'Xem',
     hideBtn: 'Ẩn',
-    askAiLabel: 'Hỏi Trợ lý DiGo về di sản này',
+    askAiLabel: 'Hỏi DiGo về di sản này',
     mapToggleLabel: 'Bản đồ',
     emptyDining: (min) => `Không có quán nào đạt từ ${min}★. Chạm lại mức lọc để xem tất cả.`,
     emptyMedia: 'Chưa có thêm tư liệu ảnh hoặc video cho địa điểm này.',

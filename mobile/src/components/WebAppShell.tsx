@@ -35,6 +35,8 @@ import {
 import { Text } from './Typography';
 import { BrandLogo } from './BrandLogo';
 import { WebHomePage, WebHomeAppTarget } from './WebHomePage';
+import { RecommendedForYouSection } from './RecommendedForYouSection';
+import { WebRankingView } from './WebRankingView';
 import {
   HeritageCategory,
   HeritageSite,
@@ -45,6 +47,7 @@ import {
 import { AuthSessionState } from '../services/authService';
 import { WeatherSnapshot } from '../services/weatherService';
 import { normalizeVietnamese } from '../utils/geoUtils';
+import { formatSmartTravelLabel } from '../utils/travelTimeUtils';
 import { COLORS, SPACING } from '../theme';
 
 export type WebShellRoute = 'home' | 'explore' | 'map' | 'journey' | 'ranking';
@@ -443,7 +446,7 @@ export const WebAppShell: React.FC<WebAppShellProps> = ({
           scrollEventThrottle={16}
         >
           <View style={styles.container}>
-            {/* Editorial Page Header */}
+            {/* Clean Editorial Page Header (no duplicate CTA or verbose filler) */}
             <View
               style={[
                 styles.exploreHeaderRow,
@@ -451,38 +454,19 @@ export const WebAppShell: React.FC<WebAppShellProps> = ({
               ]}
             >
               <View style={styles.exploreHeaderText}>
-                <Text style={styles.sectionEyebrow}>
-                  KHÁM PHÁ DI SẢN · THƯ VIỆN TRỰC TUYẾN
-                </Text>
                 <Text style={styles.exploreTitle}>
                   Di tích lịch sử & ẩm thực bản địa
-                </Text>
-                <Text style={styles.exploreSubtitle}>
-                  Sắp xếp tự động theo khoảng cách gần vị trí của bạn nhất. Nhấn vào từng
-                  công trình để nghe thuyết minh 5 ngôn ngữ hoặc dẫn đường 3D.
                 </Text>
               </View>
 
               <View style={styles.exploreHeaderActions}>
-                <Pressable
-                  onPress={onOpenSmartTour}
-                  style={styles.webBtnPrimary}
-                  {...webData({ digoBtn: 'primary' })}
-                >
-                  <Route size={15} color={COLORS.onAccent} strokeWidth={2.2} />
-                  <Text style={styles.webBtnPrimaryText}>Lập lịch trình AI</Text>
-                  <View {...webData({ digoArrow: 'true' })}>
-                    <ArrowRight size={14} color={COLORS.onAccent} strokeWidth={2.2} />
-                  </View>
-                </Pressable>
-
                 <Pressable
                   onPress={onOpenAiChat}
                   style={styles.webBtnOutline}
                   {...webData({ digoBtn: 'outline' })}
                 >
                   <MessageSquareText size={15} color={COLORS.accentDeep} strokeWidth={2} />
-                  <Text style={styles.webBtnOutlineText}>Hỏi trợ lý</Text>
+                  <Text style={styles.webBtnOutlineText}>Hỏi trợ lý AI</Text>
                 </Pressable>
               </View>
             </View>
@@ -611,9 +595,31 @@ export const WebAppShell: React.FC<WebAppShellProps> = ({
               )}
             </View>
 
-            {/* SHARP 0px HERITAGE GALLERY GRID */}
+            {/* PERSONALIZED RECOMMENDATIONS (JOURNEY + WEATHER AWARE) */}
+            {exploreSegment === 'sites' &&
+              selectedCategory === 'all' &&
+              searchQuery.trim().length === 0 && (
+                <RecommendedForYouSection
+                  variant="web"
+                  sites={sites}
+                  userLocation={userLocation}
+                  visitedRecords={visitedRecords}
+                  language={selectedLanguage}
+                  weather={weather}
+                  onSelectSite={onSelectSite}
+                  onNavigateToSite={onNavigateToSite}
+                />
+              )}
+
+            {/* SHARP 0px HERITAGE GALLERY GRID (SORTED BY DISTANCE) */}
             {exploreSegment === 'sites' ? (
-              filteredSites.length === 0 ? (
+              <>
+                <View style={styles.distanceListHeader}>
+                  <Text style={styles.distanceListTitle}>
+                    Tất cả di tích ({filteredSites.length})
+                  </Text>
+                </View>
+                {filteredSites.length === 0 ? (
                 <View style={styles.emptyBox}>
                   <Text style={styles.emptyTitle}>
                     Không tìm thấy di tích phù hợp với từ khóa hiện tại.
@@ -690,8 +696,7 @@ export const WebAppShell: React.FC<WebAppShellProps> = ({
                                 {site.city}
                               </Text>
                               <Text style={styles.cardDistText} numberOfLines={1}>
-                                {formatWalkMinutes(distanceMeters)} ·{' '}
-                                {formatDistanceLabel(distanceMeters)}
+                                {formatSmartTravelLabel(distanceMeters).fullLabel}
                               </Text>
                             </View>
 
@@ -755,7 +760,8 @@ export const WebAppShell: React.FC<WebAppShellProps> = ({
                     );
                   })}
                 </View>
-              )
+              )}
+              </>
             ) : (
               /* SHARP 0px CULINARY GALLERY GRID */
               <View style={styles.gridRow}>
@@ -857,11 +863,13 @@ export const WebAppShell: React.FC<WebAppShellProps> = ({
         </View>
       )}
 
-      {/* ROUTE 5: PURE-WEB RANKING WORKSPACE */}
+      {/* ROUTE 5: PURE-WEB ARCHITECTURAL RANKING PAGE (0px) */}
       {activeRoute === 'ranking' && (
-        <View style={styles.subpageWorkspace}>
-          <View style={styles.subpageInner}>{renderRankingView()}</View>
-        </View>
+        <WebRankingView
+          authState={authState}
+          visitedRecords={visitedRecords}
+          onOpenAuth={onOpenAuth}
+        />
       )}
     </View>
   );
@@ -1253,6 +1261,15 @@ const styles = StyleSheet.create({
   },
 
   // Sharp 0px Gallery Grid
+  distanceListHeader: {
+    marginBottom: 16,
+  },
+  distanceListTitle: {
+    fontSize: 16,
+    fontWeight: '700',
+    color: COLORS.ink,
+    letterSpacing: -0.2,
+  },
   gridRow: {
     flexDirection: 'row',
     flexWrap: 'wrap',
