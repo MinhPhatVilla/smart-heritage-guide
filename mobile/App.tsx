@@ -9,6 +9,7 @@ import React, {
 } from 'react';
 import {
   ActivityIndicator,
+  Animated,
   AppState,
   FlatList,
   Image,
@@ -144,6 +145,7 @@ import { EditorialArrowButton } from './src/components/PressableScale';
 import { MapSearchOverlay } from './src/components/MapSearchOverlay';
 import { MapHeritageSheet } from './src/components/MapHeritageSheet';
 import { AvatarMenuSheet } from './src/components/AvatarMenuSheet';
+import { useSheetDragGesture } from './src/hooks/useSheetDragGesture';
 import { COLORS, RADII, SERIF_FONT, SHADOWS, SPACING } from './src/theme';
 
 // Code-split toàn bộ Admin Studio: du khách không tải code Admin, Admin tải từng tab theo nhu cầu
@@ -247,6 +249,15 @@ function SmartHeritageAppContent() {
   const [menuLangExpanded, setMenuLangExpanded] = useState<boolean>(false);
   const [filterSheetVisible, setFilterSheetVisible] = useState<boolean>(false);
   const [weatherSheetVisible, setWeatherSheetVisible] = useState<boolean>(false);
+
+  const weatherSheetDrag = useSheetDragGesture({
+    enabled: !isWideWeb && weatherSheetVisible,
+    allowDragDown: true,
+    allowDragUp: false,
+    dismissOnSwipeDown: true,
+    onSwipeDown: () => setWeatherSheetVisible(false),
+    resetKey: weatherSheetVisible,
+  });
 
   const [selectedSite, setSelectedSite] = useState<HeritageSite | null>(null);
   const [selectedSiteInitialTab, setSelectedSiteInitialTab] =
@@ -2187,139 +2198,217 @@ function SmartHeritageAppContent() {
         )}
       </View>
 
-      {/* Journey & Badges / Leaderboard Modal (opened from Top-Right Avatar Menu) */}
-      <Modal
-        visible={avatarSubModal !== null}
-        animationType="slide"
-        presentationStyle="pageSheet"
-        onRequestClose={() => setAvatarSubModal(null)}
-      >
-        <View
-          style={{
-            flex: 1,
-            backgroundColor: COLORS.bg,
-            paddingTop: Platform.OS === 'web' ? 12 : safeTop,
-          }}
-        >
-          <View
-            style={{
-              flexDirection: 'row',
-              alignItems: 'center',
-              justifyContent: 'space-between',
-              paddingHorizontal: 16,
-              paddingVertical: 12,
-              borderBottomWidth: 1,
-              borderBottomColor: COLORS.border,
-              backgroundColor: COLORS.surface,
-            }}
+      {/* Journey & Badges / Leaderboard Modal (Apple Flat Sheet / Centered Dialog · 5 Languages) */}
+      {(() => {
+        const subModalCopy = {
+          vi: { journey: 'Hành trình', ranking: 'Xếp hạng', close: 'Đóng' },
+          en: { journey: 'Journey', ranking: 'Leaderboard', close: 'Close' },
+          fr: { journey: 'Parcours', ranking: 'Classement', close: 'Fermer' },
+          zh: { journey: '行程', ranking: '排行榜', close: '关闭' },
+          ja: { journey: '履歴', ranking: 'ランキング', close: '閉じる' },
+        }[selectedLanguage];
+        return (
+          <Modal
+            visible={avatarSubModal !== null}
+            transparent={isWideWeb}
+            animationType={isWideWeb ? 'fade' : 'slide'}
+            presentationStyle={isWideWeb ? undefined : 'pageSheet'}
+            onRequestClose={() => setAvatarSubModal(null)}
           >
             <View
-              style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}
+              style={
+                isWideWeb
+                  ? {
+                      flex: 1,
+                      backgroundColor: 'rgba(15, 23, 20, 0.42)',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      padding: 20,
+                      ...(Platform.OS === 'web'
+                        ? ({
+                            backdropFilter: 'blur(8px)',
+                            WebkitBackdropFilter: 'blur(8px)',
+                          } as object)
+                        : {}),
+                    }
+                  : {
+                      flex: 1,
+                      backgroundColor: COLORS.surface,
+                      paddingTop: Platform.OS === 'web' ? 0 : safeTop,
+                    }
+              }
             >
-              <TouchableOpacity
-                activeOpacity={0.8}
-                onPress={() => setAvatarSubModal('journey')}
-                style={{
-                  paddingHorizontal: 13,
-                  paddingVertical: 7,
-                  borderRadius: RADII.pill,
-                  backgroundColor:
-                    avatarSubModal === 'journey'
-                      ? COLORS.accent
-                      : COLORS.surfaceMuted,
-                }}
+              {isWideWeb && (
+                <Pressable
+                  style={StyleSheet.absoluteFill}
+                  onPress={() => setAvatarSubModal(null)}
+                  accessibilityLabel={subModalCopy.close}
+                />
+              )}
+              <View
+                style={
+                  isWideWeb
+                    ? {
+                        width: '100%',
+                        maxWidth: 560,
+                        height: '86%',
+                        maxHeight: 760,
+                        borderRadius: 24,
+                        backgroundColor: COLORS.surface,
+                        borderWidth: 1,
+                        borderColor: COLORS.border,
+                        overflow: 'hidden',
+                        ...SHADOWS.floating,
+                      }
+                    : { flex: 1, backgroundColor: COLORS.surface }
+                }
               >
-                <Text
+                <View
                   style={{
-                    fontSize: 12.5,
-                    fontWeight: '700',
-                    color:
-                      avatarSubModal === 'journey'
-                        ? COLORS.onAccent
-                        : COLORS.inkSecondary,
+                    flexDirection: 'row',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    paddingHorizontal: 18,
+                    paddingVertical: 12,
+                    borderBottomWidth: 1,
+                    borderBottomColor: COLORS.hairline,
+                    backgroundColor: COLORS.surface,
+                    gap: 12,
                   }}
                 >
-                  Hành trình & Huy hiệu
-                </Text>
-              </TouchableOpacity>
+                  <View
+                    style={{
+                      flex: 1,
+                      flexDirection: 'row',
+                      backgroundColor: COLORS.surfaceMuted,
+                      borderRadius: 11,
+                      padding: 3,
+                      gap: 3,
+                      maxWidth: 260,
+                    }}
+                  >
+                    <TouchableOpacity
+                      activeOpacity={0.8}
+                      onPress={() => setAvatarSubModal('journey')}
+                      style={{
+                        flex: 1,
+                        alignItems: 'center',
+                        paddingVertical: 6.5,
+                        borderRadius: 8.5,
+                        backgroundColor:
+                          avatarSubModal === 'journey'
+                            ? COLORS.surface
+                            : 'transparent',
+                        ...(avatarSubModal === 'journey' ? SHADOWS.card : {}),
+                      }}
+                    >
+                      <Text
+                        style={{
+                          fontSize: 13,
+                          fontWeight:
+                            avatarSubModal === 'journey' ? '700' : '600',
+                          color:
+                            avatarSubModal === 'journey'
+                              ? COLORS.ink
+                              : COLORS.inkMuted,
+                        }}
+                        numberOfLines={1}
+                      >
+                        {subModalCopy.journey}
+                      </Text>
+                    </TouchableOpacity>
 
-              <TouchableOpacity
-                activeOpacity={0.8}
-                onPress={() => setAvatarSubModal('ranking')}
-                style={{
-                  paddingHorizontal: 13,
-                  paddingVertical: 7,
-                  borderRadius: RADII.pill,
-                  backgroundColor:
-                    avatarSubModal === 'ranking'
-                      ? COLORS.accent
-                      : COLORS.surfaceMuted,
-                }}
-              >
-                <Text
-                  style={{
-                    fontSize: 12.5,
-                    fontWeight: '700',
-                    color:
-                      avatarSubModal === 'ranking'
-                        ? COLORS.onAccent
-                        : COLORS.inkSecondary,
-                  }}
-                >
-                  Bảng xếp hạng
-                </Text>
-              </TouchableOpacity>
+                    <TouchableOpacity
+                      activeOpacity={0.8}
+                      onPress={() => setAvatarSubModal('ranking')}
+                      style={{
+                        flex: 1,
+                        alignItems: 'center',
+                        paddingVertical: 6.5,
+                        borderRadius: 8.5,
+                        backgroundColor:
+                          avatarSubModal === 'ranking'
+                            ? COLORS.surface
+                            : 'transparent',
+                        ...(avatarSubModal === 'ranking' ? SHADOWS.card : {}),
+                      }}
+                    >
+                      <Text
+                        style={{
+                          fontSize: 13,
+                          fontWeight:
+                            avatarSubModal === 'ranking' ? '700' : '600',
+                          color:
+                            avatarSubModal === 'ranking'
+                              ? COLORS.ink
+                              : COLORS.inkMuted,
+                        }}
+                        numberOfLines={1}
+                      >
+                        {subModalCopy.ranking}
+                      </Text>
+                    </TouchableOpacity>
+                  </View>
+
+                  <TouchableOpacity
+                    activeOpacity={0.78}
+                    onPress={() => setAvatarSubModal(null)}
+                    style={{
+                      width: 32,
+                      height: 32,
+                      borderRadius: 16,
+                      backgroundColor: COLORS.surfaceMuted,
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                    }}
+                    accessibilityLabel={subModalCopy.close}
+                  >
+                    <X size={16} color={COLORS.inkSecondary} strokeWidth={2.2} />
+                  </TouchableOpacity>
+                </View>
+
+                <View style={{ flex: 1 }}>
+                  <JourneyAndRankingView
+                    viewMode={avatarSubModal === 'ranking' ? 'ranking' : 'journey'}
+                    records={visitedRecords}
+                    allSites={catalogSites}
+                    userLocation={userLocation}
+                    selectedLanguage={selectedLanguage}
+                    authState={authState}
+                    isSyncing={isSyncingCloud}
+                    onSelectSiteById={(siteId) => {
+                      const target = catalogSites.find((s) => s.id === siteId);
+                      if (target) {
+                        setAvatarSubModal(null);
+                        handleFocusSiteOnMap(target, false);
+                      }
+                    }}
+                    onOpenReviewsForSite={(siteId) => {
+                      const target = catalogSites.find((s) => s.id === siteId);
+                      if (target) {
+                        setAvatarSubModal(null);
+                        setSelectedSiteInitialTab('reviews');
+                        setSelectedSite(target);
+                      }
+                    }}
+                    onOpenCaptureForSite={(siteId) => {
+                      const target = catalogSites.find((s) => s.id === siteId);
+                      if (target) {
+                        setAvatarSubModal(null);
+                        handleRequestPhotoCheckIn(target);
+                      }
+                    }}
+                    onOpenAuthModal={() => {
+                      setAvatarSubModal(null);
+                      setAuthModalVisible(true);
+                    }}
+                  />
+                </View>
+              </View>
             </View>
-
-            <TouchableOpacity
-              activeOpacity={0.78}
-              onPress={() => setAvatarSubModal(null)}
-              style={styles.sheetCloseBtn}
-              accessibilityLabel="Đóng cửa sổ"
-            >
-              <X size={18} color={COLORS.inkSecondary} />
-            </TouchableOpacity>
-          </View>
-
-          <View style={{ flex: 1 }}>
-            <JourneyAndRankingView
-              viewMode={avatarSubModal === 'ranking' ? 'ranking' : 'journey'}
-              records={visitedRecords}
-              allSites={catalogSites}
-              userLocation={userLocation}
-              selectedLanguage={selectedLanguage}
-              authState={authState}
-              isSyncing={isSyncingCloud}
-              onSelectSiteById={(siteId) => {
-                const target = catalogSites.find((s) => s.id === siteId);
-                if (target) {
-                  setAvatarSubModal(null);
-                  handleFocusSiteOnMap(target, false);
-                }
-              }}
-              onOpenReviewsForSite={(siteId) => {
-                const target = catalogSites.find((s) => s.id === siteId);
-                if (target) {
-                  setAvatarSubModal(null);
-                  setSelectedSiteInitialTab('reviews');
-                  setSelectedSite(target);
-                }
-              }}
-              onOpenCaptureForSite={(siteId) => {
-                const target = catalogSites.find((s) => s.id === siteId);
-                if (target) {
-                  setAvatarSubModal(null);
-                  handleRequestPhotoCheckIn(target);
-                }
-              }}
-              onOpenAuthModal={() => {
-                setAvatarSubModal(null);
-                setAuthModalVisible(true);
-              }}
-            />
-          </View>
-        </View>
-      </Modal>
+          </Modal>
+        );
+      })()}
 
       {/* Filter & Location Bottom Sheet */}
       <Modal
@@ -2468,138 +2557,404 @@ function SmartHeritageAppContent() {
         </TouchableOpacity>
       </Modal>
 
-      {/* Live Weather Detail Bottom Sheet (opened from Header Weather Pill on Map or any tab) */}
-      <Modal
-        visible={weatherSheetVisible}
-        transparent
-        animationType="fade"
-        onRequestClose={() => setWeatherSheetVisible(false)}
-      >
-        <TouchableOpacity
-          activeOpacity={1}
-          onPress={() => setWeatherSheetVisible(false)}
-          style={styles.sheetBackdrop}
-        >
-          <TouchableOpacity
-            activeOpacity={1}
-            onPress={() => {}}
-            style={[
-              styles.sheetCard,
-              { paddingBottom: Math.max(insets.bottom, 16) + 8 },
-            ]}
+      {/* Live Weather Detail Sheet (Apple Flat Sheet + Swipe-Down + 5 Languages) */}
+      {(() => {
+        const wCopy = {
+          vi: {
+            title: 'Thời tiết',
+            feelsLike: 'Cảm giác',
+            humidity: 'Độ ẩm',
+            rain: 'Mưa',
+            wind: 'Gió',
+            planCta: 'Lập lịch trình theo thời tiết này',
+            loading: 'Đang cập nhật thời tiết…',
+            close: 'Đóng',
+          },
+          en: {
+            title: 'Weather',
+            feelsLike: 'Feels like',
+            humidity: 'Humidity',
+            rain: 'Rain',
+            wind: 'Wind',
+            planCta: 'Plan a tour for this weather',
+            loading: 'Updating live weather…',
+            close: 'Close',
+          },
+          fr: {
+            title: 'Météo',
+            feelsLike: 'Ressenti',
+            humidity: 'Humidité',
+            rain: 'Pluie',
+            wind: 'Vent',
+            planCta: 'Créer un itinéraire adapté',
+            loading: 'Mise à jour météo…',
+            close: 'Fermer',
+          },
+          zh: {
+            title: '实时天气',
+            feelsLike: '体感',
+            humidity: '湿度',
+            rain: '降雨',
+            wind: '风速',
+            planCta: '按当前天气规划行程',
+            loading: '正在更新天气…',
+            close: '关闭',
+          },
+          ja: {
+            title: '天気',
+            feelsLike: '体感',
+            humidity: '湿度',
+            rain: '降水',
+            wind: '風速',
+            planCta: 'この天気に合うルートを作成',
+            loading: '天気を取得中…',
+            close: '閉じる',
+          },
+        }[selectedLanguage];
+
+        return (
+          <Modal
+            visible={weatherSheetVisible}
+            transparent
+            animationType={isWideWeb ? 'fade' : 'slide'}
+            onRequestClose={() => setWeatherSheetVisible(false)}
           >
-            <View style={styles.sheetHandle} />
-            <View style={styles.sheetHeader}>
-              <Text style={styles.sheetTitle}>Thời tiết trực tiếp</Text>
-              <TouchableOpacity
+            <View
+              style={{
+                flex: 1,
+                backgroundColor: 'rgba(15, 23, 20, 0.36)',
+                justifyContent: isWideWeb ? 'center' : 'flex-end',
+                alignItems: isWideWeb ? 'center' : 'stretch',
+                padding: isWideWeb ? 20 : 0,
+                ...(Platform.OS === 'web'
+                  ? ({
+                      backdropFilter: 'blur(8px)',
+                      WebkitBackdropFilter: 'blur(8px)',
+                    } as object)
+                  : {}),
+              }}
+            >
+              <Pressable
+                style={StyleSheet.absoluteFill}
                 onPress={() => setWeatherSheetVisible(false)}
-                style={styles.sheetCloseBtn}
+                accessibilityLabel={wCopy.close}
+              />
+
+              <Animated.View
+                style={[
+                  {
+                    backgroundColor: COLORS.surface,
+                    width: '100%',
+                    maxWidth: isWideWeb ? 420 : undefined,
+                    borderRadius: isWideWeb ? 24 : 0,
+                    borderTopLeftRadius: 24,
+                    borderTopRightRadius: 24,
+                    overflow: 'hidden',
+                    paddingBottom: isWideWeb
+                      ? 20
+                      : Math.max(insets.bottom, 14) + 6,
+                    ...SHADOWS.floating,
+                  },
+                  !isWideWeb && weatherSheetDrag.animatedSheetStyle,
+                ]}
               >
-                <X size={18} color={COLORS.inkSecondary} />
-              </TouchableOpacity>
-            </View>
-
-            {weather ? (
-              <View style={styles.weatherSheetBody}>
-                <View style={styles.weatherSheetTop}>
-                  <View>
-                    <Text style={styles.weatherSheetTemp}>
-                      {Math.round(weather.temperatureC)}°C
-                    </Text>
-                    <Text style={styles.weatherSheetCond}>
-                      {weather.conditionLabelVi} · Cảm giác{' '}
-                      {Math.round(weather.apparentTemperatureC)}°C
-                    </Text>
-                    <Text style={styles.weatherSheetLoc}>{activeCityLabel}</Text>
-                  </View>
-                  <View style={styles.weatherSheetLivePill}>
-                    <View style={styles.gpsDot} />
-                    <Text style={styles.weatherSheetLiveText}>
-                      Tự động cập nhật
-                    </Text>
-                  </View>
-                </View>
-
-                <View style={styles.weatherSheetMetrics}>
-                  <View style={styles.weatherSheetMetricBox}>
-                    <Droplets size={15} color={COLORS.gpsBlue} />
-                    <Text style={styles.weatherSheetMetricVal}>
-                      {weather.humidityPercent}%
-                    </Text>
-                    <Text style={styles.weatherSheetMetricLbl}>Độ ẩm</Text>
-                  </View>
-                  <View style={styles.weatherSheetMetricBox}>
-                    <Umbrella size={15} color={COLORS.accent} />
-                    <Text style={styles.weatherSheetMetricVal}>
-                      {weather.rainProbabilityPercent}%
-                    </Text>
-                    <Text style={styles.weatherSheetMetricLbl}>
-                      Khả năng mưa
-                    </Text>
-                  </View>
-                  <View style={styles.weatherSheetMetricBox}>
-                    <Wind size={15} color={COLORS.inkSecondary} />
-                    <Text style={styles.weatherSheetMetricVal}>
-                      {weather.windSpeedKmh} km/h
-                    </Text>
-                    <Text style={styles.weatherSheetMetricLbl}>Gió</Text>
-                  </View>
-                </View>
-
-                {weather.hourlyPreview.length > 0 && (
-                  <View style={styles.weatherSheetHourlyRow}>
-                    {weather.hourlyPreview.map((slot, idx) => (
-                      <View
-                        key={`${slot.isoTime}-${idx}`}
-                        style={styles.weatherSheetHourlyCell}
-                      >
-                        <Text style={styles.weatherSheetHourlyTime}>
-                          {slot.hourLabel}
-                        </Text>
-                        <Text style={styles.weatherSheetHourlyTemp}>
-                          {slot.temperatureC}°
-                        </Text>
-                        <Text style={styles.weatherSheetHourlyRain}>
-                          {slot.rainProbabilityPercent}% mưa
-                        </Text>
-                      </View>
-                    ))}
+                {!isWideWeb && (
+                  <View
+                    {...weatherSheetDrag.panHandlers}
+                    style={[
+                      { alignItems: 'center', paddingTop: 10, paddingBottom: 6 },
+                      weatherSheetDrag.grabberWebStyle,
+                    ]}
+                    accessibilityRole="adjustable"
+                    accessibilityLabel={wCopy.close}
+                  >
+                    <View style={styles.sheetHandle} />
                   </View>
                 )}
 
-                <View style={styles.weatherSheetAdviceCard}>
-                  <Compass size={15} color={COLORS.accentDeep} strokeWidth={2} />
-                  <View style={{ flex: 1, gap: 2 }}>
-                    <Text style={styles.weatherSheetAdviceTitle}>
-                      {weather.aiTourAdvice.headlineVi}
-                    </Text>
-                    <Text style={styles.weatherSheetAdviceDesc}>
-                      {weather.aiTourAdvice.detailVi}
-                    </Text>
-                  </View>
+                <View
+                  style={{
+                    flexDirection: 'row',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    paddingHorizontal: 20,
+                    paddingTop: isWideWeb ? 16 : 6,
+                    paddingBottom: 12,
+                    borderBottomWidth: 1,
+                    borderBottomColor: COLORS.hairline,
+                  }}
+                >
+                  <Text
+                    style={{
+                      fontSize: 17,
+                      fontWeight: '700',
+                      color: COLORS.ink,
+                      letterSpacing: -0.3,
+                    }}
+                  >
+                    {wCopy.title}
+                  </Text>
+                  <TouchableOpacity
+                    onPress={() => setWeatherSheetVisible(false)}
+                    style={{
+                      width: 32,
+                      height: 32,
+                      borderRadius: 16,
+                      backgroundColor: COLORS.surfaceMuted,
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                    }}
+                    accessibilityLabel={wCopy.close}
+                  >
+                    <X size={16} color={COLORS.inkSecondary} strokeWidth={2.2} />
+                  </TouchableOpacity>
                 </View>
 
-                <TouchableOpacity
-                  activeOpacity={0.85}
-                  onPress={() => {
-                    setWeatherSheetVisible(false);
-                    setSmartTourVisible(true);
-                  }}
-                  style={styles.sheetApplyBtn}
-                >
-                  <Text style={styles.sheetApplyText}>
-                    Lập lịch trình theo thời tiết này
-                  </Text>
-                </TouchableOpacity>
-              </View>
-            ) : (
-              <Text style={styles.weatherSheetCond}>
-                Đang tự động cập nhật dữ liệu thời tiết…
-              </Text>
-            )}
-          </TouchableOpacity>
-        </TouchableOpacity>
-      </Modal>
+                <View style={{ paddingHorizontal: 20, paddingTop: 16, gap: 16 }}>
+                  {weather ? (
+                    <>
+                      <View
+                        style={{
+                          flexDirection: 'row',
+                          alignItems: 'flex-end',
+                          justifyContent: 'space-between',
+                        }}
+                      >
+                        <View style={{ gap: 2 }}>
+                          <Text
+                            style={{
+                              fontSize: 38,
+                              fontWeight: '800',
+                              letterSpacing: -1.2,
+                              color: COLORS.ink,
+                              fontVariant: ['tabular-nums'],
+                            }}
+                          >
+                            {Math.round(weather.temperatureC)}°C
+                          </Text>
+                          <Text
+                            style={{
+                              fontSize: 13.5,
+                              color: COLORS.inkSecondary,
+                            }}
+                          >
+                            {selectedLanguage === 'vi'
+                              ? `${weather.conditionLabelVi} · `
+                              : ''}
+                            {wCopy.feelsLike}{' '}
+                            {Math.round(weather.apparentTemperatureC)}°C
+                          </Text>
+                        </View>
+                        <Text
+                          style={{
+                            fontSize: 13,
+                            fontWeight: '600',
+                            color: COLORS.inkMuted,
+                          }}
+                        >
+                          {activeCityLabel}
+                        </Text>
+                      </View>
+
+                      {/* Flat 3-Column Metrics Strip */}
+                      <View
+                        style={{
+                          flexDirection: 'row',
+                          backgroundColor: COLORS.bg,
+                          borderRadius: 16,
+                          paddingVertical: 12,
+                        }}
+                      >
+                        <View
+                          style={{
+                            flex: 1,
+                            alignItems: 'center',
+                            gap: 3,
+                          }}
+                        >
+                          <Droplets size={15} color={COLORS.gpsBlue} />
+                          <Text
+                            style={{
+                              fontSize: 14,
+                              fontWeight: '700',
+                              color: COLORS.ink,
+                              fontVariant: ['tabular-nums'],
+                            }}
+                          >
+                            {weather.humidityPercent}%
+                          </Text>
+                          <Text style={{ fontSize: 11.5, color: COLORS.inkMuted }}>
+                            {wCopy.humidity}
+                          </Text>
+                        </View>
+                        <View
+                          style={{
+                            width: 1,
+                            backgroundColor: COLORS.hairline,
+                            marginVertical: 4,
+                          }}
+                        />
+                        <View
+                          style={{
+                            flex: 1,
+                            alignItems: 'center',
+                            gap: 3,
+                          }}
+                        >
+                          <Umbrella size={15} color={COLORS.accentDeep} />
+                          <Text
+                            style={{
+                              fontSize: 14,
+                              fontWeight: '700',
+                              color: COLORS.ink,
+                              fontVariant: ['tabular-nums'],
+                            }}
+                          >
+                            {weather.rainProbabilityPercent}%
+                          </Text>
+                          <Text style={{ fontSize: 11.5, color: COLORS.inkMuted }}>
+                            {wCopy.rain}
+                          </Text>
+                        </View>
+                        <View
+                          style={{
+                            width: 1,
+                            backgroundColor: COLORS.hairline,
+                            marginVertical: 4,
+                          }}
+                        />
+                        <View
+                          style={{
+                            flex: 1,
+                            alignItems: 'center',
+                            gap: 3,
+                          }}
+                        >
+                          <Wind size={15} color={COLORS.inkSecondary} />
+                          <Text
+                            style={{
+                              fontSize: 14,
+                              fontWeight: '700',
+                              color: COLORS.ink,
+                              fontVariant: ['tabular-nums'],
+                            }}
+                          >
+                            {weather.windSpeedKmh} km/h
+                          </Text>
+                          <Text style={{ fontSize: 11.5, color: COLORS.inkMuted }}>
+                            {wCopy.wind}
+                          </Text>
+                        </View>
+                      </View>
+
+                      {weather.hourlyPreview.length > 0 && (
+                        <View
+                          style={{
+                            flexDirection: 'row',
+                            justifyContent: 'space-between',
+                            gap: 6,
+                          }}
+                        >
+                          {weather.hourlyPreview.map((slot, idx) => (
+                            <View
+                              key={`${slot.isoTime}-${idx}`}
+                              style={{
+                                flex: 1,
+                                alignItems: 'center',
+                                paddingVertical: 8,
+                                borderRadius: 12,
+                                backgroundColor: COLORS.bg,
+                                gap: 3,
+                              }}
+                            >
+                              <Text
+                                style={{
+                                  fontSize: 11,
+                                  color: COLORS.inkMuted,
+                                  fontVariant: ['tabular-nums'],
+                                }}
+                              >
+                                {slot.hourLabel}
+                              </Text>
+                              <Text
+                                style={{
+                                  fontSize: 13.5,
+                                  fontWeight: '700',
+                                  color: COLORS.ink,
+                                  fontVariant: ['tabular-nums'],
+                                }}
+                              >
+                                {slot.temperatureC}°
+                              </Text>
+                              <Text
+                                style={{
+                                  fontSize: 10.5,
+                                  color: COLORS.accentDeep,
+                                  fontVariant: ['tabular-nums'],
+                                }}
+                              >
+                                {slot.rainProbabilityPercent}%
+                              </Text>
+                            </View>
+                          ))}
+                        </View>
+                      )}
+
+                      {selectedLanguage === 'vi' &&
+                        weather.aiTourAdvice?.headlineVi && (
+                          <Text
+                            style={{
+                              fontSize: 13,
+                              lineHeight: 19,
+                              color: COLORS.inkSecondary,
+                            }}
+                          >
+                            {weather.aiTourAdvice.headlineVi}
+                          </Text>
+                        )}
+
+                      <TouchableOpacity
+                        activeOpacity={0.85}
+                        onPress={() => {
+                          setWeatherSheetVisible(false);
+                          setSmartTourVisible(true);
+                        }}
+                        style={{
+                          height: 46,
+                          borderRadius: 14,
+                          backgroundColor: COLORS.accent,
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                        }}
+                      >
+                        <Text
+                          style={{
+                            fontSize: 14.5,
+                            fontWeight: '700',
+                            color: COLORS.onAccent,
+                          }}
+                        >
+                          {wCopy.planCta}
+                        </Text>
+                      </TouchableOpacity>
+                    </>
+                  ) : (
+                    <Text
+                      style={{
+                        fontSize: 13.5,
+                        color: COLORS.inkMuted,
+                        paddingVertical: 16,
+                      }}
+                    >
+                      {wCopy.loading}
+                    </Text>
+                  )}
+                </View>
+              </Animated.View>
+            </View>
+          </Modal>
+        );
+      })()}
 
       {/* Step 4: Unified Top-Right Avatar Menu (Account · Journey · Badges · Ranking · Language · Weather · GPS) */}
       <AvatarMenuSheet

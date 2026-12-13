@@ -3068,6 +3068,8 @@ interface MapUiCopy {
   stepsTitle: (count: number) => string;
   stepsShort: (count: number) => string;
   modes: Record<TravelMode, string>;
+  tileLabels: Record<BaseMapStyle, string>;
+  lightLabels: Record<MapboxLightPreset, string>;
 }
 
 const MAP_UI_COPY: Record<SupportedLanguage, MapUiCopy> = {
@@ -3089,6 +3091,22 @@ const MAP_UI_COPY: Record<SupportedLanguage, MapUiCopy> = {
     stepsTitle: (n) => `Chỉ dẫn từng chặng (${n} bước)`,
     stepsShort: (n) => `${n} bước`,
     modes: { walking: 'Đi bộ', motorbike: 'Xe máy', car: 'Ô tô' },
+    tileLabels: {
+      mapbox_standard: 'Mapbox 3D Chuẩn',
+      mapbox_streets: 'Mapbox Đường phố',
+      mapbox_satellite: 'Mapbox Vệ tinh',
+      mapbox_outdoors: 'Mapbox Địa hình',
+      osm_3d: 'Bản đồ 3D',
+      osm_bright: 'Bản đồ Sáng',
+      osm_hot: 'Bản đồ Chi tiết',
+      satellite: 'Vệ tinh',
+    },
+    lightLabels: {
+      dawn: 'Bình minh',
+      day: 'Ban ngày',
+      dusk: 'Hoàng hôn',
+      night: 'Ban đêm',
+    },
   },
   en: {
     mapScope: 'Map area',
@@ -3108,6 +3126,22 @@ const MAP_UI_COPY: Record<SupportedLanguage, MapUiCopy> = {
     stepsTitle: (n) => `Turn-by-turn (${n} steps)`,
     stepsShort: (n) => `${n} steps`,
     modes: { walking: 'Walk', motorbike: 'Scooter', car: 'Car' },
+    tileLabels: {
+      mapbox_standard: 'Mapbox Standard 3D',
+      mapbox_streets: 'Mapbox Streets',
+      mapbox_satellite: 'Satellite 3D',
+      mapbox_outdoors: 'Terrain',
+      osm_3d: 'Standard 3D',
+      osm_bright: 'Light Map',
+      osm_hot: 'Street Detail',
+      satellite: 'Satellite',
+    },
+    lightLabels: {
+      dawn: 'Dawn',
+      day: 'Day',
+      dusk: 'Dusk',
+      night: 'Night',
+    },
   },
   fr: {
     mapScope: 'Zone de carte',
@@ -3127,6 +3161,22 @@ const MAP_UI_COPY: Record<SupportedLanguage, MapUiCopy> = {
     stepsTitle: (n) => `Étapes (${n})`,
     stepsShort: (n) => `${n} étapes`,
     modes: { walking: 'À pied', motorbike: 'Scooter', car: 'Voiture' },
+    tileLabels: {
+      mapbox_standard: 'Mapbox Standard 3D',
+      mapbox_streets: 'Rues',
+      mapbox_satellite: 'Satellite 3D',
+      mapbox_outdoors: 'Relief',
+      osm_3d: 'Plan 3D',
+      osm_bright: 'Plan clair',
+      osm_hot: 'Détaillé',
+      satellite: 'Satellite',
+    },
+    lightLabels: {
+      dawn: 'Aube',
+      day: 'Jour',
+      dusk: 'Crépuscule',
+      night: 'Nuit',
+    },
   },
   zh: {
     mapScope: '地图范围',
@@ -3146,6 +3196,22 @@ const MAP_UI_COPY: Record<SupportedLanguage, MapUiCopy> = {
     stepsTitle: (n) => `分段导航（${n} 步）`,
     stepsShort: (n) => `${n} 步`,
     modes: { walking: '步行', motorbike: '摩托', car: '驾车' },
+    tileLabels: {
+      mapbox_standard: '标准 3D 地图',
+      mapbox_streets: '街道地图',
+      mapbox_satellite: '3D 卫星图',
+      mapbox_outdoors: '地形图',
+      osm_3d: '标准 3D',
+      osm_bright: '简洁浅色',
+      osm_hot: '详细街区',
+      satellite: '卫星影像',
+    },
+    lightLabels: {
+      dawn: '清晨',
+      day: '白天',
+      dusk: '黄昏',
+      night: '夜晚',
+    },
   },
   ja: {
     mapScope: '表示エリア',
@@ -3165,6 +3231,22 @@ const MAP_UI_COPY: Record<SupportedLanguage, MapUiCopy> = {
     stepsTitle: (n) => `ルート案内（${n}ステップ）`,
     stepsShort: (n) => `${n}件`,
     modes: { walking: '徒歩', motorbike: 'バイク', car: '車' },
+    tileLabels: {
+      mapbox_standard: '標準 3D',
+      mapbox_streets: 'ストリート',
+      mapbox_satellite: '衛星 3D',
+      mapbox_outdoors: '地形',
+      osm_3d: '標準 3D',
+      osm_bright: 'ライト',
+      osm_hot: '詳細マップ',
+      satellite: '航空写真',
+    },
+    lightLabels: {
+      dawn: '夜明け',
+      day: '昼間',
+      dusk: '夕方',
+      night: '夜間',
+    },
   },
 };
 
@@ -3951,7 +4033,8 @@ export const MapExplorer: React.FC<MapExplorerProps> = React.memo(({
                       active && styles.styleOptionTextActive,
                     ]}
                   >
-                    {tile.label}
+                    {(MAP_UI_COPY[selectedLanguage] || MAP_UI_COPY.vi)
+                      .tileLabels[tile.id] || tile.label}
                   </Text>
                   {active && <Check size={14} color={COLORS.accentDeep} />}
                 </TouchableOpacity>
@@ -4052,8 +4135,8 @@ export const MapExplorer: React.FC<MapExplorerProps> = React.memo(({
                   )}
                   <Text style={styles.tokenActionText} numberOfLines={1}>
                     {autoLightByTime
-                      ? `${(MAP_UI_COPY[selectedLanguage] || MAP_UI_COPY.vi).lightingPrefix}: ${getLightPresetLabel(lightPreset)} (${clockLabel})`
-                      : `${(MAP_UI_COPY[selectedLanguage] || MAP_UI_COPY.vi).lightingPrefix}: ${getLightPresetLabel(lightPreset)}`}
+                      ? `${(MAP_UI_COPY[selectedLanguage] || MAP_UI_COPY.vi).lightingPrefix}: ${(MAP_UI_COPY[selectedLanguage] || MAP_UI_COPY.vi).lightLabels[lightPreset] || getLightPresetLabel(lightPreset)} (${clockLabel})`
+                      : `${(MAP_UI_COPY[selectedLanguage] || MAP_UI_COPY.vi).lightingPrefix}: ${(MAP_UI_COPY[selectedLanguage] || MAP_UI_COPY.vi).lightLabels[lightPreset] || getLightPresetLabel(lightPreset)}`}
                   </Text>
                 </TouchableOpacity>
               </>
@@ -5098,13 +5181,14 @@ const styles = StyleSheet.create({
     marginTop: 4,
   },
   navHudCard: {
-    backgroundColor: COLORS.surface,
-    borderRadius: RADII.xl,
+    backgroundColor: 'rgba(255, 255, 255, 0.98)',
+    borderRadius: 22,
     borderWidth: 1,
     borderColor: COLORS.border,
-    borderTopWidth: 3,
-    borderTopColor: COLORS.accent,
-    padding: SPACING.md,
+    padding: 16,
+    ...(Platform.OS === 'web'
+      ? ({ backdropFilter: 'blur(18px)', WebkitBackdropFilter: 'blur(18px)' } as object)
+      : {}),
     ...SHADOWS.floating,
   },
   navHeaderRow: {
@@ -5166,7 +5250,7 @@ const styles = StyleSheet.create({
   cancelNavBtn: {
     width: 32,
     height: 32,
-    borderRadius: RADII.md,
+    borderRadius: 16,
     backgroundColor: COLORS.surfaceMuted,
     alignItems: 'center',
     justifyContent: 'center',

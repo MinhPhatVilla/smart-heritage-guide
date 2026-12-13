@@ -13,21 +13,16 @@ import {
   useWindowDimensions,
 } from 'react-native';
 import {
-  AlertTriangle,
-  ArrowUpDown,
-  ArrowUpRight,
   Award,
   BookOpen,
-  Calendar,
-  Clock,
-  Footprints,
+  Check,
+  ChevronRight,
   Images,
   Lock,
   LogIn,
   ShieldCheck,
   Star,
   Trophy,
-  Users,
   WifiOff,
   X,
 } from 'lucide-react-native';
@@ -50,11 +45,9 @@ import {
 } from '../services/aiService';
 import {
   formatDistance,
-  formatWalkingDuration,
   getNearbySitesWithMetrics,
-  rankVisitedSitesByWalkingTime,
 } from '../utils/geoUtils';
-import { COLORS, RADII, SERIF_FONT, SHADOWS, SPACING } from '../theme';
+import { COLORS, RADII, SHADOWS } from '../theme';
 
 export type JourneyViewMode = 'journey' | 'ranking';
 
@@ -75,17 +68,176 @@ export interface JourneyAndRankingViewProps {
 
 interface AlbumPhotoItem {
   photo: CapturedPhoto;
-  city: string;
+  siteName: string;
 }
 
 const DEFAULT_HCMC_CENTER: [number, number] = [10.7775, 106.699];
 
-function formatClockTime(d: Date | null): string {
-  if (!d) return '--:--';
-  const hh = String(d.getHours()).padStart(2, '0');
-  const mm = String(d.getMinutes()).padStart(2, '0');
-  return `${hh}:${mm}`;
+interface JourneyCopy {
+  visitedLabel: string;
+  avgRatingLabel: string;
+  photosLabel: string;
+  logTab: string;
+  albumTab: string;
+  emptyLogTitle: string;
+  emptyLogSub: string;
+  emptyAlbumTitle: string;
+  emptyAlbumSub: string;
+  nextNearbyHeading: string;
+  verifiedShort: string;
+  communityTab: string;
+  badgesTab: string;
+  sortWalk: string;
+  sortDistance: string;
+  sortSites: string;
+  signInPrompt: string;
+  emptyRanking: string;
+  youBadge: string;
+  unlockedLabel: string;
+  lockedLabel: string;
+  sitesUnit: (n: number) => string;
+  badgesUnit: (n: number) => string;
+  formatMinutes: (secs: number) => string;
+  dateLocale: string;
 }
+
+const JOURNEY_COPY: Record<SupportedLanguage, JourneyCopy> = {
+  vi: {
+    visitedLabel: 'Đã check-in',
+    avgRatingLabel: 'Đánh giá TB',
+    photosLabel: 'Ảnh kỷ niệm',
+    logTab: 'Nhật ký',
+    albumTab: 'Album ảnh',
+    emptyLogTitle: 'Chưa có dấu chân nào',
+    emptyLogSub: 'Check-in tại di sản gần bạn để lưu lại nhật ký hành trình.',
+    emptyAlbumTitle: 'Chưa có ảnh kỷ niệm',
+    emptyAlbumSub: 'Chụp ảnh khi check-in để tạo album du lịch của riêng bạn.',
+    nextNearbyHeading: 'Gợi ý gần bạn',
+    verifiedShort: 'Xác thực GPS',
+    communityTab: 'Bảng xếp hạng',
+    badgesTab: 'Huy hiệu',
+    sortWalk: 'Thời gian',
+    sortDistance: 'Quãng đường',
+    sortSites: 'Di sản',
+    signInPrompt: 'Đăng nhập để lưu thứ hạng và đồng bộ huy hiệu',
+    emptyRanking: 'Chưa có dữ liệu xếp hạng cộng đồng.',
+    youBadge: 'Bạn',
+    unlockedLabel: 'Đã đạt',
+    lockedLabel: 'Chưa mở',
+    sitesUnit: (n) => `${n} di sản`,
+    badgesUnit: (n) => `${n} huy hiệu`,
+    formatMinutes: (secs) => `${Math.max(1, Math.round(secs / 60))} phút`,
+    dateLocale: 'vi-VN',
+  },
+  en: {
+    visitedLabel: 'Checked in',
+    avgRatingLabel: 'Avg rating',
+    photosLabel: 'Photos',
+    logTab: 'Journal',
+    albumTab: 'Photos',
+    emptyLogTitle: 'No check-ins yet',
+    emptyLogSub: 'Check in at any nearby landmark to build your travel passport.',
+    emptyAlbumTitle: 'No travel photos yet',
+    emptyAlbumSub: 'Capture a photo on check-in to collect your Vietnam memories.',
+    nextNearbyHeading: 'Suggested nearby',
+    verifiedShort: 'GPS verified',
+    communityTab: 'Leaderboard',
+    badgesTab: 'Badges',
+    sortWalk: 'Time',
+    sortDistance: 'Distance',
+    sortSites: 'Sites',
+    signInPrompt: 'Sign in to join the leaderboard and save badges',
+    emptyRanking: 'Community leaderboard is unavailable offline.',
+    youBadge: 'You',
+    unlockedLabel: 'Unlocked',
+    lockedLabel: 'Locked',
+    sitesUnit: (n) => `${n} sites`,
+    badgesUnit: (n) => `${n} badges`,
+    formatMinutes: (secs) => `${Math.max(1, Math.round(secs / 60))} min`,
+    dateLocale: 'en-US',
+  },
+  fr: {
+    visitedLabel: 'Visités',
+    avgRatingLabel: 'Note moy.',
+    photosLabel: 'Photos',
+    logTab: 'Carnet',
+    albumTab: 'Photos',
+    emptyLogTitle: 'Aucun check-in',
+    emptyLogSub: 'Enregistrez votre visite pour créer votre passeport culturel.',
+    emptyAlbumTitle: 'Aucune photo',
+    emptyAlbumSub: 'Prenez une photo lors d’un check-in pour remplir l’album.',
+    nextNearbyHeading: 'À proximité',
+    verifiedShort: 'GPS vérifié',
+    communityTab: 'Classement',
+    badgesTab: 'Badges',
+    sortWalk: 'Temps',
+    sortDistance: 'Distance',
+    sortSites: 'Sites',
+    signInPrompt: 'Connectez-vous pour rejoindre le classement',
+    emptyRanking: 'Classement indisponible hors ligne.',
+    youBadge: 'Vous',
+    unlockedLabel: 'Obtenu',
+    lockedLabel: 'Verrouillé',
+    sitesUnit: (n) => `${n} sites`,
+    badgesUnit: (n) => `${n} badges`,
+    formatMinutes: (secs) => `${Math.max(1, Math.round(secs / 60))} min`,
+    dateLocale: 'fr-FR',
+  },
+  zh: {
+    visitedLabel: '已打卡',
+    avgRatingLabel: '平均评分',
+    photosLabel: '纪念照',
+    logTab: '游记',
+    albumTab: '相册',
+    emptyLogTitle: '暂无打卡记录',
+    emptyLogSub: '在附近景点打卡，自动记录您的越南文化足迹。',
+    emptyAlbumTitle: '暂无旅行照片',
+    emptyAlbumSub: '打卡时拍照即可汇集您的专属旅行相册。',
+    nextNearbyHeading: '附近推荐',
+    verifiedShort: 'GPS 认证',
+    communityTab: '排行榜',
+    badgesTab: '徽章',
+    sortWalk: '时长',
+    sortDistance: '里程',
+    sortSites: '景点',
+    signInPrompt: '登录以同步排行榜名次与徽章',
+    emptyRanking: '离线状态下暂无法加载社区排行榜。',
+    youBadge: '我',
+    unlockedLabel: '已解锁',
+    lockedLabel: '未解锁',
+    sitesUnit: (n) => `${n} 处`,
+    badgesUnit: (n) => `${n} 枚徽章`,
+    formatMinutes: (secs) => `${Math.max(1, Math.round(secs / 60))} 分钟`,
+    dateLocale: 'zh-CN',
+  },
+  ja: {
+    visitedLabel: '訪問済み',
+    avgRatingLabel: '平均評価',
+    photosLabel: '写真',
+    logTab: '記録',
+    albumTab: 'アルバム',
+    emptyLogTitle: 'チェックイン履歴なし',
+    emptyLogSub: '近くの歴史スポットでチェックインして旅の記録を残しましょう。',
+    emptyAlbumTitle: '写真はまだありません',
+    emptyAlbumSub: 'チェックイン時に撮影するとアルバムに保存されます。',
+    nextNearbyHeading: '近くのおすすめ',
+    verifiedShort: 'GPS認証済み',
+    communityTab: 'ランキング',
+    badgesTab: 'バッジ',
+    sortWalk: '時間',
+    sortDistance: '距離',
+    sortSites: 'スポット',
+    signInPrompt: 'ログインしてランキングとバッジを保存',
+    emptyRanking: 'オフラインのためランキングを取得できません。',
+    youBadge: 'あなた',
+    unlockedLabel: '獲得済み',
+    lockedLabel: '未獲得',
+    sitesUnit: (n) => `${n}か所`,
+    badgesUnit: (n) => `バッジ${n}個`,
+    formatMinutes: (secs) => `${Math.max(1, Math.round(secs / 60))}分`,
+    dateLocale: 'ja-JP',
+  },
+};
 
 export const JourneyAndRankingView: React.FC<JourneyAndRankingViewProps> = ({
   viewMode,
@@ -94,35 +246,46 @@ export const JourneyAndRankingView: React.FC<JourneyAndRankingViewProps> = ({
   userLocation = DEFAULT_HCMC_CENTER,
   selectedLanguage = 'vi',
   authState,
-  isSyncing = false,
   onSelectSiteById,
-  onOpenReviewsForSite,
-  onOpenCaptureForSite,
   onOpenAuthModal,
 }) => {
-  // Personal Journey sub-tab (ONLY 2 clean tabs: Nhật ký | Album ảnh)
+  const copy = JOURNEY_COPY[selectedLanguage] || JOURNEY_COPY.vi;
+  const { width: windowWidth } = useWindowDimensions();
+
   const [journeyTab, setJourneyTab] = useState<'log' | 'album'>('log');
-  // Ranking sub-tab (ONLY 2 clean tabs: Cộng đồng & Huy hiệu | Thành tích của tôi)
-  const [rankingTab, setRankingTab] = useState<'community' | 'personal'>(
+  const [rankingTab, setRankingTab] = useState<'community' | 'badges'>(
     'community'
   );
-  const [sortMode, setSortMode] = useState<'longest_walk' | 'shortest_walk'>(
-    'longest_walk'
-  );
-  const [previewPhoto, setPreviewPhoto] = useState<CapturedPhoto | null>(null);
+  const [previewPhoto, setPreviewPhoto] = useState<AlbumPhotoItem | null>(null);
 
-  // Community Leaderboard & Badges (100% auto-updating!)
   const [globalSortBy, setGlobalSortBy] =
     useState<LeaderboardSortBy>('walking_time');
   const [globalEntries, setGlobalEntries] = useState<LeaderboardEntryOut[]>([]);
-  const [totalCommunityUsers, setTotalCommunityUsers] = useState<number>(0);
   const [badgesList, setBadgesList] = useState<BadgeOut[]>(
     OFFLINE_FALLBACK_BADGES
   );
   const [myBoard, setMyBoard] = useState<MyLeaderboardResponse | null>(null);
   const [isLoadingCommunity, setIsLoadingCommunity] = useState<boolean>(false);
   const [communityError, setCommunityError] = useState<string | null>(null);
-  const [lastAutoUpdatedAt, setLastAutoUpdatedAt] = useState<Date | null>(null);
+
+  const siteMap = useMemo(() => {
+    const m = new Map<string, HeritageSite>();
+    allSites.forEach((s) => m.set(s.id, s));
+    return m;
+  }, [allSites]);
+
+  const getLocalizedName = useCallback(
+    (siteId: string, fallback: string) => {
+      const found = siteMap.get(siteId);
+      if (!found) return fallback;
+      return (
+        found.translations?.[selectedLanguage]?.name ||
+        found.translations?.vi?.name ||
+        fallback
+      );
+    },
+    [siteMap, selectedLanguage]
+  );
 
   const loadCommunityData = useCallback(
     async (silent = false) => {
@@ -137,11 +300,9 @@ export const JourneyAndRankingView: React.FC<JourneyAndRankingViewProps> = ({
       ]);
 
       setIsLoadingCommunity(false);
-      setLastAutoUpdatedAt(new Date());
 
       if (globalRes.ok) {
         setGlobalEntries(globalRes.data.entries);
-        setTotalCommunityUsers(globalRes.data.total_users);
       } else {
         setCommunityError(globalRes.error);
       }
@@ -152,9 +313,7 @@ export const JourneyAndRankingView: React.FC<JourneyAndRankingViewProps> = ({
           ...myRes.data.unlocked_badges,
           ...myRes.data.upcoming_badges,
         ];
-        if (merged.length > 0) {
-          setBadgesList(merged);
-        }
+        if (merged.length > 0) setBadgesList(merged);
       } else {
         setMyBoard(null);
         if (allBadgesRes.ok && allBadgesRes.data.length > 0) {
@@ -167,7 +326,6 @@ export const JourneyAndRankingView: React.FC<JourneyAndRankingViewProps> = ({
     [authState?.isAuthenticated, globalSortBy]
   );
 
-  // Tự động tải & cập nhật định kỳ mỗi 60s + khi dữ liệu hành trình đổi + khi quay lại ứng dụng
   useEffect(() => {
     if (viewMode !== 'ranking') return;
     void loadCommunityData(false);
@@ -177,41 +335,15 @@ export const JourneyAndRankingView: React.FC<JourneyAndRankingViewProps> = ({
     }, 60 * 1000);
 
     const appSub = AppState.addEventListener('change', (state) => {
-      if (state === 'active') {
-        void loadCommunityData(true);
-      }
+      if (state === 'active') void loadCommunityData(true);
     });
-
-    let removeVisibility: (() => void) | undefined;
-    if (Platform.OS === 'web') {
-      const doc = (
-        globalThis as unknown as {
-          document?: {
-            visibilityState?: string;
-            addEventListener?: (ev: string, fn: () => void) => void;
-            removeEventListener?: (ev: string, fn: () => void) => void;
-          };
-        }
-      ).document;
-      if (doc?.addEventListener && doc.removeEventListener) {
-        const onVis = () => {
-          if (doc.visibilityState === 'visible') {
-            void loadCommunityData(true);
-          }
-        };
-        doc.addEventListener('visibilitychange', onVis);
-        removeVisibility = () => doc.removeEventListener?.('visibilitychange', onVis);
-      }
-    }
 
     return () => {
       clearInterval(interval);
       appSub.remove();
-      removeVisibility?.();
     };
   }, [viewMode, records.length, loadCommunityData]);
 
-  // Hỗ trợ phím Escape trên Web để đóng xem ảnh phóng to
   useEffect(() => {
     if (!previewPhoto || Platform.OS !== 'web') return;
     const win = globalThis as unknown as {
@@ -225,42 +357,6 @@ export const JourneyAndRankingView: React.FC<JourneyAndRankingViewProps> = ({
     win.addEventListener('keydown', onKeyDown);
     return () => win.removeEventListener?.('keydown', onKeyDown);
   }, [previewPhoto]);
-
-  const renderVerificationPill = (
-    status?: VisitedSiteRecord['verificationStatus'],
-    score?: number
-  ) => {
-    if (!status) return null;
-    if (status === 'verified') {
-      return (
-        <View style={styles.verifyPillVerified}>
-          <ShieldCheck size={11} color={COLORS.visited} />
-          <Text style={styles.verifyTextVerified}>
-            Xác thực GPS{score ? ` · ${Math.round(score)}đ` : ''}
-          </Text>
-        </View>
-      );
-    }
-    if (status === 'simulated') {
-      return (
-        <View style={styles.verifyPillSim}>
-          <Clock size={11} color={COLORS.amber} />
-          <Text style={styles.verifyTextSim}>Mô phỏng</Text>
-        </View>
-      );
-    }
-    return (
-      <View style={styles.verifyPillFlagged}>
-        <AlertTriangle size={11} color={COLORS.accentDeep} />
-        <Text style={styles.verifyTextFlagged}>Kiểm tra GPS</Text>
-      </View>
-    );
-  };
-
-  const rankedActualList = useMemo(
-    () => rankVisitedSitesByWalkingTime(records, sortMode),
-    [records, sortMode]
-  );
 
   const chronologicalRecords = useMemo(
     () =>
@@ -278,7 +374,7 @@ export const JourneyAndRankingView: React.FC<JourneyAndRankingViewProps> = ({
         if (!photo.dataUrl || photo.dataUrl === rec.coverImage) return;
         items.push({
           photo,
-          city: rec.city,
+          siteName: getLocalizedName(rec.siteId, rec.siteName),
         });
       });
     });
@@ -287,19 +383,13 @@ export const JourneyAndRankingView: React.FC<JourneyAndRankingViewProps> = ({
         new Date(b.photo.takenAt).getTime() -
         new Date(a.photo.takenAt).getTime()
     );
-  }, [records]);
+  }, [records, getLocalizedName]);
 
-  // Chỉ gợi ý 5 điểm chưa đi gần vị trí người dùng nhất (tránh danh sách 90+ điểm gây rối!)
   const nearestUnvisitedSites = useMemo(() => {
     const visitedIds = new Set(records.map((r) => r.siteId));
-    const nearbyAll = getNearbySitesWithMetrics(
-      allSites,
-      userLocation[0],
-      userLocation[1]
-    );
-    return nearbyAll
+    return getNearbySitesWithMetrics(allSites, userLocation[0], userLocation[1])
       .filter((item) => !visitedIds.has(item.site.id))
-      .slice(0, 5);
+      .slice(0, 4);
   }, [allSites, records, userLocation]);
 
   const averageUserRating = useMemo(() => {
@@ -311,27 +401,23 @@ export const JourneyAndRankingView: React.FC<JourneyAndRankingViewProps> = ({
     return sum / records.length;
   }, [records]);
 
-  const totalPhotos = albumPhotos.length;
   const completionPct =
     allSites.length > 0
       ? Math.min(100, Math.round((records.length / allSites.length) * 100))
       : 0;
 
-  const maxActualDuration = Math.max(
-    1,
-    ...records.map((r) => r.walkingDurationSeconds)
-  );
+  const unlockedSet = useMemo(() => {
+    const s = new Set<string>();
+    myBoard?.unlocked_badges?.forEach((b) => s.add(b.code));
+    if (!myBoard && records.length > 0) {
+      if (records.length >= 1) s.add('first_step');
+      if (records.length >= 3) s.add('heritage_explorer');
+    }
+    return s;
+  }, [myBoard, records.length]);
 
-  const { width: windowWidth } = useWindowDimensions();
-  const contentMaxWidth = Math.min(windowWidth, 960);
-  const albumCols = windowWidth >= 900 ? 4 : windowWidth >= 600 ? 3 : 2;
-  const albumCardWidth = Math.max(
-    140,
-    Math.floor(
-      (contentMaxWidth - SPACING.lg * 2 - SPACING.sm * (albumCols - 1)) /
-        albumCols
-    )
-  );
+  const containerWidth = Math.min(windowWidth, 560);
+  const albumTileSize = Math.max(96, Math.floor((containerWidth - 40 - 16) / 3));
 
   return (
     <View style={styles.root}>
@@ -340,355 +426,272 @@ export const JourneyAndRankingView: React.FC<JourneyAndRankingViewProps> = ({
         contentContainerStyle={styles.scrollContent}
         showsVerticalScrollIndicator={false}
       >
-        {/* =================================================================== */}
-        {/* MODE 1: HÀNH TRÌNH CÁ NHÂN (NHẬT KÝ & ALBUM)                        */}
-        {/* =================================================================== */}
+        {/* MODE 1: JOURNEY & PHOTO PASSPORT */}
         {viewMode === 'journey' && (
           <>
-            {/* Clean Personal Passport Summary */}
-            <View style={styles.passportCard}>
-              <View style={styles.passportTop}>
-                <View>
-                  <Text style={styles.pageTitle}>Hộ chiếu Di sản</Text>
-                  <Text style={styles.pageSubtitle}>
-                    Tự động lưu nhật ký & kỷ niệm của bạn
-                  </Text>
-                </View>
-                <View style={styles.autoLiveChip}>
-                  <View style={styles.autoLiveDot} />
-                  <Text style={styles.autoLiveText}>
-                    {isSyncing
-                      ? 'Đang đồng bộ…'
-                      : authState?.isAuthenticated
-                        ? 'Cloud tự động'
-                        : 'Lưu cục bộ'}
-                  </Text>
-                </View>
+            {/* Clean Flat KPI Strip */}
+            <View style={styles.kpiStrip}>
+              <View style={styles.kpiCol}>
+                <Text style={styles.kpiVal}>
+                  {records.length}
+                  <Text style={styles.kpiSub}>/{allSites.length}</Text>
+                </Text>
+                <Text style={styles.kpiLbl}>{copy.visitedLabel}</Text>
               </View>
-
-              <View style={styles.kpiRow}>
-                <View style={[styles.kpiCell, styles.kpiBorder]}>
-                  <Text style={styles.kpiValue}>
-                    {records.length}
-                    <Text style={styles.kpiSub}>/{allSites.length}</Text>
+              <View style={styles.kpiDivider} />
+              <View style={styles.kpiCol}>
+                <View style={styles.kpiStarLine}>
+                  <Text style={styles.kpiVal}>
+                    {averageUserRating !== null
+                      ? averageUserRating.toFixed(1)
+                      : '—'}
                   </Text>
-                  <Text style={styles.kpiLabel}>Đã check-in</Text>
+                  {averageUserRating !== null && (
+                    <Star
+                      size={13}
+                      color={COLORS.amberStar}
+                      fill={COLORS.amberStar}
+                    />
+                  )}
                 </View>
-                <View style={[styles.kpiCell, styles.kpiBorder]}>
-                  <View style={styles.kpiStarRow}>
-                    <Text style={styles.kpiValue} numberOfLines={1}>
-                      {averageUserRating !== null
-                        ? averageUserRating.toFixed(1)
-                        : '—'}
-                    </Text>
-                    {averageUserRating !== null && (
-                      <Star
-                        size={14}
-                        color={COLORS.amberStar}
-                        fill={COLORS.amberStar}
-                      />
-                    )}
-                  </View>
-                  <Text style={styles.kpiLabel}>Đánh giá TB</Text>
-                </View>
-                <View style={styles.kpiCell}>
-                  <Text style={styles.kpiValue}>{totalPhotos}</Text>
-                  <Text style={styles.kpiLabel}>Ảnh kỷ niệm</Text>
-                </View>
+                <Text style={styles.kpiLbl}>{copy.avgRatingLabel}</Text>
               </View>
-
-              <View style={styles.progressTrack}>
-                <View
-                  style={[styles.progressFill, { width: `${Math.max(4, completionPct)}%` }]}
-                />
+              <View style={styles.kpiDivider} />
+              <View style={styles.kpiCol}>
+                <Text style={styles.kpiVal}>{albumPhotos.length}</Text>
+                <Text style={styles.kpiLbl}>{copy.photosLabel}</Text>
               </View>
             </View>
 
-            {/* Clean 2-Tab Switcher: Nhật ký | Album ảnh */}
-            <View style={styles.twoTabBar}>
-              <TouchableOpacity
-                activeOpacity={0.82}
+            <View style={styles.progressTrack}>
+              <View
+                style={[
+                  styles.progressFill,
+                  { width: `${Math.max(completionPct > 0 ? 4 : 0, completionPct)}%` },
+                ]}
+              />
+            </View>
+
+            {/* Clean iOS Segmented Sub-Tab */}
+            <View style={styles.segmentedTrack}>
+              <Pressable
                 onPress={() => setJourneyTab('log')}
                 style={[
-                  styles.twoTabBtn,
-                  journeyTab === 'log' && styles.twoTabBtnActive,
+                  styles.segmentedPill,
+                  journeyTab === 'log' && styles.segmentedPillActive,
                 ]}
               >
-                <BookOpen
-                  size={14}
-                  color={
-                    journeyTab === 'log' ? COLORS.accentDeep : COLORS.inkSecondary
-                  }
-                />
                 <Text
                   style={[
-                    styles.twoTabText,
-                    journeyTab === 'log' && styles.twoTabTextActive,
+                    styles.segmentedText,
+                    journeyTab === 'log' && styles.segmentedTextActive,
                   ]}
                 >
-                  Nhật ký ({chronologicalRecords.length})
+                  {copy.logTab} ({chronologicalRecords.length})
                 </Text>
-              </TouchableOpacity>
-
-              <TouchableOpacity
-                activeOpacity={0.82}
+              </Pressable>
+              <Pressable
                 onPress={() => setJourneyTab('album')}
                 style={[
-                  styles.twoTabBtn,
-                  journeyTab === 'album' && styles.twoTabBtnActive,
+                  styles.segmentedPill,
+                  journeyTab === 'album' && styles.segmentedPillActive,
                 ]}
               >
-                <Images
-                  size={14}
-                  color={
-                    journeyTab === 'album' ? COLORS.accentDeep : COLORS.inkSecondary
-                  }
-                />
                 <Text
                   style={[
-                    styles.twoTabText,
-                    journeyTab === 'album' && styles.twoTabTextActive,
+                    styles.segmentedText,
+                    journeyTab === 'album' && styles.segmentedTextActive,
                   ]}
                 >
-                  Album ảnh ({albumPhotos.length})
+                  {copy.albumTab} ({albumPhotos.length})
                 </Text>
-              </TouchableOpacity>
+              </Pressable>
             </View>
 
+            {/* Sub-Tab A: Journal Log */}
             {journeyTab === 'log' && (
-              <View style={styles.section}>
+              <View style={styles.sectionBlock}>
                 {chronologicalRecords.length === 0 ? (
-                  <View style={styles.emptyCard}>
-                    <BookOpen size={26} color={COLORS.inkMuted} />
-                    <Text style={styles.emptyTitle}>Nhật ký đang trống</Text>
-                    <Text style={styles.emptyDesc}>
-                      Check-in và đánh giá tại bất kỳ điểm di tích nào để tự
-                      động lưu lại cảm nhận và hình ảnh kỷ niệm.
-                    </Text>
+                  <View style={styles.emptyBlock}>
+                    <BookOpen size={24} color={COLORS.inkMuted} strokeWidth={1.7} />
+                    <Text style={styles.emptyTitle}>{copy.emptyLogTitle}</Text>
+                    <Text style={styles.emptySub}>{copy.emptyLogSub}</Text>
                   </View>
                 ) : (
-                  <View style={styles.listGap}>
-                    {chronologicalRecords.map((record) => {
+                  <View style={styles.flatList}>
+                    {chronologicalRecords.map((record, idx) => {
+                      const title = getLocalizedName(
+                        record.siteId,
+                        record.siteName
+                      );
                       const realPhotos = record.photos.filter(
                         (p) => p.dataUrl && p.dataUrl !== record.coverImage
                       );
                       return (
-                        <View key={record.id} style={styles.logCard}>
-                          <View style={styles.logHeaderRow}>
+                        <View key={record.id}>
+                          <TouchableOpacity
+                            activeOpacity={0.74}
+                            onPress={() => onSelectSiteById(record.siteId)}
+                            style={styles.logRow}
+                          >
                             <Image
                               source={{ uri: record.coverImage }}
                               style={styles.logThumb}
+                              resizeMode="cover"
                             />
-                            <View style={styles.logInfo}>
-                              <Text style={styles.logCity} numberOfLines={1}>
-                                {record.city}
+                            <View style={styles.logMain}>
+                              <Text style={styles.logTitle} numberOfLines={1}>
+                                {title}
                               </Text>
-                              <TouchableOpacity
-                                onPress={() => onSelectSiteById(record.siteId)}
-                                activeOpacity={0.7}
-                              >
-                                <Text style={styles.logTitle} numberOfLines={2}>
-                                  {record.siteName}
-                                </Text>
-                              </TouchableOpacity>
                               <View style={styles.logMetaRow}>
-                                <Calendar size={11} color={COLORS.inkMuted} />
-                                <Text style={styles.metricMuted}>
-                                  {new Date(
-                                    record.visitedAt
-                                  ).toLocaleDateString('vi-VN')}
-                                </Text>
-                                <Text style={styles.dotSep}>·</Text>
                                 <Star
                                   size={11}
                                   color={COLORS.amberStar}
                                   fill={COLORS.amberStar}
                                 />
-                                <Text style={styles.metricStrong}>
+                                <Text style={styles.logRating}>
                                   {record.userRating.toFixed(1)}
                                 </Text>
+                                <Text style={styles.logMuted}>
+                                  ·{' '}
+                                  {new Date(
+                                    record.visitedAt
+                                  ).toLocaleDateString(copy.dateLocale)}
+                                </Text>
+                                {record.verificationStatus === 'verified' && (
+                                  <ShieldCheck
+                                    size={11.5}
+                                    color={COLORS.visited}
+                                    strokeWidth={2.2}
+                                  />
+                                )}
                               </View>
+                              {record.userNote ? (
+                                <Text style={styles.logNote} numberOfLines={2}>
+                                  {record.userNote}
+                                </Text>
+                              ) : null}
                             </View>
-                          </View>
-
-                          {record.verificationStatus ? (
-                            <View style={styles.logStatsStrip}>
-                              {renderVerificationPill(
-                                record.verificationStatus,
-                                record.verificationScore
-                              )}
-                            </View>
-                          ) : null}
-
-                          {record.userNote ? (
-                            <Text style={styles.logNote} numberOfLines={3}>
-                              “{record.userNote}”
-                            </Text>
-                          ) : null}
+                            <ChevronRight
+                              size={16}
+                              color={COLORS.inkMuted}
+                              strokeWidth={2}
+                            />
+                          </TouchableOpacity>
 
                           {realPhotos.length > 0 && (
                             <ScrollView
                               horizontal
                               showsHorizontalScrollIndicator={false}
-                              contentContainerStyle={styles.logPhotosRow}
+                              contentContainerStyle={styles.inlinePhotosRow}
                             >
-                              {realPhotos.map((photo) => (
+                              {realPhotos.map((p) => (
                                 <TouchableOpacity
-                                  key={photo.id}
-                                  onPress={() => setPreviewPhoto(photo)}
-                                  style={styles.logPhotoItem}
-                                  activeOpacity={0.82}
+                                  key={p.id}
+                                  activeOpacity={0.85}
+                                  onPress={() =>
+                                    setPreviewPhoto({
+                                      photo: p,
+                                      siteName: title,
+                                    })
+                                  }
                                 >
                                   <Image
-                                    source={{ uri: photo.dataUrl }}
-                                    style={styles.logPhotoThumb}
+                                    source={{ uri: p.dataUrl }}
+                                    style={styles.inlinePhotoThumb}
+                                    resizeMode="cover"
                                   />
                                 </TouchableOpacity>
                               ))}
                             </ScrollView>
                           )}
 
-                          <View style={styles.cardActionRow}>
-                            <TouchableOpacity
-                              onPress={() =>
-                                onOpenReviewsForSite
-                                  ? onOpenReviewsForSite(record.siteId)
-                                  : onSelectSiteById(record.siteId)
-                              }
-                              style={styles.reviewedStatusPill}
-                              activeOpacity={0.8}
-                              accessibilityRole="button"
-                              accessibilityLabel={`Xem các đánh giá tại ${record.siteName}`}
-                            >
-                              <Star
-                                size={12.5}
-                                color={COLORS.accentDeep}
-                                fill={COLORS.amberStar}
-                                strokeWidth={2}
-                              />
-                              <Text style={styles.reviewedStatusText}>
-                                Xem các đánh giá
-                              </Text>
-                            </TouchableOpacity>
-                            <TouchableOpacity
-                              onPress={() => onSelectSiteById(record.siteId)}
-                              style={styles.ghostBtn}
-                              activeOpacity={0.78}
-                            >
-                              <Text style={styles.ghostBtnText}>
-                                Xem chi tiết
-                              </Text>
-                              <ArrowUpRight
-                                size={13.5}
-                                color={COLORS.accentDeep}
-                              />
-                            </TouchableOpacity>
-                          </View>
+                          {idx < chronologicalRecords.length - 1 && (
+                            <View style={styles.hairlineIndented} />
+                          )}
                         </View>
                       );
                     })}
                   </View>
                 )}
 
-                {/* Compact Top 5 Nearest Unvisited Suggestions */}
+                {/* Compact Suggested Nearby Unvisited Sites */}
                 {nearestUnvisitedSites.length > 0 && (
-                  <View style={styles.unvisitedSection}>
+                  <View style={styles.nextSection}>
                     <Text style={styles.sectionHeading}>
-                      Gợi ý điểm chưa check-in gần bạn
+                      {copy.nextNearbyHeading}
                     </Text>
-                    <View style={styles.listGap}>
-                      {nearestUnvisitedSites.map(({ site, distanceMeters }) => {
-                        const local =
-                          site.translations?.[selectedLanguage] ||
-                          site.translations?.vi;
-                        return (
-                          <View key={site.id} style={styles.unvisitedCard}>
+                    {nearestUnvisitedSites.map((entry, idx) => {
+                      const locName =
+                        entry.site.translations?.[selectedLanguage]?.name ||
+                        entry.site.translations.vi.name;
+                      return (
+                        <View key={entry.site.id}>
+                          <TouchableOpacity
+                            activeOpacity={0.75}
+                            onPress={() => onSelectSiteById(entry.site.id)}
+                            style={styles.nearbyRow}
+                          >
                             <Image
-                              source={{ uri: site.coverImage }}
-                              style={styles.unvisitedThumb}
+                              source={{ uri: entry.site.coverImage }}
+                              style={styles.nearbyThumb}
+                              resizeMode="cover"
                             />
-                            <TouchableOpacity
-                              onPress={() => onSelectSiteById(site.id)}
-                              style={styles.unvisitedInfo}
-                              activeOpacity={0.75}
-                            >
-                              <Text
-                                style={styles.unvisitedTitle}
-                                numberOfLines={1}
-                              >
-                                {local?.name || site.id}
+                            <View style={styles.nearbyMain}>
+                              <Text style={styles.nearbyName} numberOfLines={1}>
+                                {locName}
                               </Text>
-                              <Text style={styles.metricMuted} numberOfLines={1}>
-                                {formatDistance(distanceMeters)} · {site.city}
+                              <Text style={styles.nearbySub}>
+                                {copy.formatMinutes(
+                                  entry.estimatedWalkingSeconds
+                                )}
                               </Text>
-                            </TouchableOpacity>
-                            <TouchableOpacity
-                              onPress={() => onOpenCaptureForSite(site.id)}
-                              style={styles.checkinChipBtn}
-                              activeOpacity={0.8}
-                            >
-                              <Text style={styles.checkinChipText}>
-                                Đánh giá
-                              </Text>
-                            </TouchableOpacity>
-                          </View>
-                        );
-                      })}
-                    </View>
+                            </View>
+                            <Text style={styles.nearbyDist}>
+                              {formatDistance(entry.distanceMeters)}
+                            </Text>
+                          </TouchableOpacity>
+                          {idx < nearestUnvisitedSites.length - 1 && (
+                            <View style={styles.hairlineSmall} />
+                          )}
+                        </View>
+                      );
+                    })}
                   </View>
                 )}
               </View>
             )}
 
+            {/* Sub-Tab B: Clean 3-Column Photo Album */}
             {journeyTab === 'album' && (
-              <View style={styles.section}>
+              <View style={styles.sectionBlock}>
                 {albumPhotos.length === 0 ? (
-                  <View style={styles.emptyCard}>
-                    <Images size={26} color={COLORS.inkMuted} />
-                    <Text style={styles.emptyTitle}>Chưa có ảnh kỷ niệm</Text>
-                    <Text style={styles.emptyDesc}>
-                      Đính kèm ảnh khi check-in và đánh giá tại di tích để tự
-                      động lưu vào bộ sưu tập hành trình.
+                  <View style={styles.emptyBlock}>
+                    <Images size={24} color={COLORS.inkMuted} strokeWidth={1.7} />
+                    <Text style={styles.emptyTitle}>
+                      {copy.emptyAlbumTitle}
                     </Text>
+                    <Text style={styles.emptySub}>{copy.emptyAlbumSub}</Text>
                   </View>
                 ) : (
                   <View style={styles.albumGrid}>
-                    {albumPhotos.map(({ photo }) => {
-                      const showCaption =
-                        Boolean(photo.caption?.trim()) &&
-                        photo.caption.trim() !== photo.siteName.trim();
-                      return (
-                        <TouchableOpacity
-                          key={photo.id}
-                          onPress={() => setPreviewPhoto(photo)}
-                          style={[styles.albumCard, { width: albumCardWidth }]}
-                          activeOpacity={0.85}
-                        >
-                          <View style={styles.albumImageWrap}>
-                            <Image
-                              source={{ uri: photo.dataUrl }}
-                              style={styles.albumImage}
-                              resizeMode="cover"
-                            />
-                          </View>
-                          <View style={styles.albumCardBody}>
-                            <Text style={styles.albumSiteName} numberOfLines={1}>
-                              {photo.siteName}
-                            </Text>
-                            {showCaption ? (
-                              <Text style={styles.albumCaption} numberOfLines={2}>
-                                {photo.caption}
-                              </Text>
-                            ) : null}
-                            <Text style={styles.albumDate}>
-                              {new Date(photo.takenAt).toLocaleDateString(
-                                'vi-VN'
-                              )}
-                            </Text>
-                          </View>
-                        </TouchableOpacity>
-                      );
-                    })}
+                    {albumPhotos.map((item) => (
+                      <TouchableOpacity
+                        key={item.photo.id}
+                        activeOpacity={0.85}
+                        onPress={() => setPreviewPhoto(item)}
+                        style={[
+                          styles.albumTile,
+                          { width: albumTileSize, height: albumTileSize },
+                        ]}
+                      >
+                        <Image
+                          source={{ uri: item.photo.dataUrl }}
+                          style={styles.albumImg}
+                          resizeMode="cover"
+                        />
+                      </TouchableOpacity>
+                    ))}
                   </View>
                 )}
               </View>
@@ -696,218 +699,55 @@ export const JourneyAndRankingView: React.FC<JourneyAndRankingViewProps> = ({
           </>
         )}
 
-        {/* =================================================================== */}
-        {/* MODE 2: XẾP HẠNG, CỘNG ĐỒNG & HUY HIỆU (TAB RIÊNG DƯỚI TASKBAR)     */}
-        {/* =================================================================== */}
+        {/* MODE 2: COMMUNITY LEADERBOARD & BADGES */}
         {viewMode === 'ranking' && (
           <>
-            <View style={styles.rankingHeaderRow}>
-              <View style={{ flex: 1 }}>
-                <Text style={styles.pageTitle}>Xếp hạng & Huy hiệu</Text>
-                <Text style={styles.pageSubtitle}>
-                  Bảng xếp hạng cộng đồng tự động cập nhật
-                </Text>
-              </View>
-              <View style={styles.autoLiveChip}>
-                <View style={styles.autoLiveDot} />
-                <Text style={styles.autoLiveText}>
-                  {isLoadingCommunity
-                    ? 'Đang cập nhật…'
-                    : `Tự động · ${formatClockTime(lastAutoUpdatedAt)}`}
-                </Text>
-              </View>
-            </View>
-
-            {/* Clean 2-Tab Switcher: Cộng đồng & Huy hiệu | Thành tích của tôi */}
-            <View style={styles.twoTabBar}>
-              <TouchableOpacity
-                activeOpacity={0.82}
+            <View style={styles.segmentedTrack}>
+              <Pressable
                 onPress={() => setRankingTab('community')}
                 style={[
-                  styles.twoTabBtn,
-                  rankingTab === 'community' && styles.twoTabBtnActive,
+                  styles.segmentedPill,
+                  rankingTab === 'community' && styles.segmentedPillActive,
                 ]}
               >
-                <Users
-                  size={14}
-                  color={
-                    rankingTab === 'community'
-                      ? COLORS.accentDeep
-                      : COLORS.inkSecondary
-                  }
-                />
                 <Text
                   style={[
-                    styles.twoTabText,
-                    rankingTab === 'community' && styles.twoTabTextActive,
+                    styles.segmentedText,
+                    rankingTab === 'community' && styles.segmentedTextActive,
                   ]}
                 >
-                  Cộng đồng & Huy hiệu
+                  {copy.communityTab}
                 </Text>
-              </TouchableOpacity>
-
-              <TouchableOpacity
-                activeOpacity={0.82}
-                onPress={() => setRankingTab('personal')}
+              </Pressable>
+              <Pressable
+                onPress={() => setRankingTab('badges')}
                 style={[
-                  styles.twoTabBtn,
-                  rankingTab === 'personal' && styles.twoTabBtnActive,
+                  styles.segmentedPill,
+                  rankingTab === 'badges' && styles.segmentedPillActive,
                 ]}
               >
-                <Trophy
-                  size={14}
-                  color={
-                    rankingTab === 'personal'
-                      ? COLORS.accentDeep
-                      : COLORS.inkSecondary
-                  }
-                />
                 <Text
                   style={[
-                    styles.twoTabText,
-                    rankingTab === 'personal' && styles.twoTabTextActive,
+                    styles.segmentedText,
+                    rankingTab === 'badges' && styles.segmentedTextActive,
                   ]}
                 >
-                  Của tôi ({records.length})
+                  {copy.badgesTab} ({unlockedSet.size}/{badgesList.length})
                 </Text>
-              </TouchableOpacity>
+              </Pressable>
             </View>
 
+            {/* Community Leaderboard */}
             {rankingTab === 'community' && (
-              <View style={styles.section}>
-                {!authState?.isAuthenticated ? (
-                  <View style={styles.guestCtaCard}>
-                    <View style={styles.guestCtaTextCol}>
-                      <Text style={styles.guestCtaTitle}>
-                        Đăng nhập để tự động đồng bộ hạng
-                      </Text>
-                      <Text style={styles.guestCtaDesc}>
-                        Hệ thống sẽ tự động đồng bộ hành trình, mở khóa 6 Huy
-                        hiệu và ghi tên bạn lên bảng xếp hạng.
-                      </Text>
-                    </View>
-                    {onOpenAuthModal && (
-                      <TouchableOpacity
-                        onPress={onOpenAuthModal}
-                        style={styles.guestLoginBtn}
-                        activeOpacity={0.85}
-                      >
-                        <LogIn size={14} color={COLORS.white} />
-                        <Text style={styles.guestLoginBtnText}>Đăng nhập</Text>
-                      </TouchableOpacity>
-                    )}
-                  </View>
-                ) : (
-                  <View style={styles.myBoardCard}>
-                    <View style={styles.myBoardTop}>
-                      <View style={styles.myBoardInfo}>
-                        <Text style={styles.myBoardEyebrow}>
-                          HẠNG HIỆN TẠI CỦA BẠN
-                        </Text>
-                        <Text style={styles.myBoardName}>
-                          {authState.profile?.display_name}
-                        </Text>
-                        <Text style={styles.myBoardRankText}>
-                          {myBoard?.rank
-                            ? `Hạng #${myBoard.rank} / ${myBoard.total_users} · ${myBoard.unlocked_badges.length}/6 huy hiệu`
-                            : 'Đang tự động đồng bộ hành trình lên Cloud…'}
-                        </Text>
-                      </View>
-                      <View style={styles.autoSyncStatusPill}>
-                        {isSyncing ? (
-                          <ActivityIndicator size={11} color={COLORS.visited} />
-                        ) : (
-                          <ShieldCheck size={13} color={COLORS.visited} />
-                        )}
-                        <Text style={styles.autoSyncStatusText}>
-                          {isSyncing ? 'Đang đồng bộ' : 'Đã đồng bộ'}
-                        </Text>
-                      </View>
-                    </View>
-                  </View>
-                )}
-
-                {/* Achievement Badges */}
-                <Text style={styles.sectionHeading}>
-                  Huy hiệu thành tựu (
-                  {badgesList.filter((b) => b.unlocked).length}/
-                  {badgesList.length})
-                </Text>
-
-                <View style={styles.badgesGrid}>
-                  {badgesList.map((badge) => (
-                    <View
-                      key={badge.code}
-                      style={[
-                        styles.badgeCard,
-                        badge.unlocked && styles.badgeCardUnlocked,
-                      ]}
-                    >
-                      <View style={styles.badgeTopRow}>
-                        <View
-                          style={[
-                            styles.badgeIconCircle,
-                            badge.unlocked && styles.badgeIconCircleUnlocked,
-                          ]}
-                        >
-                          {badge.unlocked ? (
-                            <Award size={14} color={COLORS.white} />
-                          ) : (
-                            <Lock size={12} color={COLORS.inkMuted} />
-                          )}
-                        </View>
-                        {badge.unlocked ? (
-                          <View style={styles.unlockedTag}>
-                            <Text style={styles.unlockedTagText}>Đã đạt</Text>
-                          </View>
-                        ) : (
-                          <Text style={styles.badgePctText}>
-                            {badge.progress_percent}%
-                          </Text>
-                        )}
-                      </View>
-                      <Text style={styles.badgeTitle} numberOfLines={2}>
-                        {badge.title_vi}
-                      </Text>
-                      <Text style={styles.badgeDesc} numberOfLines={2}>
-                        {badge.description_vi}
-                      </Text>
-                      <View style={styles.badgeBarTrack}>
-                        <View
-                          style={[
-                            styles.badgeBarFill,
-                            {
-                              width: `${Math.min(
-                                100,
-                                Math.max(
-                                  badge.unlocked ? 100 : 0,
-                                  badge.progress_percent
-                                )
-                              )}%`,
-                              backgroundColor: badge.unlocked
-                                ? COLORS.visited
-                                : COLORS.accent,
-                            },
-                          ]}
-                        />
-                      </View>
-                    </View>
-                  ))}
-                </View>
-
-                {/* Global Community Leaderboard */}
-                <Text style={styles.sectionHeading}>
-                  Bảng xếp hạng Cộng đồng
-                  {totalCommunityUsers > 0 ? ` (${totalCommunityUsers})` : ''}
-                </Text>
-
-                <View style={styles.sortChipsRow}>
+              <View style={styles.sectionBlock}>
+                {/* Compact Sort Pills */}
+                <View style={styles.sortRow}>
                   {(
                     [
-                      { id: 'walking_time', label: 'Thời gian đi bộ' },
-                      { id: 'walking_distance', label: 'Quãng đường' },
-                      { id: 'sites_count', label: 'Số di tích' },
-                    ] as const
+                      { id: 'walking_time', label: copy.sortWalk },
+                      { id: 'walking_distance', label: copy.sortDistance },
+                      { id: 'sites_count', label: copy.sortSites },
+                    ] as Array<{ id: LeaderboardSortBy; label: string }>
                   ).map((opt) => {
                     const active = globalSortBy === opt.id;
                     return (
@@ -915,15 +755,15 @@ export const JourneyAndRankingView: React.FC<JourneyAndRankingViewProps> = ({
                         key={opt.id}
                         onPress={() => setGlobalSortBy(opt.id)}
                         style={[
-                          styles.globalSortChip,
-                          active && styles.globalSortChipActive,
+                          styles.sortPill,
+                          active && styles.sortPillActive,
                         ]}
-                        activeOpacity={0.8}
+                        activeOpacity={0.78}
                       >
                         <Text
                           style={[
-                            styles.globalSortText,
-                            active && styles.globalSortTextActive,
+                            styles.sortPillText,
+                            active && styles.sortPillTextActive,
                           ]}
                         >
                           {opt.label}
@@ -933,299 +773,199 @@ export const JourneyAndRankingView: React.FC<JourneyAndRankingViewProps> = ({
                   })}
                 </View>
 
-                {isLoadingCommunity && globalEntries.length === 0 ? (
-                  <View style={styles.emptyCard}>
+                {isLoadingCommunity ? (
+                  <View style={styles.loadingWrap}>
                     <ActivityIndicator size="small" color={COLORS.accent} />
-                    <Text style={styles.emptyDesc}>
-                      Đang tải bảng xếp hạng cộng đồng…
-                    </Text>
                   </View>
-                ) : communityError ? (
-                  <View style={styles.emptyCard}>
-                    <WifiOff size={22} color={COLORS.inkMuted} />
-                    <Text style={styles.emptyTitle}>
-                      Chưa kết nối được Cloud
-                    </Text>
-                    <Text style={styles.emptyDesc}>
-                      Hệ thống sẽ tự động cập nhật ngay khi có kết nối mạng.
-                    </Text>
-                  </View>
-                ) : globalEntries.length === 0 ? (
-                  <View style={styles.emptyCard}>
-                    <Trophy size={24} color={COLORS.inkMuted} />
-                    <Text style={styles.emptyTitle}>
-                      Chưa có dữ liệu cộng đồng
-                    </Text>
-                    <Text style={styles.emptyDesc}>
-                      Hãy đăng nhập và check-in để trở thành người đầu tiên trên
-                      bảng xếp hạng!
-                    </Text>
+                ) : communityError && globalEntries.length === 0 ? (
+                  <View style={styles.emptyBlock}>
+                    <WifiOff size={22} color={COLORS.inkMuted} strokeWidth={1.8} />
+                    <Text style={styles.emptySub}>{copy.emptyRanking}</Text>
                   </View>
                 ) : (
-                  <View style={styles.listGap}>
-                    {globalEntries.map((entry) => {
-                      const isMe = authState?.profile?.id === entry.user_id;
+                  <View style={styles.flatList}>
+                    {globalEntries.map((entry, idx) => {
+                      const isMe =
+                        Boolean(authState?.profile?.id) &&
+                        entry.user_id === authState?.profile?.id;
+                      const primaryMetric =
+                        globalSortBy === 'sites_count'
+                          ? copy.sitesUnit(entry.verified_sites_count)
+                          : globalSortBy === 'walking_distance'
+                            ? formatDistance(
+                                entry.total_verified_walking_meters || 0
+                              )
+                            : copy.formatMinutes(
+                                entry.total_verified_walking_seconds || 0
+                              );
                       return (
-                        <View
-                          key={entry.user_id}
-                          style={[
-                            styles.globalRowCard,
-                            isMe && styles.globalRowCardMe,
-                          ]}
-                        >
+                        <View key={`${entry.user_id}-${entry.rank}`}>
                           <View
                             style={[
-                              styles.rankBadge,
-                              entry.rank === 1 && styles.rankBadgeFirst,
-                              entry.rank > 1 &&
-                                entry.rank <= 3 &&
-                                styles.rankBadgeTopThree,
+                              styles.rankRow,
+                              isMe && styles.rankRowHighlight,
                             ]}
                           >
-                            <Text
+                            <View
                               style={[
-                                styles.rankNumber,
-                                entry.rank === 1 && styles.rankNumberFirst,
-                                entry.rank > 1 &&
-                                  entry.rank <= 3 &&
-                                  styles.rankNumberTopThree,
+                                styles.rankBadge,
+                                entry.rank === 1 && styles.rankBadgeGold,
+                                entry.rank === 2 && styles.rankBadgeSilver,
+                                entry.rank === 3 && styles.rankBadgeBronze,
                               ]}
                             >
-                              #{entry.rank}
+                              <Text
+                                style={[
+                                  styles.rankNum,
+                                  entry.rank <= 3 && styles.rankNumTop,
+                                ]}
+                              >
+                                {entry.rank}
+                              </Text>
+                            </View>
+
+                            <View style={styles.rankInfo}>
+                              <View style={styles.rankNameLine}>
+                                <Text style={styles.rankName} numberOfLines={1}>
+                                  {entry.display_name}
+                                </Text>
+                                {isMe && (
+                                  <View style={styles.youTag}>
+                                    <Text style={styles.youTagText}>
+                                      {copy.youBadge}
+                                    </Text>
+                                  </View>
+                                )}
+                              </View>
+                              <Text style={styles.rankSub} numberOfLines={1}>
+                                {copy.sitesUnit(entry.verified_sites_count)} ·{' '}
+                                {copy.badgesUnit(entry.badges_count)}
+                              </Text>
+                            </View>
+
+                            <Text style={styles.rankMetric}>
+                              {primaryMetric}
                             </Text>
                           </View>
-                          <View style={styles.globalRowMain}>
-                            <View style={styles.globalNameRow}>
-                              <Text
-                                style={styles.globalDisplayName}
-                                numberOfLines={1}
-                              >
-                                {entry.display_name}
-                                {isMe ? ' (Bạn)' : ''}
-                              </Text>
-                              <View style={styles.verifyPillVerified}>
-                                <ShieldCheck size={10} color={COLORS.visited} />
-                                <Text style={styles.verifyTextVerified}>
-                                  {entry.badges_count} huy hiệu
-                                </Text>
-                              </View>
-                            </View>
-                            <View style={styles.metricsRow}>
-                              <Text style={styles.metricStrong}>
-                                {formatWalkingDuration(
-                                  entry.total_verified_walking_seconds
-                                )}
-                              </Text>
-                              <Text style={styles.dotSep}>·</Text>
-                              <Text style={styles.metricNormal}>
-                                {formatDistance(
-                                  entry.total_verified_walking_meters
-                                )}
-                              </Text>
-                              <Text style={styles.dotSep}>·</Text>
-                              <Text style={styles.metricMuted}>
-                                {entry.verified_sites_count} di tích
-                              </Text>
-                            </View>
-                          </View>
+                          {idx < globalEntries.length - 1 && (
+                            <View style={styles.hairline} />
+                          )}
                         </View>
                       );
                     })}
                   </View>
                 )}
+
+                {!authState?.isAuthenticated && onOpenAuthModal && (
+                  <TouchableOpacity
+                    onPress={onOpenAuthModal}
+                    style={styles.signInBanner}
+                    activeOpacity={0.78}
+                  >
+                    <LogIn size={15} color={COLORS.accentDeep} strokeWidth={2} />
+                    <Text style={styles.signInBannerText} numberOfLines={1}>
+                      {copy.signInPrompt}
+                    </Text>
+                    <ChevronRight size={15} color={COLORS.inkMuted} />
+                  </TouchableOpacity>
+                )}
               </View>
             )}
 
-            {rankingTab === 'personal' && (
-              <View style={styles.section}>
-                <View style={styles.sectionHeaderRow}>
-                  <Text style={styles.sectionSubtitle}>
-                    Các điểm bạn đã chinh phục theo thời gian đi bộ
-                  </Text>
-                  <TouchableOpacity
-                    onPress={() =>
-                      setSortMode((prev) =>
-                        prev === 'longest_walk'
-                          ? 'shortest_walk'
-                          : 'longest_walk'
-                      )
-                    }
-                    style={styles.sortBtn}
-                    activeOpacity={0.75}
-                  >
-                    <ArrowUpDown size={12} color={COLORS.ink} />
-                    <Text style={styles.sortBtnText}>
-                      {sortMode === 'longest_walk' ? 'Lâu nhất' : 'Nhanh nhất'}
-                    </Text>
-                  </TouchableOpacity>
-                </View>
-
-                {rankedActualList.length === 0 ? (
-                  <View style={styles.emptyCard}>
-                    <Trophy size={26} color={COLORS.inkMuted} />
-                    <Text style={styles.emptyTitle}>
-                      Chưa có thành tích nào
-                    </Text>
-                    <Text style={styles.emptyDesc}>
-                      Hãy đi bộ tới một điểm di tích và check-in để bắt đầu bảng
-                      thành tích cá nhân.
-                    </Text>
-                  </View>
-                ) : (
-                  <View style={styles.listGap}>
-                    {rankedActualList.map(
-                      ({ rank, record, badgeTitle, effortScore }) => {
-                        const widthPercent = Math.max(
-                          12,
-                          Math.min(
-                            100,
-                            Math.round(
-                              (record.walkingDurationSeconds /
-                                maxActualDuration) *
-                                100
-                            )
-                          )
-                        );
-                        return (
-                          <View
-                            key={record.id}
-                            style={[
-                              styles.rankCard,
-                              rank === 1 && styles.rankCardTop,
-                            ]}
-                          >
-                            <View style={styles.rankTopRow}>
-                              <View
-                                style={[
-                                  styles.rankBadge,
-                                  rank === 1 && styles.rankBadgeFirst,
-                                  rank > 1 &&
-                                    rank <= 3 &&
-                                    styles.rankBadgeTopThree,
-                                ]}
-                              >
-                                <Text
-                                  style={[
-                                    styles.rankNumber,
-                                    rank === 1 && styles.rankNumberFirst,
-                                    rank > 1 &&
-                                      rank <= 3 &&
-                                      styles.rankNumberTopThree,
-                                  ]}
-                                >
-                                  #{rank}
-                                </Text>
-                              </View>
-                              <View style={styles.rankMain}>
-                                <TouchableOpacity
-                                  onPress={() => onSelectSiteById(record.siteId)}
-                                  activeOpacity={0.75}
-                                >
-                                  <Text
-                                    style={styles.rankSiteName}
-                                    numberOfLines={1}
-                                  >
-                                    {record.siteName}
-                                  </Text>
-                                </TouchableOpacity>
-                                <View style={styles.badgeRow}>
-                                  <View style={styles.titlePill}>
-                                    <Award size={11} color={COLORS.accentDeep} />
-                                    <Text style={styles.titlePillText}>
-                                      {badgeTitle}
-                                    </Text>
-                                  </View>
-                                  <Text style={styles.scoreText}>
-                                    {effortScore} điểm
-                                  </Text>
-                                </View>
-                              </View>
-                            </View>
-
-                            <View style={styles.metricsRow}>
-                              <Footprints size={12.5} color={COLORS.accentDeep} />
-                              <Text style={styles.metricStrong}>
-                                {formatWalkingDuration(
-                                  record.walkingDurationSeconds
-                                )}
-                              </Text>
-                              <Text style={styles.dotSep}>·</Text>
-                              <Text style={styles.metricNormal}>
-                                {formatDistance(record.walkingDistanceMeters)}
-                              </Text>
-                              <Text style={styles.dotSep}>·</Text>
-                              <Text style={styles.metricMuted}>
-                                {new Date(record.visitedAt).toLocaleDateString(
-                                  'vi-VN'
-                                )}
-                              </Text>
-                            </View>
-
-                            <View style={styles.barTrack}>
-                              <View
-                                style={[
-                                  styles.barFill,
-                                  {
-                                    width: `${widthPercent}%`,
-                                    backgroundColor:
-                                      rank === 1
-                                        ? COLORS.amberStar
-                                        : COLORS.accent,
-                                  },
-                                ]}
-                              />
-                            </View>
-                          </View>
-                        );
-                      }
-                    )}
-                  </View>
-                )}
+            {/* Badges Grid */}
+            {rankingTab === 'badges' && (
+              <View style={styles.badgeGrid}>
+                {badgesList.map((badge) => {
+                  const unlocked = unlockedSet.has(badge.code);
+                  return (
+                    <View
+                      key={badge.code}
+                      style={[
+                        styles.badgeCard,
+                        unlocked && styles.badgeCardUnlocked,
+                      ]}
+                    >
+                      <View
+                        style={[
+                          styles.badgeIconCircle,
+                          unlocked && styles.badgeIconCircleUnlocked,
+                        ]}
+                      >
+                        {unlocked ? (
+                          <Award
+                            size={18}
+                            color={COLORS.accentDeep}
+                            strokeWidth={2}
+                          />
+                        ) : (
+                          <Lock
+                            size={15}
+                            color={COLORS.inkMuted}
+                            strokeWidth={1.9}
+                          />
+                        )}
+                      </View>
+                      <Text style={styles.badgeName} numberOfLines={2}>
+                        {selectedLanguage === 'vi'
+                          ? badge.title_vi
+                          : badge.title_en || badge.title_vi}
+                      </Text>
+                      {selectedLanguage === 'vi' && (
+                        <Text style={styles.badgeDesc} numberOfLines={2}>
+                          {badge.description_vi}
+                        </Text>
+                      )}
+                      <View style={styles.badgeStatusRow}>
+                        {unlocked ? (
+                          <>
+                            <Check
+                              size={11}
+                              color={COLORS.accentDeep}
+                              strokeWidth={2.5}
+                            />
+                            <Text style={styles.badgeStatusUnlocked}>
+                              {copy.unlockedLabel}
+                            </Text>
+                          </>
+                        ) : (
+                          <Text style={styles.badgeStatusLocked}>
+                            {copy.lockedLabel}
+                          </Text>
+                        )}
+                      </View>
+                    </View>
+                  );
+                })}
               </View>
             )}
           </>
         )}
       </ScrollView>
 
-      {/* Non-nested Inline Photo Lightbox (never locks clicks on Web/iOS) */}
+      {/* Fullscreen Photo Preview */}
       {previewPhoto && (
-        <View style={styles.lightboxOverlay}>
-          <View style={styles.lightboxHeader}>
-            <View style={styles.lightboxHeaderInfo}>
-              <Text style={styles.lightboxTitle} numberOfLines={1}>
-                {previewPhoto.siteName}
-              </Text>
-              <Text style={styles.lightboxSub}>
-                {new Date(previewPhoto.takenAt).toLocaleString('vi-VN')}
-              </Text>
-            </View>
-            <Pressable
+        <View style={styles.lightbox}>
+          <View style={styles.lightboxTop}>
+            <Text style={styles.lightboxTitle} numberOfLines={1}>
+              {previewPhoto.siteName}
+            </Text>
+            <TouchableOpacity
               onPress={() => setPreviewPhoto(null)}
-              style={styles.lightboxCloseBtn}
-              hitSlop={{ top: 10, right: 10, bottom: 10, left: 10 }}
-              accessibilityRole="button"
-              accessibilityLabel="Đóng ảnh"
+              style={styles.lightboxClose}
+              activeOpacity={0.78}
             >
-              <X size={20} color={COLORS.white} />
-            </Pressable>
+              <X size={18} color={COLORS.white} />
+            </TouchableOpacity>
           </View>
-
-          <Pressable
-            style={styles.lightboxImageWrap}
-            onPress={() => setPreviewPhoto(null)}
-          >
-            <Image
-              source={{ uri: previewPhoto.dataUrl }}
-              style={styles.lightboxImage}
-              resizeMode="contain"
-            />
-          </Pressable>
-
-          {previewPhoto.caption &&
-          previewPhoto.caption.trim() !== previewPhoto.siteName.trim() ? (
-            <View style={styles.lightboxFooter}>
-              <Text style={styles.lightboxCaption}>{previewPhoto.caption}</Text>
-            </View>
+          <Image
+            source={{ uri: previewPhoto.photo.dataUrl }}
+            style={styles.lightboxImg}
+            resizeMode="contain"
+          />
+          {previewPhoto.photo.caption ? (
+            <Text style={styles.lightboxCaption}>
+              {previewPhoto.photo.caption}
+            </Text>
           ) : null}
         </View>
       )}
@@ -1236,863 +976,454 @@ export const JourneyAndRankingView: React.FC<JourneyAndRankingViewProps> = ({
 const styles = StyleSheet.create({
   root: {
     flex: 1,
-    backgroundColor: COLORS.bg,
+    backgroundColor: COLORS.surface,
     position: 'relative',
   },
   scroll: {
     flex: 1,
   },
   scrollContent: {
-    width: '100%',
-    maxWidth: 960,
-    alignSelf: 'center',
-    padding: SPACING.lg,
-    gap: 14,
-    paddingBottom: SPACING.xxl + 16,
+    paddingHorizontal: 20,
+    paddingTop: 16,
+    paddingBottom: 28,
+    gap: 16,
   },
-  pageTitle: {
-    fontFamily: SERIF_FONT,
-    fontSize: 21,
-    fontWeight: '700',
-    color: COLORS.ink,
-    letterSpacing: -0.2,
-  },
-  pageSubtitle: {
-    fontSize: 12,
-    color: COLORS.inkMuted,
-    marginTop: 2,
-  },
-  rankingHeaderRow: {
+  kpiStrip: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: 10,
-  },
-  autoLiveChip: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 5,
-    backgroundColor: COLORS.surface,
-    borderWidth: 1,
-    borderColor: COLORS.border,
-    borderRadius: RADII.pill,
-    paddingHorizontal: 9,
-    paddingVertical: 5,
-  },
-  autoLiveDot: {
-    width: 6,
-    height: 6,
-    borderRadius: RADII.pill,
-    backgroundColor: COLORS.visitedDot,
-  },
-  autoLiveText: {
-    fontSize: 10.5,
-    fontWeight: '700',
-    color: COLORS.inkSecondary,
-    fontVariant: ['tabular-nums'],
-  },
-  passportCard: {
-    backgroundColor: COLORS.surface,
-    borderRadius: 18,
-    borderWidth: 1,
-    borderColor: COLORS.border,
-    padding: 14,
-    gap: 12,
-    ...SHADOWS.card,
-  },
-  passportTop: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    justifyContent: 'space-between',
-    gap: 8,
-  },
-  kpiRow: {
-    flexDirection: 'row',
     backgroundColor: COLORS.bg,
-    borderRadius: 12,
-    borderWidth: 1,
-    borderColor: COLORS.surfaceMuted,
-    paddingVertical: 10,
+    borderRadius: 16,
+    paddingVertical: 14,
   },
-  kpiCell: {
+  kpiCol: {
     flex: 1,
     alignItems: 'center',
-    justifyContent: 'center',
-    paddingHorizontal: 4,
-    gap: 2,
+    gap: 3,
   },
-  kpiBorder: {
-    borderRightWidth: 1,
-    borderRightColor: COLORS.border,
+  kpiDivider: {
+    width: 1,
+    height: 28,
+    backgroundColor: COLORS.hairline,
   },
-  kpiStarRow: {
+  kpiStarLine: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'center',
     gap: 4,
   },
-  kpiValue: {
-    fontSize: 16,
+  kpiVal: {
+    fontSize: 19,
     fontWeight: '800',
     color: COLORS.ink,
     fontVariant: ['tabular-nums'],
   },
   kpiSub: {
-    fontSize: 11.5,
+    fontSize: 13,
     fontWeight: '600',
     color: COLORS.inkMuted,
   },
-  kpiLabel: {
-    fontSize: 10.5,
-    fontWeight: '600',
+  kpiLbl: {
+    fontSize: 11.5,
     color: COLORS.inkMuted,
+    fontWeight: '500',
   },
   progressTrack: {
-    height: 6,
-    borderRadius: RADII.pill,
+    height: 4,
+    borderRadius: 2,
     backgroundColor: COLORS.surfaceMuted,
     overflow: 'hidden',
+    marginTop: -6,
   },
   progressFill: {
     height: '100%',
-    borderRadius: RADII.pill,
+    borderRadius: 2,
     backgroundColor: COLORS.accent,
   },
-  twoTabBar: {
+  segmentedTrack: {
     flexDirection: 'row',
     backgroundColor: COLORS.surfaceMuted,
-    borderRadius: RADII.pill,
-    padding: 3.5,
+    borderRadius: 12,
+    padding: 3,
     gap: 3,
-    borderWidth: 1,
-    borderColor: COLORS.border,
   },
-  twoTabBtn: {
+  segmentedPill: {
     flex: 1,
-    flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 6,
-    paddingVertical: 9,
-    borderRadius: RADII.pill,
+    paddingVertical: 8,
+    borderRadius: 9,
   },
-  twoTabBtnActive: {
+  segmentedPillActive: {
     backgroundColor: COLORS.surface,
     ...SHADOWS.card,
   },
-  twoTabText: {
-    fontSize: 12.5,
-    fontWeight: '700',
-    color: COLORS.inkSecondary,
-  },
-  twoTabTextActive: {
-    color: COLORS.accentDeep,
-  },
-  section: {
-    gap: 12,
-  },
-  sectionHeading: {
-    fontSize: 14,
-    fontWeight: '700',
-    color: COLORS.ink,
-  },
-  sectionHeaderRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: 8,
-  },
-  sectionSubtitle: {
-    flex: 1,
-    fontSize: 12,
-    color: COLORS.inkSecondary,
-  },
-  sortBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-    backgroundColor: COLORS.surface,
-    borderWidth: 1,
-    borderColor: COLORS.border,
-    borderRadius: RADII.pill,
-    paddingHorizontal: 10,
-    paddingVertical: 6,
-  },
-  sortBtnText: {
-    fontSize: 11.5,
-    fontWeight: '700',
-    color: COLORS.ink,
-  },
-  listGap: {
-    gap: 10,
-  },
-  emptyCard: {
-    backgroundColor: COLORS.surface,
-    borderRadius: 16,
-    borderWidth: 1,
-    borderColor: COLORS.border,
-    padding: 22,
-    alignItems: 'center',
-    gap: 7,
-  },
-  emptyTitle: {
-    fontSize: 14.5,
-    fontWeight: '700',
-    color: COLORS.ink,
-    textAlign: 'center',
-  },
-  emptyDesc: {
-    fontSize: 12.5,
-    color: COLORS.inkSecondary,
-    textAlign: 'center',
-    lineHeight: 18,
-  },
-  logCard: {
-    backgroundColor: COLORS.surface,
-    borderRadius: 16,
-    borderWidth: 1,
-    borderColor: COLORS.border,
-    padding: 13,
-    gap: 10,
-    ...SHADOWS.card,
-  },
-  logHeaderRow: {
-    flexDirection: 'row',
-    gap: 11,
-    alignItems: 'center',
-  },
-  logThumb: {
-    width: 62,
-    height: 62,
-    borderRadius: 12,
-    backgroundColor: COLORS.surfaceMuted,
-  },
-  logInfo: {
-    flex: 1,
-    minWidth: 0,
-    gap: 2,
-  },
-  logCity: {
-    fontSize: 11,
+  segmentedText: {
+    fontSize: 13,
     fontWeight: '600',
     color: COLORS.inkMuted,
   },
-  logTitle: {
-    fontFamily: SERIF_FONT,
-    fontSize: 15.5,
+  segmentedTextActive: {
+    color: COLORS.ink,
+    fontWeight: '700',
+  },
+  sectionBlock: {
+    gap: 14,
+  },
+  flatList: {
+    gap: 2,
+  },
+  emptyBlock: {
+    alignItems: 'center',
+    paddingVertical: 32,
+    paddingHorizontal: 16,
+    gap: 8,
+  },
+  emptyTitle: {
+    fontSize: 15,
     fontWeight: '700',
     color: COLORS.ink,
-    lineHeight: 20,
+  },
+  emptySub: {
+    fontSize: 13,
+    lineHeight: 19,
+    color: COLORS.inkMuted,
+    textAlign: 'center',
+    maxWidth: 280,
+  },
+  logRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    paddingVertical: 12,
+  },
+  logThumb: {
+    width: 54,
+    height: 54,
+    borderRadius: 13,
+    backgroundColor: COLORS.surfaceMuted,
+  },
+  logMain: {
+    flex: 1,
+    minWidth: 0,
+    gap: 3,
+  },
+  logTitle: {
+    fontSize: 14.5,
+    fontWeight: '700',
+    color: COLORS.ink,
   },
   logMetaRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 5,
-    marginTop: 2,
+    gap: 4,
   },
-  logStatsStrip: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    alignItems: 'center',
-    gap: 6,
-  },
-  logStatChip: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 5,
-    backgroundColor: COLORS.bg,
-    borderRadius: RADII.pill,
-    borderWidth: 1,
-    borderColor: COLORS.border,
-    paddingHorizontal: 9,
-    paddingVertical: 4,
-  },
-  logStatText: {
-    fontSize: 11.5,
-    fontWeight: '600',
+  logRating: {
+    fontSize: 12,
+    fontWeight: '700',
     color: COLORS.ink,
+    fontVariant: ['tabular-nums'],
+  },
+  logMuted: {
+    fontSize: 12,
+    color: COLORS.inkMuted,
     fontVariant: ['tabular-nums'],
   },
   logNote: {
     fontSize: 12.5,
-    fontStyle: 'italic',
+    lineHeight: 17.5,
     color: COLORS.inkSecondary,
-    lineHeight: 18,
+    marginTop: 2,
   },
-  logPhotosRow: {
+  inlinePhotosRow: {
     gap: 8,
+    paddingLeft: 66,
+    paddingBottom: 12,
   },
-  logPhotoItem: {
+  inlinePhotoThumb: {
+    width: 60,
+    height: 60,
     borderRadius: 10,
-    overflow: 'hidden',
-    borderWidth: 1,
-    borderColor: COLORS.border,
-  },
-  logPhotoThumb: {
-    width: 64,
-    height: 64,
     backgroundColor: COLORS.surfaceMuted,
   },
-  cardActionRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: 8,
-    paddingTop: 4,
+  hairline: {
+    height: 1,
+    backgroundColor: COLORS.hairline,
+  },
+  hairlineIndented: {
+    height: 1,
+    backgroundColor: COLORS.hairline,
+    marginLeft: 66,
+  },
+  hairlineSmall: {
+    height: 1,
+    backgroundColor: COLORS.hairline,
+    marginLeft: 52,
+  },
+  nextSection: {
+    paddingTop: 12,
     borderTopWidth: 1,
-    borderTopColor: COLORS.surfaceMuted,
-  },
-  reviewedStatusPill: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 5,
-    backgroundColor: COLORS.accentSoft,
-    borderWidth: 1,
-    borderColor: COLORS.accentBorder,
-    borderRadius: RADII.pill,
-    paddingHorizontal: 11,
-    paddingVertical: 6,
-  },
-  reviewedStatusText: {
-    fontSize: 11.5,
-    fontWeight: '700',
-    color: COLORS.accentDeep,
-  },
-  ghostBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
+    borderTopColor: COLORS.hairline,
     gap: 4,
-    paddingHorizontal: 10,
-    paddingVertical: 7,
   },
-  ghostBtnText: {
-    fontSize: 12,
+  sectionHeading: {
+    fontSize: 13,
     fontWeight: '700',
-    color: COLORS.accentDeep,
+    color: COLORS.inkMuted,
+    marginBottom: 4,
   },
-  unvisitedSection: {
-    gap: 10,
-    marginTop: 6,
-  },
-  unvisitedCard: {
+  nearbyRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 10,
-    backgroundColor: COLORS.surface,
-    borderRadius: 14,
-    borderWidth: 1,
-    borderColor: COLORS.border,
-    padding: 9,
+    gap: 12,
+    paddingVertical: 9,
   },
-  unvisitedThumb: {
-    width: 46,
-    height: 46,
+  nearbyThumb: {
+    width: 40,
+    height: 40,
     borderRadius: 10,
     backgroundColor: COLORS.surfaceMuted,
   },
-  unvisitedInfo: {
+  nearbyMain: {
     flex: 1,
-    minWidth: 0,
     gap: 2,
   },
-  unvisitedTitle: {
+  nearbyName: {
     fontSize: 13.5,
-    fontWeight: '700',
+    fontWeight: '600',
     color: COLORS.ink,
   },
-  checkinChipBtn: {
-    backgroundColor: COLORS.accentSoft,
-    borderWidth: 1,
-    borderColor: COLORS.accentBorder,
-    borderRadius: RADII.pill,
-    paddingHorizontal: 10,
-    paddingVertical: 6,
+  nearbySub: {
+    fontSize: 12,
+    color: COLORS.inkMuted,
   },
-  checkinChipText: {
-    fontSize: 11.5,
-    fontWeight: '700',
-    color: COLORS.accentDeep,
+  nearbyDist: {
+    fontSize: 12.5,
+    fontWeight: '600',
+    color: COLORS.inkMuted,
+    fontVariant: ['tabular-nums'],
   },
   albumGrid: {
     flexDirection: 'row',
     flexWrap: 'wrap',
-    gap: SPACING.sm,
+    gap: 8,
   },
-  albumCard: {
-    backgroundColor: COLORS.surface,
-    borderRadius: 14,
-    borderWidth: 1,
-    borderColor: COLORS.border,
+  albumTile: {
+    borderRadius: 12,
     overflow: 'hidden',
-    ...SHADOWS.card,
-  },
-  albumImageWrap: {
-    height: 128,
     backgroundColor: COLORS.surfaceMuted,
-    position: 'relative',
   },
-  albumImage: {
+  albumImg: {
     width: '100%',
     height: '100%',
   },
-  albumCardBody: {
-    padding: 9,
-    gap: 2,
-  },
-  albumSiteName: {
-    fontSize: 12.5,
-    fontWeight: '700',
-    color: COLORS.ink,
-  },
-  albumCaption: {
-    fontSize: 11,
-    color: COLORS.inkSecondary,
-    lineHeight: 15,
-  },
-  albumDate: {
-    fontSize: 10,
-    color: COLORS.inkMuted,
-    marginTop: 2,
-  },
-  guestCtaCard: {
+  sortRow: {
     flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-    backgroundColor: COLORS.surface,
-    borderRadius: 16,
-    borderWidth: 1,
-    borderColor: COLORS.accentBorder,
-    padding: 13,
-    ...SHADOWS.card,
+    gap: 7,
   },
-  guestCtaTextCol: {
-    flex: 1,
-    gap: 3,
+  sortPill: {
+    paddingHorizontal: 13,
+    paddingVertical: 7,
+    borderRadius: RADII.pill,
+    backgroundColor: COLORS.bg,
   },
-  guestCtaTitle: {
-    fontSize: 13.5,
-    fontWeight: '700',
-    color: COLORS.ink,
-  },
-  guestCtaDesc: {
-    fontSize: 11.5,
-    color: COLORS.inkSecondary,
-    lineHeight: 16,
-  },
-  guestLoginBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 5,
+  sortPillActive: {
     backgroundColor: COLORS.accent,
-    borderRadius: RADII.pill,
-    paddingHorizontal: 12,
-    paddingVertical: 9,
   },
-  guestLoginBtnText: {
-    fontSize: 12,
-    fontWeight: '700',
-    color: COLORS.white,
-  },
-  myBoardCard: {
-    backgroundColor: COLORS.surface,
-    borderRadius: 16,
-    borderWidth: 1,
-    borderColor: COLORS.border,
-    padding: 13,
-    ...SHADOWS.card,
-  },
-  myBoardTop: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: 10,
-  },
-  myBoardInfo: {
-    flex: 1,
-    gap: 2,
-  },
-  myBoardEyebrow: {
-    fontSize: 10,
-    fontWeight: '700',
-    letterSpacing: 0.6,
-    color: COLORS.accentDeep,
-  },
-  myBoardName: {
-    fontSize: 15.5,
-    fontWeight: '700',
-    color: COLORS.ink,
-  },
-  myBoardRankText: {
-    fontSize: 12,
+  sortPillText: {
+    fontSize: 12.5,
+    fontWeight: '600',
     color: COLORS.inkSecondary,
   },
-  autoSyncStatusPill: {
+  sortPillTextActive: {
+    color: COLORS.onAccent,
+  },
+  loadingWrap: {
+    paddingVertical: 28,
+    alignItems: 'center',
+  },
+  rankRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 5,
-    backgroundColor: COLORS.visitedBg,
-    borderWidth: 1,
-    borderColor: COLORS.visitedBorder,
-    borderRadius: RADII.pill,
-    paddingHorizontal: 9,
-    paddingVertical: 5,
+    gap: 12,
+    paddingVertical: 11,
+    paddingHorizontal: 6,
+    borderRadius: 12,
   },
-  autoSyncStatusText: {
-    fontSize: 11,
-    fontWeight: '700',
-    color: COLORS.visited,
+  rankRowHighlight: {
+    backgroundColor: COLORS.accentSoft,
   },
-  badgesGrid: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 8,
-  },
-  badgeCard: {
-    width: '48.5%',
-    backgroundColor: COLORS.surface,
-    borderRadius: 14,
-    borderWidth: 1,
-    borderColor: COLORS.border,
-    padding: 11,
-    gap: 5,
-  },
-  badgeCardUnlocked: {
-    borderColor: COLORS.visitedBorder,
-    backgroundColor: COLORS.visitedBg,
-  },
-  badgeTopRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-  },
-  badgeIconCircle: {
+  rankBadge: {
     width: 28,
     height: 28,
-    borderRadius: RADII.pill,
+    borderRadius: 14,
     backgroundColor: COLORS.surfaceMuted,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  rankBadgeGold: {
+    backgroundColor: '#FEF3C7',
+  },
+  rankBadgeSilver: {
+    backgroundColor: '#E5E7EB',
+  },
+  rankBadgeBronze: {
+    backgroundColor: '#FDE6D2',
+  },
+  rankNum: {
+    fontSize: 12.5,
+    fontWeight: '700',
+    color: COLORS.inkSecondary,
+    fontVariant: ['tabular-nums'],
+  },
+  rankNumTop: {
+    color: COLORS.ink,
+  },
+  rankInfo: {
+    flex: 1,
+    minWidth: 0,
+    gap: 2,
+  },
+  rankNameLine: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  rankName: {
+    fontSize: 14,
+    fontWeight: '600',
+    color: COLORS.ink,
+    flexShrink: 1,
+  },
+  youTag: {
+    paddingHorizontal: 6,
+    paddingVertical: 1.5,
+    borderRadius: RADII.pill,
+    backgroundColor: COLORS.accent,
+  },
+  youTagText: {
+    fontSize: 10,
+    fontWeight: '700',
+    color: COLORS.onAccent,
+  },
+  rankSub: {
+    fontSize: 12,
+    color: COLORS.inkMuted,
+  },
+  rankMetric: {
+    fontSize: 13.5,
+    fontWeight: '700',
+    color: COLORS.accentDeep,
+    fontVariant: ['tabular-nums'],
+  },
+  signInBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    backgroundColor: COLORS.bg,
+    borderRadius: 14,
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+  },
+  signInBannerText: {
+    flex: 1,
+    fontSize: 13,
+    fontWeight: '600',
+    color: COLORS.ink,
+  },
+  badgeGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 10,
+  },
+  badgeCard: {
+    width: '48%',
+    flexGrow: 1,
+    backgroundColor: COLORS.bg,
+    borderRadius: 16,
+    padding: 13,
+    gap: 6,
+  },
+  badgeCardUnlocked: {
+    backgroundColor: COLORS.accentSoft,
+  },
+  badgeIconCircle: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    backgroundColor: COLORS.surface,
     alignItems: 'center',
     justifyContent: 'center',
   },
   badgeIconCircleUnlocked: {
-    backgroundColor: COLORS.visited,
-  },
-  unlockedTag: {
-    backgroundColor: COLORS.visited,
-    borderRadius: RADII.pill,
-    paddingHorizontal: 7,
-    paddingVertical: 2,
-  },
-  unlockedTagText: {
-    fontSize: 9.5,
-    fontWeight: '700',
-    color: COLORS.white,
-  },
-  badgePctText: {
-    fontSize: 11,
-    fontWeight: '700',
-    color: COLORS.inkMuted,
-    fontVariant: ['tabular-nums'],
-  },
-  badgeTitle: {
-    fontSize: 12.5,
-    fontWeight: '700',
-    color: COLORS.ink,
-    lineHeight: 16,
-  },
-  badgeDesc: {
-    fontSize: 11,
-    color: COLORS.inkSecondary,
-    lineHeight: 15,
-  },
-  badgeBarTrack: {
-    height: 4,
-    borderRadius: RADII.pill,
-    backgroundColor: COLORS.surfaceMuted,
-    overflow: 'hidden',
-    marginTop: 2,
-  },
-  badgeBarFill: {
-    height: '100%',
-    borderRadius: RADII.pill,
-  },
-  sortChipsRow: {
-    flexDirection: 'row',
-    gap: 7,
-  },
-  globalSortChip: {
-    paddingHorizontal: 11,
-    paddingVertical: 6,
-    borderRadius: RADII.pill,
     backgroundColor: COLORS.surface,
-    borderWidth: 1,
-    borderColor: COLORS.border,
   },
-  globalSortChipActive: {
-    backgroundColor: COLORS.accent,
-    borderColor: COLORS.accent,
-  },
-  globalSortText: {
-    fontSize: 11.5,
-    fontWeight: '600',
-    color: COLORS.inkSecondary,
-  },
-  globalSortTextActive: {
-    color: COLORS.onAccent,
-  },
-  globalRowCard: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 11,
-    backgroundColor: COLORS.surface,
-    borderRadius: 14,
-    borderWidth: 1,
-    borderColor: COLORS.border,
-    padding: 11,
-  },
-  globalRowCardMe: {
-    borderColor: COLORS.accent,
-    backgroundColor: COLORS.accentSoft,
-  },
-  globalRowMain: {
-    flex: 1,
-    minWidth: 0,
-    gap: 4,
-  },
-  globalNameRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: 6,
-  },
-  globalDisplayName: {
-    flex: 1,
+  badgeName: {
     fontSize: 13.5,
     fontWeight: '700',
     color: COLORS.ink,
   },
-  rankCard: {
-    backgroundColor: COLORS.surface,
-    borderRadius: 16,
-    borderWidth: 1,
-    borderColor: COLORS.border,
-    padding: 13,
-    gap: 9,
-    ...SHADOWS.card,
-  },
-  rankCardTop: {
-    borderColor: COLORS.accentBorder,
-  },
-  rankTopRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-  },
-  rankBadge: {
-    width: 34,
-    height: 34,
-    borderRadius: RADII.pill,
-    backgroundColor: COLORS.surfaceMuted,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  rankBadgeFirst: {
-    backgroundColor: COLORS.amberBg,
-    borderWidth: 1,
-    borderColor: COLORS.amberBorder,
-  },
-  rankBadgeTopThree: {
-    backgroundColor: COLORS.accentSoft,
-    borderWidth: 1,
-    borderColor: COLORS.accentBorder,
-  },
-  rankNumber: {
-    fontSize: 12,
-    fontWeight: '800',
-    color: COLORS.inkSecondary,
-    fontVariant: ['tabular-nums'],
-  },
-  rankNumberFirst: {
-    color: COLORS.amber,
-  },
-  rankNumberTopThree: {
-    color: COLORS.accentDeep,
-  },
-  rankMain: {
-    flex: 1,
-    minWidth: 0,
-    gap: 4,
-  },
-  rankSiteName: {
-    fontSize: 14.5,
-    fontWeight: '700',
-    color: COLORS.ink,
-  },
-  badgeRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-  },
-  titlePill: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-    backgroundColor: COLORS.accentSoft,
-    borderRadius: RADII.pill,
-    paddingHorizontal: 7,
-    paddingVertical: 2,
-  },
-  titlePillText: {
-    fontSize: 10.5,
-    fontWeight: '700',
-    color: COLORS.accentDeep,
-  },
-  scoreText: {
+  badgeDesc: {
     fontSize: 11.5,
-    fontWeight: '700',
+    lineHeight: 16,
     color: COLORS.inkSecondary,
-    fontVariant: ['tabular-nums'],
   },
-  metricsRow: {
+  badgeStatusRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    flexWrap: 'wrap',
-    gap: 6,
+    gap: 4,
+    marginTop: 2,
   },
-  metricStrong: {
-    fontSize: 12,
+  badgeStatusUnlocked: {
+    fontSize: 11,
     fontWeight: '700',
-    color: COLORS.ink,
-    fontVariant: ['tabular-nums'],
+    color: COLORS.accentDeep,
   },
-  metricNormal: {
-    fontSize: 12,
+  badgeStatusLocked: {
+    fontSize: 11,
     fontWeight: '600',
-    color: COLORS.inkSecondary,
-    fontVariant: ['tabular-nums'],
-  },
-  metricMuted: {
-    fontSize: 11.5,
     color: COLORS.inkMuted,
   },
-  dotSep: {
-    fontSize: 11,
-    color: COLORS.borderStrong,
-  },
-  barTrack: {
-    height: 5,
-    borderRadius: RADII.pill,
-    backgroundColor: COLORS.surfaceMuted,
-    overflow: 'hidden',
-  },
-  barFill: {
-    height: '100%',
-    borderRadius: RADII.pill,
-  },
-  verifyPillVerified: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-    backgroundColor: COLORS.visitedBg,
-    borderWidth: 1,
-    borderColor: COLORS.visitedBorder,
-    borderRadius: RADII.pill,
-    paddingHorizontal: 7,
-    paddingVertical: 3,
-  },
-  verifyTextVerified: {
-    fontSize: 10.5,
-    fontWeight: '700',
-    color: COLORS.visited,
-  },
-  verifyPillSim: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-    backgroundColor: COLORS.amberBg,
-    borderWidth: 1,
-    borderColor: COLORS.amberBorder,
-    borderRadius: RADII.pill,
-    paddingHorizontal: 7,
-    paddingVertical: 3,
-  },
-  verifyTextSim: {
-    fontSize: 10.5,
-    fontWeight: '700',
-    color: COLORS.amber,
-  },
-  verifyPillFlagged: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-    backgroundColor: COLORS.accentSoft,
-    borderWidth: 1,
-    borderColor: COLORS.accentBorder,
-    borderRadius: RADII.pill,
-    paddingHorizontal: 7,
-    paddingVertical: 3,
-  },
-  verifyTextFlagged: {
-    fontSize: 10.5,
-    fontWeight: '700',
-    color: COLORS.accentDeep,
-  },
-  lightboxOverlay: {
+  lightbox: {
     position: 'absolute',
     top: 0,
     left: 0,
     right: 0,
     bottom: 0,
-    zIndex: 999,
-    backgroundColor: COLORS.overlayDark,
+    backgroundColor: '#0B0F0E',
+    zIndex: 100,
+    justifyContent: 'space-between',
+    paddingVertical: 20,
   },
-  lightboxHeader: {
+  lightboxTop: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingHorizontal: SPACING.lg,
-    paddingVertical: SPACING.md,
-    gap: SPACING.md,
-  },
-  lightboxHeaderInfo: {
-    flex: 1,
-    gap: 2,
+    paddingHorizontal: 18,
+    gap: 12,
   },
   lightboxTitle: {
-    color: COLORS.white,
-    fontSize: 15,
-    fontWeight: '700',
-  },
-  lightboxSub: {
-    color: '#CFCBC2',
-    fontSize: 11.5,
-  },
-  lightboxCloseBtn: {
-    width: 40,
-    height: 40,
-    borderRadius: RADII.pill,
-    backgroundColor: 'rgba(255,255,255,0.18)',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  lightboxImageWrap: {
     flex: 1,
+    fontSize: 14,
+    fontWeight: '600',
+    color: COLORS.white,
+  },
+  lightboxClose: {
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    backgroundColor: 'rgba(255,255,255,0.16)',
     alignItems: 'center',
     justifyContent: 'center',
-    paddingHorizontal: SPACING.md,
   },
-  lightboxImage: {
+  lightboxImg: {
+    flex: 1,
     width: '100%',
-    height: '100%',
-  },
-  lightboxFooter: {
-    paddingHorizontal: SPACING.lg,
-    paddingVertical: SPACING.md,
-    borderTopWidth: 1,
-    borderTopColor: 'rgba(255,255,255,0.12)',
+    marginVertical: 12,
   },
   lightboxCaption: {
-    color: COLORS.white,
+    paddingHorizontal: 20,
     fontSize: 13,
     lineHeight: 19,
+    color: 'rgba(255,255,255,0.88)',
+    textAlign: 'center',
   },
 });
