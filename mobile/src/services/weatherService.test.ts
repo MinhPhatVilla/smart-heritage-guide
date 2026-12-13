@@ -80,6 +80,10 @@ describe('weatherService', () => {
       condition_kind: 'partly_cloudy',
       condition_label: 'Ít mây · Nắng nhẹ',
       indoor_preferred: false,
+      uv_index: 6.2,
+      wind_speed_kmh: 12,
+      precipitation_mm: 0,
+      severity: 'normal',
     });
   });
 });
