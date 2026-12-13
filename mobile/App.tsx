@@ -9,6 +9,7 @@ import React, {
 } from 'react';
 import {
   ActivityIndicator,
+  Animated,
   AppState,
   FlatList,
   Image,
@@ -149,6 +150,10 @@ import { AiChatModal } from './src/components/AiChatModal';
 import { AuthModal } from './src/components/AuthModal';
 import { BrandLogo } from './src/components/BrandLogo';
 import { EditorialArrowButton } from './src/components/PressableScale';
+import { MapSearchOverlay } from './src/components/MapSearchOverlay';
+import { MapHeritageSheet } from './src/components/MapHeritageSheet';
+import { AvatarMenuSheet } from './src/components/AvatarMenuSheet';
+import { useSheetDragGesture } from './src/hooks/useSheetDragGesture';
 import { COLORS, RADII, SERIF_FONT, SHADOWS, SPACING } from './src/theme';
 
 // Code-split toàn bộ Admin Studio: du khách không tải code Admin, Admin tải từng tab theo nhu cầu
@@ -202,7 +207,7 @@ function triggerHaptic(type: 'light' | 'success' | 'selection'): void {
 
 function SmartHeritageAppContent() {
   const insets = useSafeAreaInsets();
-  const { width: viewportWidth } = useWindowDimensions();
+  const { width: viewportWidth, height: viewportHeight } = useWindowDimensions();
   const isWideWeb = viewportWidth >= 720;
   const exploreColumns = viewportWidth >= 1080 ? 3 : viewportWidth >= 720 ? 2 : 1;
 
@@ -223,39 +228,44 @@ function SmartHeritageAppContent() {
   >('all');
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [searchFocused, setSearchFocused] = useState<boolean>(false);
-  const [activeTab, setActiveTab] = useState<MainTab>(() => {
-    if (Platform.OS === 'web' && typeof window !== 'undefined') {
-      const h = window.location?.hash;
-      if (h === '#map') return 'map';
-      if (h === '#journey') return 'journey';
-      if (h === '#ranking') return 'ranking';
-    }
-    return 'explore';
-  });
-  const [showWebHome, setShowWebHome] = useState<boolean>(() => {
-    if (Platform.OS !== 'web') return false;
-    if (typeof window !== 'undefined') {
-      const h = window.location?.hash;
-      if (
-        h === '#app' ||
-        h === '#explore' ||
-        h === '#map' ||
-        h === '#journey' ||
-        h === '#ranking'
-      ) {
-        return false;
-      }
-    }
-    return true;
-  });
+  const [activeTab, setActiveTab] = useState<MainTab>('map');
+  const [showWebHome, setShowWebHome] = useState<boolean>(false);
   const [exploreSection, setExploreSection] = useState<'sites' | 'dining'>('sites');
-  const [isMapMounted, setIsMapMounted] = useState<boolean>(false);
+  const [isMapMounted, setIsMapMounted] = useState<boolean>(true);
+
+  // Map-First UI State (Floating Search · 1-Tap Heritage Sheet · Avatar Menu)
+  const [sheetSite, setSheetSite] = useState<HeritageSite | null>(null);
+  const [heritageSheetHeight, setHeritageSheetHeight] = useState<number>(84);
+  const [proximityTriggeredSiteId, setProximityTriggeredSiteId] = useState<
+    string | null
+  >(null);
+  const [showRestaurantsOnMap, setShowRestaurantsOnMap] =
+    useState<boolean>(true);
+  const [mapFocusTarget, setMapFocusTarget] = useState<{
+    lat: number;
+    lng: number;
+    zoom?: number;
+    seq: number;
+  } | null>(null);
+  const [avatarSubModal, setAvatarSubModal] = useState<
+    'journey' | 'ranking' | null
+  >(null);
+  const focusSeqRef = useRef<number>(0);
 
   // Floating ☰ Menu Popover & Clean Sheets
   const [menuPopoverVisible, setMenuPopoverVisible] = useState<boolean>(false);
   const [menuLangExpanded, setMenuLangExpanded] = useState<boolean>(false);
   const [filterSheetVisible, setFilterSheetVisible] = useState<boolean>(false);
   const [weatherSheetVisible, setWeatherSheetVisible] = useState<boolean>(false);
+
+  const weatherSheetDrag = useSheetDragGesture({
+    enabled: !isWideWeb && weatherSheetVisible,
+    allowDragDown: true,
+    allowDragUp: false,
+    dismissOnSwipeDown: true,
+    onSwipeDown: () => setWeatherSheetVisible(false),
+    resetKey: weatherSheetVisible,
+  });
 
   const [selectedSite, setSelectedSite] = useState<HeritageSite | null>(null);
   const [selectedSiteInitialTab, setSelectedSiteInitialTab] =
@@ -766,8 +776,25 @@ function SmartHeritageAppContent() {
 
   const closestSiteItem = allSitesWithMetrics[0];
 
+  const handleFocusSiteOnMap = useCallback(
+    (site: HeritageSite, isProximity = false) => {
+      const liveSite = catalogSites.find((s) => s.id === site.id) || site;
+      setSheetSite(liveSite);
+      setProximityTriggeredSiteId(isProximity ? liveSite.id : null);
+      focusSeqRef.current += 1;
+      setMapFocusTarget({
+        lat: liveSite.lat,
+        lng: liveSite.lng,
+        zoom: 16.6,
+        seq: focusSeqRef.current,
+      });
+      triggerHaptic('selection');
+    },
+    [catalogSites]
+  );
+
   useEffect(() => {
-    if (!closestSiteItem) return;
+    if (!closestSiteItem || activeRoute) return;
 
     if (closestSiteItem.distanceMeters < PROXIMITY_TRIGGER_METERS) {
       if (
@@ -775,20 +802,25 @@ function SmartHeritageAppContent() {
         lastAutoTriggeredSiteIdRef.current !== closestSiteItem.site.id
       ) {
         lastAutoTriggeredSiteIdRef.current = closestSiteItem.site.id;
-        triggerHaptic('selection');
-        setQuickAudioSite(closestSiteItem.site);
+        handleFocusSiteOnMap(closestSiteItem.site, true);
         const localName = (
           closestSiteItem.site.translations[selectedLanguage] ||
           closestSiteItem.site.translations.vi
         ).name;
         setToastMessage(
-          `Gần ${localName} (${formatDistance(closestSiteItem.distanceMeters)}) · Tự động mở thuyết minh.`
+          `Gần ${localName} (${formatDistance(closestSiteItem.distanceMeters)}) · Đã mở thẻ di sản, bấm Play để nghe.`
         );
       }
     } else if (closestSiteItem.distanceMeters >= PROXIMITY_RESET_METERS) {
       lastAutoTriggeredSiteIdRef.current = null;
     }
-  }, [closestSiteItem, autoAudioGuide, selectedLanguage]);
+  }, [
+    activeRoute,
+    autoAudioGuide,
+    closestSiteItem,
+    handleFocusSiteOnMap,
+    selectedLanguage,
+  ]);
 
   const visitedMap = useMemo(() => {
     const map = new Map<string, VisitedSiteRecord>();
@@ -931,16 +963,8 @@ function SmartHeritageAppContent() {
       }
 
       setSelectedSite(null);
-      if (Platform.OS === 'web') {
-        setShowWebHome(false);
-        if (typeof window !== 'undefined' && window.location.hash !== '#app') {
-          try {
-            window.history.pushState(null, '', '#app');
-          } catch {
-            window.location.hash = '#app';
-          }
-        }
-      }
+      setSheetSite(null);
+      setSearchFocused(false);
       setActiveTab('map');
       setIsRoutingLoading(true);
       triggerHaptic('light');
@@ -983,16 +1007,8 @@ function SmartHeritageAppContent() {
       }
 
       setSelectedSite(null);
-      if (Platform.OS === 'web') {
-        setShowWebHome(false);
-        if (typeof window !== 'undefined' && window.location.hash !== '#app') {
-          try {
-            window.history.pushState(null, '', '#app');
-          } catch {
-            window.location.hash = '#app';
-          }
-        }
-      }
+      setSheetSite(null);
+      setSearchFocused(false);
       setActiveTab('map');
       setIsRoutingLoading(true);
       triggerHaptic('light');
@@ -1105,7 +1121,8 @@ function SmartHeritageAppContent() {
               `Đã ${arriveVerb} ${targetSite.translations.vi.name}! Bạn có thể check-in lưu ảnh ngay.`
             );
             if (autoAudioGuide) {
-              setQuickAudioSite(targetSite);
+              setSheetSite(targetSite);
+              setProximityTriggeredSiteId(targetSite.id);
             }
           }
         } else {
@@ -1612,11 +1629,10 @@ function SmartHeritageAppContent() {
       returnDetailAfterPhotoRef.current = null;
       const matched = catalogSites.find((s) => s.id === siteId);
       if (!matched) return;
-      setQuickAudioSite(matched);
-      setSelectedSite(matched);
+      handleFocusSiteOnMap(matched, false);
       triggerHaptic('success');
     },
-    [catalogSites]
+    [catalogSites, handleFocusSiteOnMap]
   );
 
   const handleCloseQuickAudio = useCallback(() => {
@@ -1635,6 +1651,18 @@ function SmartHeritageAppContent() {
     if (!selectedSite) return null;
     return allSitesWithMetrics.find((i) => i.site.id === selectedSite.id);
   }, [allSitesWithMetrics, selectedSite]);
+
+  const activeSheetSite = useMemo(() => {
+    if (!sheetSite) return null;
+    return catalogSites.find((s) => s.id === sheetSite.id) || null;
+  }, [catalogSites, sheetSite]);
+
+  const sheetSiteMetrics = useMemo(() => {
+    if (!activeSheetSite) return null;
+    return (
+      allSitesWithMetrics.find((i) => i.site.id === activeSheetSite.id) || null
+    );
+  }, [activeSheetSite, allSitesWithMetrics]);
 
   const photoCaptureMetrics = useMemo(() => {
     if (!photoCaptureSite) return null;
@@ -2032,8 +2060,8 @@ function SmartHeritageAppContent() {
             onEnterUserPreview={() => {
               setAdminPreviewAsUser(true);
               setShowWebHome(false);
-              setActiveTab('explore');
-              setToastMessage('Đang xem ứng dụng như Du khách.');
+              setActiveTab('map');
+              setToastMessage('Đang xem ứng dụng bản đồ như Du khách.');
               triggerHaptic('selection');
             }}
             onNotify={(msg) => setToastMessage(msg)}
@@ -2076,1052 +2104,432 @@ function SmartHeritageAppContent() {
     );
   }
 
+  const safeTop = Math.max(insets.top, 8);
+  const safeBottom = Math.max(insets.bottom, 8);
+  const measuredSheetHeight =
+    heritageSheetHeight > 0
+      ? heritageSheetHeight
+      : activeSheetSite
+        ? 365
+        : 84;
+  const maxGpsBottomOffset = Math.max(
+    safeBottom + 104,
+    viewportHeight - (safeTop + 186) - 56
+  );
+  const gpsBottomOffset = isWideWeb
+    ? 24
+    : Math.min(maxGpsBottomOffset, safeBottom + 6 + measuredSheetHeight + 14);
+
   return (
     <View style={styles.root}>
       <StatusBar style="dark" />
 
-      {Platform.OS === 'web' ? (
-        <Suspense
-          fallback={
-            <View style={styles.adminLoadingBox}>
-              <ActivityIndicator size="small" color={COLORS.accent} />
-              <Text style={styles.adminLoadingText}>
-                Đang tải DiGo Web...
-              </Text>
-            </View>
+      {/* 100% Full-Screen Map Canvas (Default View on both Mobile & Web) */}
+      <View style={{ flex: 1 }}>
+        <MapExplorer
+          isVisible={true}
+          userLocation={userLocation}
+          userHeading={userHeading}
+          sites={mapSites}
+          selectedSiteId={
+            activeSheetSite?.id || selectedSite?.id || activeRoute?.targetId
           }
-        >
-          <LazyWebAppShell
-            activeRoute={showWebHome ? 'home' : activeTab}
-            onChangeRoute={handleWebRouteChange}
-            sites={catalogSites}
-            visitedRecords={authState.isAuthenticated ? visitedRecords : []}
+          visitedRecords={authState.isAuthenticated ? visitedRecords : []}
+          selectedLanguage={selectedLanguage}
+          activeRoute={activeRoute}
+          travelMode={travelMode}
+          onChangeTravelMode={handleChangeTravelMode}
+          isRoutingLoading={isRoutingLoading}
+          activeWalkSeconds={activeWalkSeconds}
+          isSimulatingWalk={isSimulatingWalk}
+          searchRadiusMeters={searchRadiusMeters}
+          focusHcmcOnly={focusHcmcOnly}
+          onToggleFocusHcmcOnly={handleToggleFocusHcmcOnly}
+          onSelectSite={(site) => {
+            setSelectedSiteInitialTab('overview');
+            setSelectedSite(site);
+          }}
+          onPinSelectSite={(site) => {
+            setSheetSite(site);
+            setProximityTriggeredSiteId(null);
+          }}
+          hideInternalSitePreview={true}
+          externalFocusTarget={mapFocusTarget}
+          showRestaurantsOverride={showRestaurantsOnMap}
+          onToggleRestaurantsOverride={setShowRestaurantsOnMap}
+          topLeftOverlayOffset={isWideWeb ? 16 : safeTop + 106}
+          topLeftOverlayLeft={isWideWeb ? 436 : undefined}
+          topRightOverlayOffset={isWideWeb ? 16 : safeTop + 106}
+          bottomRightOverlayOffset={gpsBottomOffset}
+          onStartRouteToSite={handleStartNavigationToSite}
+          onStartRouteToRestaurant={handleNavigateToRestaurant}
+          onSimulateWalkAlongRoute={handleSimulateWalkAlongRoute}
+          onFinishWalkAndCheckIn={handleFinishWalkAndCheckIn}
+          onCancelRoute={handleCancelRoute}
+          onDetectRealGps={handleDetectRealGps}
+          onMoveUserLocation={handleMoveUserLocation}
+        />
+
+        {/* Step 2: Google Maps–style Floating Search Bar + Autocomplete + Quick Filter Chips + Avatar */}
+        {!activeRoute && (
+          <MapSearchOverlay
+            topInset={insets.top}
+            isWideWeb={isWideWeb}
+            searchQuery={searchQuery}
+            searchFocused={searchFocused}
+            onChangeSearchQuery={setSearchQuery}
+            onFocusChange={setSearchFocused}
+            suggestions={smartSearchSuggestions}
             selectedLanguage={selectedLanguage}
-            userLocation={userLocation}
-            weather={weather}
+            selectedCategory={selectedCategory}
+            onSelectCategory={(cat) => {
+              setSelectedCategory(cat);
+              triggerHaptic('selection');
+            }}
+            nearbyOnlyActive={searchRadiusMeters === 3000}
+            onToggleNearbyOnly={() => {
+              setSearchRadiusMeters((prev) => (prev === 3000 ? 0 : 3000));
+              triggerHaptic('selection');
+            }}
+            showRestaurantsOnMap={showRestaurantsOnMap}
+            onToggleRestaurantsOnMap={() => {
+              setShowRestaurantsOnMap((prev) => !prev);
+              triggerHaptic('selection');
+            }}
+            onOpenSmartTour={() => {
+              handleRequestOpenSmartTour();
+              triggerHaptic('light');
+            }}
+            onSelectSite={(site) => handleFocusSiteOnMap(site, false)}
+            onSelectRestaurant={(restaurant, parentSite) => {
+              focusSeqRef.current += 1;
+              setMapFocusTarget({
+                lat: restaurant.lat,
+                lng: restaurant.lng,
+                zoom: 17,
+                seq: focusSeqRef.current,
+              });
+              void handleNavigateToRestaurant(restaurant, parentSite);
+            }}
             authState={authState}
-            onSelectSite={(site) => {
+            visitedCount={visitedRecords.length}
+            isGpsActive={activeCityId === 'GPS'}
+            onOpenAvatarMenu={() => {
+              setMenuPopoverVisible(true);
+              triggerHaptic('selection');
+            }}
+          />
+        )}
+
+        {/* Step 3: "Nghe & Hiểu trong 1 chạm" Bottom Sheet / Left Card */}
+        {!activeRoute && (!searchFocused || isWideWeb) && (
+          <MapHeritageSheet
+            topInset={insets.top}
+            bottomInset={insets.bottom}
+            isWideWeb={isWideWeb}
+            site={activeSheetSite}
+            siteDistanceMeters={sheetSiteMetrics?.distanceMeters ?? 0}
+            siteWalkingSeconds={sheetSiteMetrics?.estimatedWalkingSeconds ?? 0}
+            isVisited={
+              activeSheetSite ? visitedMap.has(activeSheetSite.id) : false
+            }
+            isProximityTriggered={
+              Boolean(activeSheetSite) &&
+              proximityTriggeredSiteId === activeSheetSite?.id
+            }
+            nearbySites={nearbySitesWithMetrics}
+            visitedMap={visitedMap}
+            selectedLanguage={selectedLanguage}
+            onLanguageChange={setSelectedLanguage}
+            onSelectSite={(site) => handleFocusSiteOnMap(site, false)}
+            onCloseSite={() => {
+              try {
+                speechService.stop();
+              } catch {
+                // Ignore audio stop errors
+              }
+              setSheetSite(null);
+              setProximityTriggeredSiteId(null);
+            }}
+            onStartNavigation={handleStartNavigationToSite}
+            onAskAiAboutSite={handleAskAiAboutSite}
+            onOpenPhotoCheckIn={handleRequestPhotoCheckIn}
+            onOpenFullDetails={(site) => {
               setSelectedSiteInitialTab('overview');
               setSelectedSite(site);
             }}
-            onNavigateToSite={handleStartNavigationToSite}
-            onNavigateToRestaurant={handleNavigateToRestaurant}
-            onRequestPhotoCheckIn={handleRequestPhotoCheckIn}
-            onDetectRealGps={handleDetectRealGps}
-            onOpenSmartTour={handleRequestOpenSmartTour}
-            onOpenAiChat={handleOpenGlobalAiChat}
-            onOpenAuth={() => setAuthModalVisible(true)}
-            onOpenWeather={() => setWeatherSheetVisible(true)}
-            onOpenSettings={() => setMenuPopoverVisible(true)}
-            renderMapView={() => (
-              <MapExplorer
-                isVisible={!showWebHome && activeTab === 'map'}
-                userLocation={userLocation}
-                userHeading={userHeading}
-                sites={mapSites}
-                selectedSiteId={selectedSite?.id || activeRoute?.targetId}
-                visitedRecords={visitedRecords}
-                selectedLanguage={selectedLanguage}
-                activeRoute={activeRoute}
-                travelMode={travelMode}
-                onChangeTravelMode={handleChangeTravelMode}
-                isRoutingLoading={isRoutingLoading}
-                activeWalkSeconds={activeWalkSeconds}
-                isSimulatingWalk={isSimulatingWalk}
-                searchRadiusMeters={searchRadiusMeters}
-                focusHcmcOnly={focusHcmcOnly}
-                onToggleFocusHcmcOnly={handleToggleFocusHcmcOnly}
-                onSelectSite={setSelectedSite}
-                onStartRouteToSite={handleStartNavigationToSite}
-                onStartRouteToRestaurant={handleNavigateToRestaurant}
-                onSimulateWalkAlongRoute={handleSimulateWalkAlongRoute}
-                onFinishWalkAndCheckIn={handleFinishWalkAndCheckIn}
-                onCancelRoute={handleCancelRoute}
-                onDetectRealGps={handleDetectRealGps}
-                onMoveUserLocation={handleMoveUserLocation}
-              />
-            )}
-            renderJourneyView={() => (
-              <JourneyAndRankingView
-                viewMode="journey"
-                records={authState.isAuthenticated ? visitedRecords : []}
-                allSites={catalogSites}
-                userLocation={userLocation}
-                selectedLanguage={selectedLanguage}
-                authState={authState}
-                isSyncing={isSyncingCloud}
-                onSelectSiteById={(siteId) => {
-                  const target = catalogSites.find((s) => s.id === siteId);
-                  if (target) {
-                    setSelectedSiteInitialTab('overview');
-                    setSelectedSite(target);
-                  }
-                }}
-                onOpenReviewsForSite={(siteId) => {
-                  const target = catalogSites.find((s) => s.id === siteId);
-                  if (target) {
-                    setSelectedSiteInitialTab('reviews');
-                    setSelectedSite(target);
-                  }
-                }}
-                onOpenCaptureForSite={(siteId) => {
-                  const target = catalogSites.find((s) => s.id === siteId);
-                  if (target) handleRequestPhotoCheckIn(target);
-                }}
-                onOpenAuthModal={() => setAuthModalVisible(true)}
-              />
-            )}
-            renderRankingView={() => (
-              <JourneyAndRankingView
-                viewMode="ranking"
-                records={visitedRecords}
-                allSites={catalogSites}
-                userLocation={userLocation}
-                selectedLanguage={selectedLanguage}
-                authState={authState}
-                isSyncing={isSyncingCloud}
-                onSelectSiteById={(siteId) => {
-                  const target = catalogSites.find((s) => s.id === siteId);
-                  if (target) {
-                    setSelectedSiteInitialTab('overview');
-                    setSelectedSite(target);
-                  }
-                }}
-                onOpenReviewsForSite={(siteId) => {
-                  const target = catalogSites.find((s) => s.id === siteId);
-                  if (target) {
-                    setSelectedSiteInitialTab('reviews');
-                    setSelectedSite(target);
-                  }
-                }}
-                onOpenCaptureForSite={(siteId) => {
-                  const target = catalogSites.find((s) => s.id === siteId);
-                  if (target) handleRequestPhotoCheckIn(target);
-                }}
-                onOpenAuthModal={() => setAuthModalVisible(true)}
-              />
-            )}
+            onOpenCameraVision={() => {
+              const target =
+                activeSheetSite ||
+                closestSiteItem?.site ||
+                catalogSites[0] ||
+                null;
+              if (target) setPhotoCaptureSite(target);
+            }}
+            onOpenGlobalAiChat={handleOpenGlobalAiChat}
+            onSheetHeightChange={(nextHeight) => {
+              setHeritageSheetHeight((prev) =>
+                Math.abs(prev - nextHeight) >= 1 ? nextHeight : prev
+              );
+            }}
           />
-        </Suspense>
-      ) : (
-        <>
-          {/* Editorial 1-Line Header with BrandLogo Lockup */}
-          <View
-            style={[
-              styles.header,
-              { paddingTop: Math.max(insets.top, 8) + 4 },
-            ]}
-          >
-            <View style={styles.headerInner}>
-              <BrandLogo variant="lockup" size={56} />
-
-              <View style={styles.headerActions}>
-                {/* Compact Weather Pill (opens 4h forecast sheet) */}
-            <TouchableOpacity
-              activeOpacity={0.8}
-              onPress={() => {
-                setWeatherSheetVisible(true);
-                triggerHaptic('selection');
-              }}
-              style={[
-                styles.headerWeatherBtn,
-                weather?.aiTourAdvice.comfortLevel === 'rain_alert' &&
-                  styles.headerWeatherBtnRain,
-              ]}
-              accessibilityLabel="Xem thời tiết trực tiếp"
-            >
-              {weather?.conditionKind === 'sunny' ? (
-                <Sun size={14} color={COLORS.amberStar} strokeWidth={2} />
-              ) : weather?.conditionKind === 'cloudy' ? (
-                <Cloud size={14} color={COLORS.inkSecondary} strokeWidth={2} />
-              ) : weather?.conditionKind === 'rain' ? (
-                <CloudRain size={14} color={COLORS.gpsBlue} strokeWidth={2} />
-              ) : weather?.conditionKind === 'storm' ? (
-                <CloudLightning
-                  size={14}
-                  color={COLORS.accentDeep}
-                  strokeWidth={2}
-                />
-              ) : (
-                <CloudSun size={14} color={COLORS.amberStar} strokeWidth={2} />
-              )}
-              <Text style={styles.headerWeatherText}>
-                {weather ? `${Math.round(weather.temperatureC)}°` : '--°'}
-              </Text>
-            </TouchableOpacity>
-
-            {/* Unified Floating ☰ Menu Button (Account · Language · Auto Audio · GPS) */}
-            <TouchableOpacity
-              activeOpacity={0.8}
-              onPress={() => {
-                setMenuLangExpanded(false);
-                setMenuPopoverVisible((prev) => !prev);
-                triggerHaptic('selection');
-              }}
-              style={[
-                styles.headerMenuBtn,
-                isWideWeb && styles.headerMenuBtnWide,
-                menuPopoverVisible && styles.headerMenuBtnOpen,
-              ]}
-              accessibilityLabel="Mở menu cài đặt và tài khoản"
-            >
-              {menuPopoverVisible ? (
-                <X size={17} color={COLORS.accentDeep} strokeWidth={2.2} />
-              ) : (
-                <Menu size={17} color={COLORS.ink} strokeWidth={2.2} />
-              )}
-              {isWideWeb && (
-                <Text
-                  style={[
-                    styles.headerMenuLabel,
-                    menuPopoverVisible && styles.headerMenuLabelOpen,
-                  ]}
-                >
-                  Cài đặt
-                </Text>
-              )}
-              {authState.isAuthenticated && <View style={styles.onlineDot} />}
-            </TouchableOpacity>
-          </View>
-        </View>
-      </View>
-
-      {/* Main Content Area */}
-      <View style={styles.mainBody}>
-        {activeTab === 'explore' && (
-          <View style={styles.tabContainer}>
-            {/* Clean Sticky Search + Compact Area Chip */}
-            <View style={styles.stickySearchArea}>
-              <View style={styles.searchFilterRow}>
-                <View
-                  style={[
-                    styles.searchPill,
-                    searchFocused && styles.searchPillFocused,
-                  ]}
-                >
-                  <Search
-                    size={15}
-                    color={searchFocused ? COLORS.accentDeep : COLORS.inkMuted}
-                    strokeWidth={2}
-                  />
-                  <TextInput
-                    value={searchQuery}
-                    onFocus={() => setSearchFocused(true)}
-                    onChangeText={(txt) => {
-                      setSearchQuery(txt);
-                      if (!searchFocused) setSearchFocused(true);
-                    }}
-                    onSubmitEditing={() => setSearchFocused(false)}
-                    placeholder="Tìm di tích, quận, món đặc sản…"
-                    placeholderTextColor={COLORS.inkMuted}
-                    style={styles.searchInput}
-                    returnKeyType="search"
-                  />
-                  {(searchQuery.length > 0 || searchFocused) && (
-                    <TouchableOpacity
-                      onPress={() => {
-                        if (searchQuery.length > 0) {
-                          setSearchQuery('');
-                        } else {
-                          setSearchFocused(false);
-                          Keyboard.dismiss();
-                        }
-                      }}
-                      hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-                      accessibilityLabel="Xóa tìm kiếm hoặc đóng gợi ý"
-                    >
-                      <X size={15} color={COLORS.inkMuted} strokeWidth={2} />
-                    </TouchableOpacity>
-                  )}
-                </View>
-
-                <TouchableOpacity
-                  activeOpacity={0.82}
-                  onPress={() => {
-                    setSearchFocused(false);
-                    Keyboard.dismiss();
-                    setFilterSheetVisible(true);
-                    triggerHaptic('selection');
-                  }}
-                  style={[
-                    styles.areaChipBtn,
-                    activeFilterCount > 0 && styles.areaChipBtnActive,
-                  ]}
-                  accessibilityLabel="Chọn khu vực và bán kính tìm kiếm"
-                >
-                  <MapPin
-                    size={14}
-                    color={
-                      activeFilterCount > 0
-                        ? COLORS.accentDeep
-                        : COLORS.ink
-                    }
-                    strokeWidth={2}
-                  />
-                  <Text
-                    style={[
-                      styles.areaChipText,
-                      activeFilterCount > 0 && styles.areaChipTextActive,
-                    ]}
-                    numberOfLines={1}
-                  >
-                    {activeCityLabel}
-                  </Text>
-                  <ChevronDown
-                    size={13}
-                    color={
-                      activeFilterCount > 0
-                        ? COLORS.accentDeep
-                        : COLORS.inkSecondary
-                    }
-                    strokeWidth={2}
-                  />
-                </TouchableOpacity>
-              </View>
-            </View>
-
-            {/* Floating Smart Search Dropdown Overlay (zero layout shift on Mobile & Web) */}
-            {searchFocused && (
-              <>
-                <Pressable
-                  onPress={() => {
-                    setSearchFocused(false);
-                    Keyboard.dismiss();
-                  }}
-                  style={styles.searchOverlayBackdrop}
-                  accessibilityLabel="Đóng danh sách gợi ý tìm kiếm"
-                />
-                <View style={styles.searchDropdownAnchor} pointerEvents="box-none">
-                  <View style={styles.searchDropdownCard}>
-                    <View style={styles.searchDropdownHeader}>
-                      <View style={styles.searchDropdownHeaderLeft}>
-                        {smartSearchSuggestions.mode === 'nearby' ? (
-                          <LocateFixed
-                            size={13}
-                            color={COLORS.accentDeep}
-                            strokeWidth={2}
-                          />
-                        ) : (
-                          <Search
-                            size={13}
-                            color={COLORS.accentDeep}
-                            strokeWidth={2}
-                          />
-                        )}
-                        <Text style={styles.searchDropdownEyebrow}>
-                          {smartSearchSuggestions.mode === 'nearby'
-                            ? 'Gần vị trí của bạn'
-                            : `Gợi ý cho "${searchQuery.trim()}"`}
-                        </Text>
-                      </View>
-                      <TouchableOpacity
-                        onPress={() => {
-                          setSearchFocused(false);
-                          Keyboard.dismiss();
-                        }}
-                        hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-                      >
-                        <Text style={styles.searchDropdownCloseText}>Đóng</Text>
-                      </TouchableOpacity>
-                    </View>
-
-                    <ScrollView
-                      keyboardShouldPersistTaps="handled"
-                      showsVerticalScrollIndicator={false}
-                      style={styles.searchDropdownScroll}
-                    >
-                      {smartSearchSuggestions.sites.length === 0 &&
-                      smartSearchSuggestions.restaurants.length === 0 ? (
-                        <View style={styles.searchEmptyRow}>
-                          <Text style={styles.searchEmptyText}>
-                            Không tìm thấy địa điểm hay quán ăn nào khớp với &quot;
-                            {searchQuery.trim()}&quot;.
-                          </Text>
-                        </View>
-                      ) : (
-                        <>
-                          {smartSearchSuggestions.sites.length > 0 && (
-                            <View style={styles.searchGroupSection}>
-                              {smartSearchSuggestions.mode === 'query' &&
-                                smartSearchSuggestions.restaurants.length > 0 && (
-                                  <Text style={styles.searchGroupLabel}>
-                                    DI TÍCH &amp; ĐỊA ĐIỂM
-                                  </Text>
-                                )}
-                              {smartSearchSuggestions.sites.map((entry) => {
-                                const localName = (
-                                  entry.site.translations[selectedLanguage] ||
-                                  entry.site.translations.vi
-                                ).name;
-                                const shortDistrict =
-                                  entry.site.district ||
-                                  entry.site.city.split('·')[0].trim();
-                                const useMoto = entry.distanceMeters > 3500;
-                                const eta = useMoto
-                                  ? `~${formatTravelDuration(
-                                      estimateTravelSeconds(
-                                        entry.distanceMeters,
-                                        'motorbike'
-                                      ),
-                                      'motorbike'
-                                    )}`
-                                  : `~${formatWalkingDuration(
-                                      entry.estimatedWalkingSeconds
-                                    )}`;
-                                return (
-                                  <TouchableOpacity
-                                    key={entry.site.id}
-                                    activeOpacity={0.78}
-                                    onPress={() => {
-                                      setSearchFocused(false);
-                                      Keyboard.dismiss();
-                                      setSelectedSite(entry.site);
-                                      triggerHaptic('selection');
-                                    }}
-                                    style={styles.searchSuggestionRow}
-                                  >
-                                    <Image
-                                      source={{ uri: entry.site.coverImage }}
-                                      style={styles.searchSuggestionThumb}
-                                      resizeMode="cover"
-                                    />
-                                    <View style={styles.searchSuggestionInfo}>
-                                      <Text
-                                        style={styles.searchSuggestionTitle}
-                                        numberOfLines={1}
-                                      >
-                                        {localName}
-                                      </Text>
-                                      <Text
-                                        style={styles.searchSuggestionSub}
-                                        numberOfLines={1}
-                                      >
-                                        {shortDistrict} · {eta} (
-                                        {formatDistance(entry.distanceMeters)})
-                                      </Text>
-                                    </View>
-                                    <ChevronRight
-                                      size={15}
-                                      color={COLORS.inkMuted}
-                                      strokeWidth={2}
-                                    />
-                                  </TouchableOpacity>
-                                );
-                              })}
-                            </View>
-                          )}
-
-                          {smartSearchSuggestions.restaurants.length > 0 && (
-                            <View style={styles.searchGroupSection}>
-                              <Text style={styles.searchGroupLabel}>
-                                ẨM THỰC GẦN DI TÍCH
-                              </Text>
-                              {smartSearchSuggestions.restaurants.map((entry) => {
-                                const useMoto = entry.distanceMeters > 3500;
-                                const eta = useMoto
-                                  ? `~${formatTravelDuration(
-                                      estimateTravelSeconds(
-                                        entry.distanceMeters,
-                                        'motorbike'
-                                      ),
-                                      'motorbike'
-                                    )}`
-                                  : `~${formatWalkingDuration(
-                                      entry.walkingSeconds
-                                    )}`;
-                                return (
-                                  <TouchableOpacity
-                                    key={entry.restaurant.id}
-                                    activeOpacity={0.78}
-                                    onPress={() => {
-                                      setSearchFocused(false);
-                                      Keyboard.dismiss();
-                                      void handleNavigateToRestaurant(
-                                        entry.restaurant,
-                                        entry.parentSite
-                                      );
-                                    }}
-                                    style={styles.searchSuggestionRow}
-                                  >
-                                    <View style={styles.searchFoodIconBox}>
-                                      <Utensils
-                                        size={16}
-                                        color={COLORS.accentDeep}
-                                        strokeWidth={2}
-                                      />
-                                    </View>
-                                    <View style={styles.searchSuggestionInfo}>
-                                      <Text
-                                        style={styles.searchSuggestionTitle}
-                                        numberOfLines={1}
-                                      >
-                                        {entry.restaurant.name}
-                                      </Text>
-                                      <Text
-                                        style={styles.searchSuggestionSub}
-                                        numberOfLines={1}
-                                      >
-                                        Gần {entry.parentName} · {eta} (
-                                        {formatDistance(entry.distanceMeters)})
-                                      </Text>
-                                    </View>
-                                    <View style={styles.searchFoodCtaPill}>
-                                      <Navigation
-                                        size={11}
-                                        color={COLORS.accentDeep}
-                                        strokeWidth={2}
-                                      />
-                                      <Text style={styles.searchFoodCtaText}>
-                                        Đi tới
-                                      </Text>
-                                    </View>
-                                  </TouchableOpacity>
-                                );
-                              })}
-                            </View>
-                          )}
-                        </>
-                      )}
-                    </ScrollView>
-                  </View>
-                </View>
-              </>
-            )}
-
-            {/* Quick Audio Player (when active) */}
-            {quickAudioSite && (
-              <View style={styles.quickAudioCard}>
-                <View style={styles.quickAudioInner}>
-                  <View style={styles.quickAudioHeader}>
-                    <View style={styles.quickAudioTitleWrap}>
-                      <Headphones
-                        size={13}
-                        color={COLORS.accentDeep}
-                        strokeWidth={2}
-                      />
-                      <Text style={styles.quickAudioEyebrow}>
-                        ĐANG PHÁT THUYẾT MINH
-                      </Text>
-                    </View>
-                    <TouchableOpacity
-                      onPress={handleCloseQuickAudio}
-                      style={styles.quickAudioCloseBtn}
-                    >
-                      <Text style={styles.quickAudioCloseText}>Đóng</Text>
-                    </TouchableOpacity>
-                  </View>
-                  <AudioGuidePlayer
-                    site={quickAudioSite}
-                    selectedLanguage={selectedLanguage}
-                    onLanguageChange={setSelectedLanguage}
-                    autoPlayOnOpen={true}
-                    compact={true}
-                  />
-                </View>
-              </View>
-            )}
-
-            {/* Main Explore Feed: Responsive 1/2/3 Column Grid across Mobile & Web */}
-            {exploreSection === 'sites' ? (
-              <FlatList
-                key={`sites-cols-${exploreColumns}`}
-                numColumns={exploreColumns}
-                columnWrapperStyle={
-                  exploreColumns > 1 ? styles.gridRow : undefined
-                }
-                data={nearbySitesWithMetrics}
-                keyExtractor={(item) => item.site.id}
-                renderItem={renderSiteItem}
-                ListHeaderComponent={exploreListHeader}
-                contentContainerStyle={[
-                  styles.listContent,
-                  isWideWeb && styles.listContentWide,
-                ]}
-                showsVerticalScrollIndicator={false}
-                keyboardShouldPersistTaps="handled"
-                ListEmptyComponent={
-                  <View style={styles.emptyBox}>
-                    <Text style={styles.emptyTitle}>
-                      Không tìm thấy địa điểm phù hợp
-                    </Text>
-                    <Text style={styles.emptySubtitle}>
-                      Hãy đặt lại bộ lọc để xem toàn bộ {catalogSites.length} di
-                      tích lịch sử TP.HCM.
-                    </Text>
-                    <TouchableOpacity
-                      activeOpacity={0.85}
-                      onPress={() => {
-                        setSearchRadiusMeters(0);
-                        setSelectedCategory('all');
-                        setSearchQuery('');
-                        setActiveCityId('ALL_HCM');
-                        setGpsStatus('Quận 1');
-                      }}
-                      style={styles.emptyResetBtn}
-                    >
-                      <Text style={styles.emptyResetBtnText}>
-                        Xem tất cả {catalogSites.length} di tích
-                      </Text>
-                    </TouchableOpacity>
-                  </View>
-                }
-              />
-            ) : (
-              <FlatList
-                key={`dining-cols-${exploreColumns}`}
-                numColumns={exploreColumns}
-                columnWrapperStyle={
-                  exploreColumns > 1 ? styles.gridRow : undefined
-                }
-                data={nearbyFeaturedRestaurants}
-                keyExtractor={(item) => item.restaurant.id}
-                ListHeaderComponent={exploreListHeader}
-                contentContainerStyle={[
-                  styles.listContent,
-                  isWideWeb && styles.listContentWide,
-                ]}
-                showsVerticalScrollIndicator={false}
-                keyboardShouldPersistTaps="handled"
-                renderItem={({ item: entry }) => {
-                  const useMoto = entry.distanceMeters > 3500;
-                  const etaLabel = useMoto
-                    ? `~${formatTravelDuration(
-                        estimateTravelSeconds(entry.distanceMeters, 'motorbike'),
-                        'motorbike'
-                      )}`
-                    : `~${formatWalkingDuration(entry.walkingSeconds)}`;
-                  return (
-                    <View
-                      style={
-                        exploreColumns > 1
-                          ? [
-                              styles.gridCell,
-                              {
-                                maxWidth: `${
-                                  100 / exploreColumns
-                                }%` as unknown as number,
-                              },
-                            ]
-                          : undefined
-                      }
-                    >
-                      <View
-                        style={[
-                          styles.diningFeedCard,
-                          exploreColumns > 1 && styles.diningFeedCardGrid,
-                        ]}
-                      >
-                        <TouchableOpacity
-                          activeOpacity={0.88}
-                          onPress={() => setSelectedSite(entry.parentSite)}
-                          style={styles.diningFeedTop}
-                        >
-                          <Image
-                            source={{
-                              uri:
-                                entry.restaurant.imageUrl ||
-                                'https://images.unsplash.com/photo-1504674900247-0877df9cc836?auto=format&fit=crop&w=600&q=80',
-                            }}
-                            style={styles.diningFeedThumb}
-                            resizeMode="cover"
-                          />
-                          <View style={styles.diningFeedInfo}>
-                            <View style={styles.diningFeedTitleRow}>
-                              <Text
-                                style={styles.diningFeedName}
-                                numberOfLines={1}
-                              >
-                                {entry.restaurant.name}
-                              </Text>
-                              <View style={styles.diningFeedRatingPill}>
-                                <Star
-                                  size={11}
-                                  color={COLORS.amberStar}
-                                  fill={COLORS.amberStar}
-                                />
-                                <Text style={styles.diningFeedRatingText}>
-                                  {(entry.restaurant.rating ?? 4.5).toFixed(1)}
-                                </Text>
-                              </View>
-                            </View>
-                            <Text
-                              style={styles.diningFeedCuisine}
-                              numberOfLines={1}
-                            >
-                              {entry.restaurant.cuisine}
-                              {entry.restaurant.priceRange
-                                ? ` · ${entry.restaurant.priceRange}`
-                                : ''}
-                            </Text>
-                            <Text
-                              style={styles.diningFeedNearSite}
-                              numberOfLines={1}
-                            >
-                              Gần {entry.parentName}
-                            </Text>
-                          </View>
-                        </TouchableOpacity>
-
-                        <View style={styles.diningFeedFooter}>
-                          <View style={styles.diningFeedDistWrap}>
-                            {useMoto ? (
-                              <Bike
-                                size={12.5}
-                                color={COLORS.accentDeep}
-                                strokeWidth={2}
-                              />
-                            ) : (
-                              <Footprints
-                                size={12}
-                                color={COLORS.accentDeep}
-                                strokeWidth={2}
-                              />
-                            )}
-                            <Text
-                              style={styles.diningFeedDistText}
-                              numberOfLines={1}
-                            >
-                              {etaLabel} ({formatDistance(entry.distanceMeters)})
-                            </Text>
-                          </View>
-
-                          <TouchableOpacity
-                            activeOpacity={0.85}
-                            onPress={() =>
-                              handleNavigateToRestaurant(
-                                entry.restaurant,
-                                entry.parentSite
-                              )
-                            }
-                            style={styles.diningFeedGoBtn}
-                          >
-                            <Navigation
-                              size={12}
-                              color={COLORS.onAccent}
-                              strokeWidth={2.2}
-                            />
-                            <Text style={styles.diningFeedGoText}>
-                              Chỉ đường
-                            </Text>
-                          </TouchableOpacity>
-                        </View>
-                      </View>
-                    </View>
-                  );
-                }}
-                ListEmptyComponent={
-                  <View style={styles.emptyBox}>
-                    <Text style={styles.emptyTitle}>
-                      Chưa có quán ăn trong khu vực lọc
-                    </Text>
-                    <Text style={styles.emptySubtitle}>
-                      Hãy mở rộng bán kính hoặc xóa từ khóa tìm kiếm.
-                    </Text>
-                  </View>
-                }
-              />
-            )}
-          </View>
         )}
 
-        {/* Keep-Alive 3D Map Layer: giữ WebGL sống liên tục, chuyển tab Bản đồ tức thì (<16ms, không tải lại!) */}
-        {isMapMounted && (
-          <View
-            pointerEvents={activeTab === 'map' ? 'auto' : 'none'}
+        {/* Floating Quick Return Pill when Admin/Editor previews Guest Map */}
+        {isAdminUser && adminPreviewAsUser && (
+          <TouchableOpacity
+            activeOpacity={0.88}
+            onPress={() => {
+              setAdminPreviewAsUser(false);
+              triggerHaptic('selection');
+            }}
             style={[
-              styles.mapTabKeepAlive,
-              activeTab !== 'map' && styles.mapTabKeepAliveHidden,
+              styles.returnAdminPill,
+              {
+                bottom: isWideWeb ? 20 : safeBottom + 86,
+              },
+            ]}
+            accessibilityLabel="Quay lại giao diện Admin Studio"
+          >
+            <ShieldCheck size={14} color={COLORS.onAccent} />
+            <Text style={styles.returnAdminPillText}>
+              Quay lại Admin Studio
+            </Text>
+          </TouchableOpacity>
+        )}
+
+        {/* Toast Notification */}
+        {toastMessage && (
+          <View
+            pointerEvents="none"
+            style={[
+              styles.toastWrap,
+              {
+                bottom: isWideWeb ? 24 : safeBottom + 88,
+              },
             ]}
           >
-            {activeTab === 'map' && quickAudioSite && (
-              <View style={styles.mapQuickAudioOverlay}>
-                <View style={styles.quickAudioHeader}>
-                  <View style={styles.quickAudioTitleWrap}>
-                    <Volume2 size={13} color={COLORS.accent} />
-                    <Text style={styles.quickAudioEyebrow}>
-                      THUYẾT MINH KHI ĐẾN NƠI
-                    </Text>
+            <View style={styles.toastPill}>
+              <Check size={14} color={COLORS.accent} strokeWidth={2.8} />
+              <Text style={styles.toastText} numberOfLines={2}>
+                {toastMessage}
+              </Text>
+            </View>
+          </View>
+        )}
+      </View>
+
+      {/* Journey & Badges / Leaderboard Modal (Apple Flat Sheet / Centered Dialog · 5 Languages) */}
+      {(() => {
+        const subModalCopy = {
+          vi: { journey: 'Hành trình', ranking: 'Xếp hạng', close: 'Đóng' },
+          en: { journey: 'Journey', ranking: 'Leaderboard', close: 'Close' },
+          fr: { journey: 'Parcours', ranking: 'Classement', close: 'Fermer' },
+          zh: { journey: '行程', ranking: '排行榜', close: '关闭' },
+          ja: { journey: '履歴', ranking: 'ランキング', close: '閉じる' },
+        }[selectedLanguage];
+        return (
+          <Modal
+            visible={avatarSubModal !== null}
+            transparent={isWideWeb}
+            animationType={isWideWeb ? 'fade' : 'slide'}
+            presentationStyle={isWideWeb ? undefined : 'pageSheet'}
+            onRequestClose={() => setAvatarSubModal(null)}
+          >
+            <View
+              style={
+                isWideWeb
+                  ? {
+                      flex: 1,
+                      backgroundColor: 'rgba(15, 23, 20, 0.42)',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      padding: 20,
+                      ...(Platform.OS === 'web'
+                        ? ({
+                            backdropFilter: 'blur(8px)',
+                            WebkitBackdropFilter: 'blur(8px)',
+                          } as object)
+                        : {}),
+                    }
+                  : {
+                      flex: 1,
+                      backgroundColor: COLORS.surface,
+                      paddingTop: Platform.OS === 'web' ? 0 : safeTop,
+                    }
+              }
+            >
+              {isWideWeb && (
+                <Pressable
+                  style={StyleSheet.absoluteFill}
+                  onPress={() => setAvatarSubModal(null)}
+                  accessibilityLabel={subModalCopy.close}
+                />
+              )}
+              <View
+                style={
+                  isWideWeb
+                    ? {
+                        width: '100%',
+                        maxWidth: 560,
+                        height: '86%',
+                        maxHeight: 760,
+                        borderRadius: 24,
+                        backgroundColor: COLORS.surface,
+                        borderWidth: 1,
+                        borderColor: COLORS.border,
+                        overflow: 'hidden',
+                        ...SHADOWS.floating,
+                      }
+                    : { flex: 1, backgroundColor: COLORS.surface }
+                }
+              >
+                <View
+                  style={{
+                    flexDirection: 'row',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    paddingHorizontal: 18,
+                    paddingVertical: 12,
+                    borderBottomWidth: 1,
+                    borderBottomColor: COLORS.hairline,
+                    backgroundColor: COLORS.surface,
+                    gap: 12,
+                  }}
+                >
+                  <View
+                    style={{
+                      flex: 1,
+                      flexDirection: 'row',
+                      backgroundColor: COLORS.surfaceMuted,
+                      borderRadius: 11,
+                      padding: 3,
+                      gap: 3,
+                      maxWidth: 260,
+                    }}
+                  >
+                    <TouchableOpacity
+                      activeOpacity={0.8}
+                      onPress={() => setAvatarSubModal('journey')}
+                      style={{
+                        flex: 1,
+                        alignItems: 'center',
+                        paddingVertical: 6.5,
+                        borderRadius: 8.5,
+                        backgroundColor:
+                          avatarSubModal === 'journey'
+                            ? COLORS.surface
+                            : 'transparent',
+                        ...(avatarSubModal === 'journey' ? SHADOWS.card : {}),
+                      }}
+                    >
+                      <Text
+                        style={{
+                          fontSize: 13,
+                          fontWeight:
+                            avatarSubModal === 'journey' ? '700' : '600',
+                          color:
+                            avatarSubModal === 'journey'
+                              ? COLORS.ink
+                              : COLORS.inkMuted,
+                        }}
+                        numberOfLines={1}
+                      >
+                        {subModalCopy.journey}
+                      </Text>
+                    </TouchableOpacity>
+
+                    <TouchableOpacity
+                      activeOpacity={0.8}
+                      onPress={() => setAvatarSubModal('ranking')}
+                      style={{
+                        flex: 1,
+                        alignItems: 'center',
+                        paddingVertical: 6.5,
+                        borderRadius: 8.5,
+                        backgroundColor:
+                          avatarSubModal === 'ranking'
+                            ? COLORS.surface
+                            : 'transparent',
+                        ...(avatarSubModal === 'ranking' ? SHADOWS.card : {}),
+                      }}
+                    >
+                      <Text
+                        style={{
+                          fontSize: 13,
+                          fontWeight:
+                            avatarSubModal === 'ranking' ? '700' : '600',
+                          color:
+                            avatarSubModal === 'ranking'
+                              ? COLORS.ink
+                              : COLORS.inkMuted,
+                        }}
+                        numberOfLines={1}
+                      >
+                        {subModalCopy.ranking}
+                      </Text>
+                    </TouchableOpacity>
                   </View>
-                  <TouchableOpacity onPress={handleCloseQuickAudio}>
-                    <Text style={styles.quickAudioCloseText}>Đóng</Text>
+
+                  <TouchableOpacity
+                    activeOpacity={0.78}
+                    onPress={() => setAvatarSubModal(null)}
+                    style={{
+                      width: 32,
+                      height: 32,
+                      borderRadius: 16,
+                      backgroundColor: COLORS.surfaceMuted,
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                    }}
+                    accessibilityLabel={subModalCopy.close}
+                  >
+                    <X size={16} color={COLORS.inkSecondary} strokeWidth={2.2} />
                   </TouchableOpacity>
                 </View>
-                <AudioGuidePlayer
-                  site={quickAudioSite}
-                  selectedLanguage={selectedLanguage}
-                  onLanguageChange={setSelectedLanguage}
-                  autoPlayOnOpen={true}
-                  compact={true}
-                />
+
+                <View style={{ flex: 1 }}>
+                  <JourneyAndRankingView
+                    viewMode={avatarSubModal === 'ranking' ? 'ranking' : 'journey'}
+                    records={authState.isAuthenticated ? visitedRecords : []}
+                    allSites={catalogSites}
+                    userLocation={userLocation}
+                    selectedLanguage={selectedLanguage}
+                    authState={authState}
+                    isSyncing={isSyncingCloud}
+                    onSelectSiteById={(siteId) => {
+                      const target = catalogSites.find((s) => s.id === siteId);
+                      if (target) {
+                        setAvatarSubModal(null);
+                        handleFocusSiteOnMap(target, false);
+                      }
+                    }}
+                    onOpenReviewsForSite={(siteId) => {
+                      const target = catalogSites.find((s) => s.id === siteId);
+                      if (target) {
+                        setAvatarSubModal(null);
+                        setSelectedSiteInitialTab('reviews');
+                        setSelectedSite(target);
+                      }
+                    }}
+                    onOpenCaptureForSite={(siteId) => {
+                      const target = catalogSites.find((s) => s.id === siteId);
+                      if (target) {
+                        setAvatarSubModal(null);
+                        handleRequestPhotoCheckIn(target);
+                      }
+                    }}
+                    onOpenAuthModal={() => {
+                      setAvatarSubModal(null);
+                      setAuthModalVisible(true);
+                    }}
+                  />
+                </View>
               </View>
-            )}
-
-            <MapExplorer
-              isVisible={activeTab === 'map'}
-              userLocation={userLocation}
-              userHeading={userHeading}
-              sites={mapSites}
-              selectedSiteId={selectedSite?.id || activeRoute?.targetId}
-              visitedRecords={visitedRecords}
-              selectedLanguage={selectedLanguage}
-              activeRoute={activeRoute}
-              travelMode={travelMode}
-              onChangeTravelMode={handleChangeTravelMode}
-              isRoutingLoading={isRoutingLoading}
-              activeWalkSeconds={activeWalkSeconds}
-              isSimulatingWalk={isSimulatingWalk}
-              searchRadiusMeters={searchRadiusMeters}
-              focusHcmcOnly={focusHcmcOnly}
-              onToggleFocusHcmcOnly={handleToggleFocusHcmcOnly}
-              onSelectSite={setSelectedSite}
-              onStartRouteToSite={handleStartNavigationToSite}
-              onStartRouteToRestaurant={handleNavigateToRestaurant}
-              onSimulateWalkAlongRoute={handleSimulateWalkAlongRoute}
-              onFinishWalkAndCheckIn={handleFinishWalkAndCheckIn}
-              onCancelRoute={handleCancelRoute}
-              onDetectRealGps={handleDetectRealGps}
-              onMoveUserLocation={handleMoveUserLocation}
-            />
-          </View>
-        )}
-
-        {activeTab === 'journey' && (
-          <View style={styles.tabContainer}>
-            <JourneyAndRankingView
-              viewMode="journey"
-              records={visitedRecords}
-              allSites={catalogSites}
-              userLocation={userLocation}
-              selectedLanguage={selectedLanguage}
-              authState={authState}
-              isSyncing={isSyncingCloud}
-              onSelectSiteById={(siteId) => {
-                const target = catalogSites.find((s) => s.id === siteId);
-                if (target) {
-                  setSelectedSiteInitialTab('overview');
-                  setSelectedSite(target);
-                }
-              }}
-              onOpenReviewsForSite={(siteId) => {
-                const target = catalogSites.find((s) => s.id === siteId);
-                if (target) {
-                  setSelectedSiteInitialTab('reviews');
-                  setSelectedSite(target);
-                }
-              }}
-              onOpenCaptureForSite={(siteId) => {
-                const target = catalogSites.find((s) => s.id === siteId);
-                if (target) handleRequestPhotoCheckIn(target);
-              }}
-              onOpenAuthModal={() => setAuthModalVisible(true)}
-            />
-          </View>
-        )}
-
-        {activeTab === 'ranking' && (
-          <View style={styles.tabContainer}>
-            <JourneyAndRankingView
-              viewMode="ranking"
-              records={visitedRecords}
-              allSites={catalogSites}
-              userLocation={userLocation}
-              selectedLanguage={selectedLanguage}
-              authState={authState}
-              isSyncing={isSyncingCloud}
-              onSelectSiteById={(siteId) => {
-                const target = catalogSites.find((s) => s.id === siteId);
-                if (target) {
-                  setSelectedSiteInitialTab('overview');
-                  setSelectedSite(target);
-                }
-              }}
-              onOpenReviewsForSite={(siteId) => {
-                const target = catalogSites.find((s) => s.id === siteId);
-                if (target) {
-                  setSelectedSiteInitialTab('reviews');
-                  setSelectedSite(target);
-                }
-              }}
-              onOpenCaptureForSite={(siteId) => {
-                const target = catalogSites.find((s) => s.id === siteId);
-                if (target) handleRequestPhotoCheckIn(target);
-              }}
-              onOpenAuthModal={() => setAuthModalVisible(true)}
-            />
-          </View>
-        )}
-      </View>
-
-      {/* Nút nổi quay lại Admin Studio khi Admin đang xem thử chế độ Du khách */}
-      {isAdminUser && adminPreviewAsUser && (
-        <TouchableOpacity
-          activeOpacity={0.88}
-          onPress={() => {
-            setAdminPreviewAsUser(false);
-            triggerHaptic('selection');
-          }}
-          style={[
-            styles.returnAdminPill,
-            { bottom: Math.max(insets.bottom, 8) + 68 },
-          ]}
-          accessibilityLabel="Quay lại giao diện Admin Studio"
-        >
-          <ShieldCheck size={14} color={COLORS.onAccent} />
-          <Text style={styles.returnAdminPillText}>Quay lại Admin Studio</Text>
-        </TouchableOpacity>
-      )}
-
-      {/* Toast Notification */}
-      {toastMessage && (
-        <View
-          pointerEvents="none"
-          style={[
-            styles.toastWrap,
-            { bottom: Math.max(insets.bottom, 8) + 66 },
-          ]}
-        >
-          <View style={styles.toastPill}>
-            <Check size={14} color={COLORS.accent} strokeWidth={2.8} />
-            <Text style={styles.toastText} numberOfLines={2}>
-              {toastMessage}
-            </Text>
-          </View>
-        </View>
-      )}
-
-      {/* Clean Editorial Bottom Tab Bar */}
-      <View
-        style={[
-          styles.tabBar,
-          { paddingBottom: Math.max(insets.bottom, 8) },
-        ]}
-      >
-        <TouchableOpacity
-          activeOpacity={0.8}
-          onPress={() => {
-            setActiveTab('explore');
-            triggerHaptic('selection');
-          }}
-          style={styles.tabItem}
-          accessibilityRole="tab"
-          accessibilityState={{ selected: activeTab === 'explore' }}
-        >
-          {activeTab === 'explore' && <View style={styles.tabActiveBar} />}
-          <Compass
-            size={21}
-            strokeWidth={activeTab === 'explore' ? 2.3 : 1.7}
-            color={activeTab === 'explore' ? COLORS.accent : COLORS.inkMuted}
-          />
-          <Text
-            style={[
-              styles.tabLabel,
-              activeTab === 'explore' && styles.tabLabelActive,
-            ]}
-          >
-            Khám phá
-          </Text>
-        </TouchableOpacity>
-
-        <TouchableOpacity
-          activeOpacity={0.8}
-          onPress={() => {
-            setActiveTab('map');
-            triggerHaptic('selection');
-          }}
-          style={styles.tabItem}
-          accessibilityRole="tab"
-          accessibilityState={{ selected: activeTab === 'map' }}
-        >
-          {activeTab === 'map' && <View style={styles.tabActiveBar} />}
-          <View style={styles.tabIconBox}>
-            {activeRoute ? (
-              <Navigation
-                size={21}
-                strokeWidth={2.3}
-                color={COLORS.accent}
-              />
-            ) : (
-              <MapIcon
-                size={21}
-                strokeWidth={activeTab === 'map' ? 2.3 : 1.7}
-                color={activeTab === 'map' ? COLORS.accent : COLORS.inkMuted}
-              />
-            )}
-            {activeRoute && <View style={styles.routeActiveDot} />}
-          </View>
-          <Text
-            style={[
-              styles.tabLabel,
-              activeTab === 'map' && styles.tabLabelActive,
-            ]}
-          >
-            Bản đồ
-          </Text>
-        </TouchableOpacity>
-
-        <TouchableOpacity
-          activeOpacity={0.8}
-          onPress={() => {
-            setActiveTab('journey');
-            triggerHaptic('selection');
-          }}
-          style={styles.tabItem}
-          accessibilityRole="tab"
-          accessibilityState={{ selected: activeTab === 'journey' }}
-        >
-          {activeTab === 'journey' && <View style={styles.tabActiveBar} />}
-          <View style={styles.tabIconBox}>
-            <BookOpen
-              size={21}
-              strokeWidth={activeTab === 'journey' ? 2.3 : 1.7}
-              color={activeTab === 'journey' ? COLORS.accent : COLORS.inkMuted}
-            />
-            {visitedRecords.length > 0 && (
-              <View style={styles.journeyBadge}>
-                <Text style={styles.journeyBadgeText}>
-                  {visitedRecords.length}
-                </Text>
-              </View>
-            )}
-          </View>
-          <Text
-            style={[
-              styles.tabLabel,
-              activeTab === 'journey' && styles.tabLabelActive,
-            ]}
-          >
-            Hành trình
-          </Text>
-        </TouchableOpacity>
-
-        <TouchableOpacity
-          activeOpacity={0.8}
-          onPress={() => {
-            setActiveTab('ranking');
-            triggerHaptic('selection');
-          }}
-          style={styles.tabItem}
-          accessibilityRole="tab"
-          accessibilityState={{ selected: activeTab === 'ranking' }}
-        >
-          {activeTab === 'ranking' && <View style={styles.tabActiveBar} />}
-          <Trophy
-            size={21}
-            strokeWidth={activeTab === 'ranking' ? 2.3 : 1.7}
-            color={activeTab === 'ranking' ? COLORS.accent : COLORS.inkMuted}
-          />
-          <Text
-            style={[
-              styles.tabLabel,
-              activeTab === 'ranking' && styles.tabLabelActive,
-            ]}
-          >
-            Xếp hạng
-          </Text>
-        </TouchableOpacity>
-      </View>
-        </>
-      )}
+            </View>
+          </Modal>
+        );
+      })()}
 
       {/* Proactive Weather Alert Banner for Saved Tours (Web + Mobile) */}
       {proactiveTourAlert && authState.isAuthenticated && !smartTourVisible && (
@@ -3326,378 +2734,460 @@ function SmartHeritageAppContent() {
         </TouchableOpacity>
       </Modal>
 
-      {/* Live Weather Detail Bottom Sheet (opened from Header Weather Pill on Map or any tab) */}
-      <Modal
-        visible={weatherSheetVisible}
-        transparent
-        animationType="fade"
-        onRequestClose={() => setWeatherSheetVisible(false)}
-      >
-        <TouchableOpacity
-          activeOpacity={1}
-          onPress={() => setWeatherSheetVisible(false)}
-          style={styles.sheetBackdrop}
-        >
-          <TouchableOpacity
-            activeOpacity={1}
-            onPress={() => {}}
-            style={[
-              styles.sheetCard,
-              { paddingBottom: Math.max(insets.bottom, 16) + 8 },
-            ]}
+      {/* Live Weather Detail Sheet (Apple Flat Sheet + Swipe-Down + 5 Languages) */}
+      {(() => {
+        const wCopy = {
+          vi: {
+            title: 'Thời tiết',
+            feelsLike: 'Cảm giác',
+            humidity: 'Độ ẩm',
+            rain: 'Mưa',
+            wind: 'Gió',
+            planCta: 'Lập lịch trình theo thời tiết này',
+            loading: 'Đang cập nhật thời tiết…',
+            close: 'Đóng',
+          },
+          en: {
+            title: 'Weather',
+            feelsLike: 'Feels like',
+            humidity: 'Humidity',
+            rain: 'Rain',
+            wind: 'Wind',
+            planCta: 'Plan a tour for this weather',
+            loading: 'Updating live weather…',
+            close: 'Close',
+          },
+          fr: {
+            title: 'Météo',
+            feelsLike: 'Ressenti',
+            humidity: 'Humidité',
+            rain: 'Pluie',
+            wind: 'Vent',
+            planCta: 'Créer un itinéraire adapté',
+            loading: 'Mise à jour météo…',
+            close: 'Fermer',
+          },
+          zh: {
+            title: '实时天气',
+            feelsLike: '体感',
+            humidity: '湿度',
+            rain: '降雨',
+            wind: '风速',
+            planCta: '按当前天气规划行程',
+            loading: '正在更新天气…',
+            close: '关闭',
+          },
+          ja: {
+            title: '天気',
+            feelsLike: '体感',
+            humidity: '湿度',
+            rain: '降水',
+            wind: '風速',
+            planCta: 'この天気に合うルートを作成',
+            loading: '天気を取得中…',
+            close: '閉じる',
+          },
+        }[selectedLanguage];
+
+        return (
+          <Modal
+            visible={weatherSheetVisible}
+            transparent
+            animationType={isWideWeb ? 'fade' : 'slide'}
+            onRequestClose={() => setWeatherSheetVisible(false)}
           >
-            <View style={styles.sheetHandle} />
-            <View style={styles.sheetHeader}>
-              <Text style={styles.sheetTitle}>Thời tiết trực tiếp</Text>
-              <TouchableOpacity
+            <View
+              style={{
+                flex: 1,
+                backgroundColor: 'rgba(15, 23, 20, 0.36)',
+                justifyContent: isWideWeb ? 'center' : 'flex-end',
+                alignItems: isWideWeb ? 'center' : 'stretch',
+                padding: isWideWeb ? 20 : 0,
+                ...(Platform.OS === 'web'
+                  ? ({
+                      backdropFilter: 'blur(8px)',
+                      WebkitBackdropFilter: 'blur(8px)',
+                    } as object)
+                  : {}),
+              }}
+            >
+              <Pressable
+                style={StyleSheet.absoluteFill}
                 onPress={() => setWeatherSheetVisible(false)}
-                style={styles.sheetCloseBtn}
+                accessibilityLabel={wCopy.close}
+              />
+
+              <Animated.View
+                style={[
+                  {
+                    backgroundColor: COLORS.surface,
+                    width: '100%',
+                    maxWidth: isWideWeb ? 420 : undefined,
+                    borderRadius: isWideWeb ? 24 : 0,
+                    borderTopLeftRadius: 24,
+                    borderTopRightRadius: 24,
+                    overflow: 'hidden',
+                    paddingBottom: isWideWeb
+                      ? 20
+                      : Math.max(insets.bottom, 14) + 6,
+                    ...SHADOWS.floating,
+                  },
+                  !isWideWeb && weatherSheetDrag.animatedSheetStyle,
+                ]}
               >
-                <X size={18} color={COLORS.inkSecondary} />
-              </TouchableOpacity>
-            </View>
+                {!isWideWeb && (
+                  <View
+                    {...weatherSheetDrag.panHandlers}
+                    style={[
+                      { alignItems: 'center', paddingTop: 10, paddingBottom: 6 },
+                      weatherSheetDrag.grabberWebStyle,
+                    ]}
+                    accessibilityRole="adjustable"
+                    accessibilityLabel={wCopy.close}
+                  >
+                    <View style={styles.sheetHandle} />
+                  </View>
+                )}
 
-            {weather ? (
-              <View style={styles.weatherSheetBody}>
-                <View style={styles.weatherSheetTop}>
-                  <View>
-                    <Text style={styles.weatherSheetTemp}>
-                      {Math.round(weather.temperatureC)}°C
-                    </Text>
-                    <Text style={styles.weatherSheetCond}>
-                      {weather.conditionLabelVi} · Cảm giác{' '}
-                      {Math.round(weather.apparentTemperatureC)}°C
-                    </Text>
-                    <Text style={styles.weatherSheetLoc}>{activeCityLabel}</Text>
-                  </View>
-                  <View style={styles.weatherSheetLivePill}>
-                    <View style={styles.gpsDot} />
-                    <Text style={styles.weatherSheetLiveText}>
-                      Tự động cập nhật
-                    </Text>
-                  </View>
+                <View
+                  style={{
+                    flexDirection: 'row',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    paddingHorizontal: 20,
+                    paddingTop: isWideWeb ? 16 : 6,
+                    paddingBottom: 12,
+                    borderBottomWidth: 1,
+                    borderBottomColor: COLORS.hairline,
+                  }}
+                >
+                  <Text
+                    style={{
+                      fontSize: 17,
+                      fontWeight: '700',
+                      color: COLORS.ink,
+                      letterSpacing: -0.3,
+                    }}
+                  >
+                    {wCopy.title}
+                  </Text>
+                  <TouchableOpacity
+                    onPress={() => setWeatherSheetVisible(false)}
+                    style={{
+                      width: 32,
+                      height: 32,
+                      borderRadius: 16,
+                      backgroundColor: COLORS.surfaceMuted,
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                    }}
+                    accessibilityLabel={wCopy.close}
+                  >
+                    <X size={16} color={COLORS.inkSecondary} strokeWidth={2.2} />
+                  </TouchableOpacity>
                 </View>
 
-                <View style={styles.weatherSheetMetrics}>
-                  <View style={styles.weatherSheetMetricBox}>
-                    <Droplets size={15} color={COLORS.gpsBlue} />
-                    <Text style={styles.weatherSheetMetricVal}>
-                      {weather.humidityPercent}%
-                    </Text>
-                    <Text style={styles.weatherSheetMetricLbl}>Độ ẩm</Text>
-                  </View>
-                  <View style={styles.weatherSheetMetricBox}>
-                    <Umbrella size={15} color={COLORS.accent} />
-                    <Text style={styles.weatherSheetMetricVal}>
-                      {weather.rainProbabilityPercent}%
-                    </Text>
-                    <Text style={styles.weatherSheetMetricLbl}>
-                      Khả năng mưa
-                    </Text>
-                  </View>
-                  <View style={styles.weatherSheetMetricBox}>
-                    <Wind size={15} color={COLORS.inkSecondary} />
-                    <Text style={styles.weatherSheetMetricVal}>
-                      {weather.windSpeedKmh} km/h
-                    </Text>
-                    <Text style={styles.weatherSheetMetricLbl}>Gió</Text>
-                  </View>
-                </View>
-
-                {weather.hourlyPreview.length > 0 && (
-                  <View style={styles.weatherSheetHourlyRow}>
-                    {weather.hourlyPreview.map((slot, idx) => (
+                <View style={{ paddingHorizontal: 20, paddingTop: 16, gap: 16 }}>
+                  {weather ? (
+                    <>
                       <View
-                        key={`${slot.isoTime}-${idx}`}
-                        style={styles.weatherSheetHourlyCell}
+                        style={{
+                          flexDirection: 'row',
+                          alignItems: 'flex-end',
+                          justifyContent: 'space-between',
+                        }}
                       >
-                        <Text style={styles.weatherSheetHourlyTime}>
-                          {slot.hourLabel}
-                        </Text>
-                        <Text style={styles.weatherSheetHourlyTemp}>
-                          {slot.temperatureC}°
-                        </Text>
-                        <Text style={styles.weatherSheetHourlyRain}>
-                          {slot.rainProbabilityPercent}% mưa
+                        <View style={{ gap: 2 }}>
+                          <Text
+                            style={{
+                              fontSize: 38,
+                              fontWeight: '800',
+                              letterSpacing: -1.2,
+                              color: COLORS.ink,
+                              fontVariant: ['tabular-nums'],
+                            }}
+                          >
+                            {Math.round(weather.temperatureC)}°C
+                          </Text>
+                          <Text
+                            style={{
+                              fontSize: 13.5,
+                              color: COLORS.inkSecondary,
+                            }}
+                          >
+                            {selectedLanguage === 'vi'
+                              ? `${weather.conditionLabelVi} · `
+                              : ''}
+                            {wCopy.feelsLike}{' '}
+                            {Math.round(weather.apparentTemperatureC)}°C
+                          </Text>
+                        </View>
+                        <Text
+                          style={{
+                            fontSize: 13,
+                            fontWeight: '600',
+                            color: COLORS.inkMuted,
+                          }}
+                        >
+                          {activeCityLabel}
                         </Text>
                       </View>
-                    ))}
-                  </View>
-                )}
 
-                <View style={styles.weatherSheetAdviceCard}>
-                  <Compass size={15} color={COLORS.accentDeep} strokeWidth={2} />
-                  <View style={{ flex: 1, gap: 2 }}>
-                    <Text style={styles.weatherSheetAdviceTitle}>
-                      {weather.aiTourAdvice.headlineVi}
-                    </Text>
-                    <Text style={styles.weatherSheetAdviceDesc}>
-                      {weather.aiTourAdvice.detailVi}
-                    </Text>
-                  </View>
-                </View>
-
-                <TouchableOpacity
-                  activeOpacity={0.85}
-                  onPress={() => {
-                    setWeatherSheetVisible(false);
-                    handleRequestOpenSmartTour();
-                  }}
-                  style={styles.sheetApplyBtn}
-                >
-                  <Text style={styles.sheetApplyText}>
-                    Lập lịch trình theo thời tiết này
-                  </Text>
-                </TouchableOpacity>
-              </View>
-            ) : (
-              <Text style={styles.weatherSheetCond}>
-                Đang tự động cập nhật dữ liệu thời tiết…
-              </Text>
-            )}
-          </TouchableOpacity>
-        </TouchableOpacity>
-      </Modal>
-
-      {/* Redesigned Floating ☰ Menu Popover (Account · Language Dropdown · Auto Audio Switch · GPS) */}
-      <Modal
-        visible={menuPopoverVisible}
-        transparent
-        animationType="fade"
-        onRequestClose={() => setMenuPopoverVisible(false)}
-      >
-        <TouchableOpacity
-          activeOpacity={1}
-          onPress={() => setMenuPopoverVisible(false)}
-          style={styles.menuBackdrop}
-        >
-          <TouchableOpacity
-            activeOpacity={1}
-            onPress={() => {}}
-            style={[
-              styles.menuPopoverCard,
-              {
-                marginTop: Math.max(insets.top, 8) + 56,
-              },
-              isWideWeb && styles.menuPopoverCardWide,
-            ]}
-          >
-            {/* Block 1: Account Profile Card */}
-            <View style={styles.menuProfileBlock}>
-              <View style={styles.menuProfileLeft}>
-                <View
-                  style={[
-                    styles.menuAvatarCircle,
-                    authState.isAuthenticated && styles.menuAvatarCircleOnline,
-                  ]}
-                >
-                  <User
-                    size={18}
-                    color={COLORS.accentDeep}
-                    strokeWidth={2}
-                  />
-                </View>
-                <View style={styles.menuProfileTextCol}>
-                  <Text style={styles.menuProfileName} numberOfLines={1}>
-                    {authState.isAuthenticated
-                      ? authState.profile?.display_name || 'Thành viên'
-                      : 'Chế độ Khách'}
-                  </Text>
-                  <Text style={styles.menuProfileSub} numberOfLines={1}>
-                    {authState.isAuthenticated
-                      ? authState.profile?.email || 'Đã bật đồng bộ Cloud'
-                      : 'Đăng nhập để đồng bộ hành trình'}
-                  </Text>
-                </View>
-              </View>
-
-              <TouchableOpacity
-                activeOpacity={0.85}
-                onPress={() => {
-                  setMenuPopoverVisible(false);
-                  setAuthModalVisible(true);
-                }}
-                style={styles.menuAuthBtn}
-              >
-                <Text style={styles.menuAuthBtnText}>
-                  {authState.isAuthenticated ? 'Quản lý' : 'Đăng nhập'}
-                </Text>
-              </TouchableOpacity>
-            </View>
-
-            {/* Block 2: Grouped Settings Rows */}
-            <View style={styles.menuSettingsGroup}>
-              {/* 2.1 Language Accordion Dropdown */}
-              <View style={styles.menuRowBlock}>
-                <TouchableOpacity
-                  activeOpacity={0.78}
-                  onPress={() => setMenuLangExpanded((prev) => !prev)}
-                  style={styles.menuRowTouchable}
-                >
-                  <View style={styles.menuRowLeft}>
-                    <View style={styles.menuRowIconBox}>
-                      <Globe
-                        size={15}
-                        color={COLORS.accentDeep}
-                        strokeWidth={2}
-                      />
-                    </View>
-                    <View style={styles.menuRowTextCol}>
-                      <Text style={styles.menuRowTitle}>
-                        Ngôn ngữ thuyết minh
-                      </Text>
-                      <Text style={styles.menuRowSub}>
-                        {currentLangMeta.nativeLabel} (
-                        {currentLangMeta.code.toUpperCase()})
-                      </Text>
-                    </View>
-                  </View>
-                  <ChevronDown
-                    size={16}
-                    color={COLORS.inkSecondary}
-                    strokeWidth={2}
-                    style={
-                      menuLangExpanded
-                        ? { transform: [{ rotate: '180deg' }] }
-                        : undefined
-                    }
-                  />
-                </TouchableOpacity>
-
-                {menuLangExpanded && (
-                  <View style={styles.menuLangList}>
-                    {SUPPORTED_LANGUAGES.map((lang) => {
-                      const active = selectedLanguage === lang.code;
-                      return (
-                        <TouchableOpacity
-                          key={lang.code}
-                          activeOpacity={0.78}
-                          onPress={() => {
-                            setSelectedLanguage(lang.code);
-                            setMenuLangExpanded(false);
-                            triggerHaptic('selection');
+                      {/* Flat 3-Column Metrics Strip */}
+                      <View
+                        style={{
+                          flexDirection: 'row',
+                          backgroundColor: COLORS.bg,
+                          borderRadius: 16,
+                          paddingVertical: 12,
+                        }}
+                      >
+                        <View
+                          style={{
+                            flex: 1,
+                            alignItems: 'center',
+                            gap: 3,
                           }}
-                          style={[
-                            styles.menuLangOption,
-                            active && styles.menuLangOptionActive,
-                          ]}
                         >
-                          <View style={styles.menuLangOptionLeft}>
-                            <Text
-                              style={[
-                                styles.menuLangNative,
-                                active && styles.menuLangNativeActive,
-                              ]}
+                          <Droplets size={15} color={COLORS.gpsBlue} />
+                          <Text
+                            style={{
+                              fontSize: 14,
+                              fontWeight: '700',
+                              color: COLORS.ink,
+                              fontVariant: ['tabular-nums'],
+                            }}
+                          >
+                            {weather.humidityPercent}%
+                          </Text>
+                          <Text style={{ fontSize: 11.5, color: COLORS.inkMuted }}>
+                            {wCopy.humidity}
+                          </Text>
+                        </View>
+                        <View
+                          style={{
+                            width: 1,
+                            backgroundColor: COLORS.hairline,
+                            marginVertical: 4,
+                          }}
+                        />
+                        <View
+                          style={{
+                            flex: 1,
+                            alignItems: 'center',
+                            gap: 3,
+                          }}
+                        >
+                          <Umbrella size={15} color={COLORS.accentDeep} />
+                          <Text
+                            style={{
+                              fontSize: 14,
+                              fontWeight: '700',
+                              color: COLORS.ink,
+                              fontVariant: ['tabular-nums'],
+                            }}
+                          >
+                            {weather.rainProbabilityPercent}%
+                          </Text>
+                          <Text style={{ fontSize: 11.5, color: COLORS.inkMuted }}>
+                            {wCopy.rain}
+                          </Text>
+                        </View>
+                        <View
+                          style={{
+                            width: 1,
+                            backgroundColor: COLORS.hairline,
+                            marginVertical: 4,
+                          }}
+                        />
+                        <View
+                          style={{
+                            flex: 1,
+                            alignItems: 'center',
+                            gap: 3,
+                          }}
+                        >
+                          <Wind size={15} color={COLORS.inkSecondary} />
+                          <Text
+                            style={{
+                              fontSize: 14,
+                              fontWeight: '700',
+                              color: COLORS.ink,
+                              fontVariant: ['tabular-nums'],
+                            }}
+                          >
+                            {weather.windSpeedKmh} km/h
+                          </Text>
+                          <Text style={{ fontSize: 11.5, color: COLORS.inkMuted }}>
+                            {wCopy.wind}
+                          </Text>
+                        </View>
+                      </View>
+
+                      {weather.hourlyPreview.length > 0 && (
+                        <View
+                          style={{
+                            flexDirection: 'row',
+                            justifyContent: 'space-between',
+                            gap: 6,
+                          }}
+                        >
+                          {weather.hourlyPreview.map((slot, idx) => (
+                            <View
+                              key={`${slot.isoTime}-${idx}`}
+                              style={{
+                                flex: 1,
+                                alignItems: 'center',
+                                paddingVertical: 8,
+                                borderRadius: 12,
+                                backgroundColor: COLORS.bg,
+                                gap: 3,
+                              }}
                             >
-                              {lang.nativeLabel}
-                            </Text>
-                            <Text style={styles.menuLangCode}>
-                              {lang.code.toUpperCase()}
-                            </Text>
-                          </View>
-                          {active && (
-                            <Check
-                              size={15}
-                              color={COLORS.accentDeep}
-                              strokeWidth={2.4}
-                            />
-                          )}
-                        </TouchableOpacity>
-                      );
-                    })}
-                  </View>
-                )}
-              </View>
+                              <Text
+                                style={{
+                                  fontSize: 11,
+                                  color: COLORS.inkMuted,
+                                  fontVariant: ['tabular-nums'],
+                                }}
+                              >
+                                {slot.hourLabel}
+                              </Text>
+                              <Text
+                                style={{
+                                  fontSize: 13.5,
+                                  fontWeight: '700',
+                                  color: COLORS.ink,
+                                  fontVariant: ['tabular-nums'],
+                                }}
+                              >
+                                {slot.temperatureC}°
+                              </Text>
+                              <Text
+                                style={{
+                                  fontSize: 10.5,
+                                  color: COLORS.accentDeep,
+                                  fontVariant: ['tabular-nums'],
+                                }}
+                              >
+                                {slot.rainProbabilityPercent}%
+                              </Text>
+                            </View>
+                          ))}
+                        </View>
+                      )}
 
-              {/* 2.2 Auto Audio Guide Switch */}
-              <View style={styles.menuRowDivider} />
-              <View style={styles.menuRowInline}>
-                <View style={styles.menuRowLeft}>
-                  <View style={styles.menuRowIconBox}>
-                    <Volume2
-                      size={15}
-                      color={COLORS.accentDeep}
-                      strokeWidth={2}
-                    />
-                  </View>
-                  <View style={styles.menuRowTextCol}>
-                    <Text style={styles.menuRowTitle}>
-                      Tự động thuyết minh
+                      {selectedLanguage === 'vi' &&
+                        weather.aiTourAdvice?.headlineVi && (
+                          <Text
+                            style={{
+                              fontSize: 13,
+                              lineHeight: 19,
+                              color: COLORS.inkSecondary,
+                            }}
+                          >
+                            {weather.aiTourAdvice.headlineVi
+                              .replace(/\bAI\s+ưu tiên\b/gi, 'Ưu tiên')
+                              .replace(/\bAI\s+/gi, '')}
+                          </Text>
+                        )}
+
+                      <TouchableOpacity
+                        activeOpacity={0.85}
+                        onPress={() => {
+                          setWeatherSheetVisible(false);
+                          handleRequestOpenSmartTour();
+                        }}
+                        style={{
+                          height: 46,
+                          borderRadius: 14,
+                          backgroundColor: COLORS.accent,
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                        }}
+                      >
+                        <Text
+                          style={{
+                            fontSize: 14.5,
+                            fontWeight: '700',
+                            color: COLORS.onAccent,
+                          }}
+                        >
+                          {wCopy.planCta}
+                        </Text>
+                      </TouchableOpacity>
+                    </>
+                  ) : (
+                    <Text
+                      style={{
+                        fontSize: 13.5,
+                        color: COLORS.inkMuted,
+                        paddingVertical: 16,
+                      }}
+                    >
+                      {wCopy.loading}
                     </Text>
-                    <Text style={styles.menuRowSub}>
-                      Tự phát khi đến gần (&lt; 150m)
-                    </Text>
-                  </View>
+                  )}
                 </View>
-                <Switch
-                  value={autoAudioGuide}
-                  onValueChange={(next) => {
-                    setAutoAudioGuide(next);
-                    setToastMessage(
-                      next
-                        ? 'Đã bật tự động thuyết minh khi đến gần (< 150m).'
-                        : 'Đã tắt tự động thuyết minh.'
-                    );
-                    triggerHaptic('selection');
-                  }}
-                  trackColor={{
-                    false: COLORS.borderStrong,
-                    true: COLORS.accent,
-                  }}
-                  thumbColor={COLORS.white}
-                />
-              </View>
-
-              {/* 2.3 Live GPS Status & Refresh */}
-              <View style={styles.menuRowDivider} />
-              <View style={styles.menuRowInline}>
-                <View style={styles.menuRowLeft}>
-                  <View style={styles.menuRowIconBox}>
-                    <LocateFixed
-                      size={15}
-                      color={COLORS.accentDeep}
-                      strokeWidth={2}
-                    />
-                  </View>
-                  <View style={styles.menuRowTextCol}>
-                    <Text style={styles.menuRowTitle}>
-                      Định vị GPS thực tế
-                    </Text>
-                    <Text style={styles.menuRowSub}>
-                      {isLocatingGps
-                        ? 'Đang xác định vị trí…'
-                        : activeCityId === 'GPS'
-                          ? 'Đang hoạt động · Vị trí của bạn'
-                          : `Khu vực đang chọn · ${activeCityLabel}`}
-                    </Text>
-                  </View>
-                </View>
-                <TouchableOpacity
-                  activeOpacity={0.8}
-                  onPress={() => {
-                    setMenuPopoverVisible(false);
-                    void handleDetectRealGps();
-                  }}
-                  style={styles.menuGpsRefreshBtn}
-                >
-                  <Text style={styles.menuGpsRefreshText}>Cập nhật</Text>
-                </TouchableOpacity>
-              </View>
+              </Animated.View>
             </View>
+          </Modal>
+        );
+      })()}
 
-            {/* Block 3: Compact Offline-First Footer */}
-            <View style={styles.menuFooter}>
-              <View style={styles.menuFooterLeft}>
-                <View style={styles.gpsDot} />
-                <Text style={styles.menuFooterText}>
-                  Offline-First · {catalogSites.length} di tích
-                </Text>
-              </View>
-              <Text style={styles.menuFooterText}>TP.HCM</Text>
-            </View>
-          </TouchableOpacity>
-        </TouchableOpacity>
-      </Modal>
+      {/* Step 4: Unified Top-Right Avatar Menu (Account · Journey · Badges · Ranking · Language · Weather · GPS) */}
+      <AvatarMenuSheet
+        visible={menuPopoverVisible}
+        topInset={insets.top}
+        isWideWeb={isWideWeb}
+        authState={authState}
+        isAdminPreviewMode={Boolean(isAdminUser && adminPreviewAsUser)}
+        visitedCount={visitedRecords.length}
+        totalSitesCount={catalogSites.length}
+        selectedLanguage={selectedLanguage}
+        onSelectLanguage={(lang) => {
+          setSelectedLanguage(lang);
+          triggerHaptic('selection');
+        }}
+        autoProximityAlert={autoAudioGuide}
+        onToggleAutoProximityAlert={(next) => {
+          setAutoAudioGuide(next);
+          setToastMessage(
+            next
+              ? 'Đã bật tự mở thẻ di sản khi đến gần (< 150m).'
+              : 'Đã tắt tự mở thẻ khi đến gần.'
+          );
+          triggerHaptic('selection');
+        }}
+        isLocatingGps={isLocatingGps}
+        gpsStatusText={
+          activeCityId === 'GPS'
+            ? 'Đang hoạt động · Vị trí của bạn'
+            : `Khu vực đang xem · ${activeCityLabel}`
+        }
+        weather={weather}
+        onClose={() => setMenuPopoverVisible(false)}
+        onOpenAuthModal={() => setAuthModalVisible(true)}
+        onReturnToAdminStudio={() => {
+          setAdminPreviewAsUser(false);
+          triggerHaptic('selection');
+        }}
+        onOpenJourneyModal={() => {
+          setAvatarSubModal('journey');
+          triggerHaptic('selection');
+        }}
+        onOpenRankingModal={() => {
+          setAvatarSubModal('ranking');
+          triggerHaptic('selection');
+        }}
+        onOpenWeatherSheet={() => {
+          setWeatherSheetVisible(true);
+          triggerHaptic('selection');
+        }}
+        onRefreshGps={() => {
+          void handleDetectRealGps();
+        }}
+      />
 
       {/* Heritage Detail Modal */}
       {selectedSite && (

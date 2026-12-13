@@ -58,6 +58,7 @@ export interface AudioGuidePlayerProps {
   onLanguageChange: (lang: SupportedLanguage) => void;
   autoPlayOnOpen?: boolean;
   compact?: boolean;
+  showTranscriptToggle?: boolean;
   onPlaybackSnapshotChange?: (snapshot: AudioPlaybackSnapshot) => void;
 }
 
@@ -70,6 +71,77 @@ const LOCALIZED_VOICE_LABELS: Record<
   fr: { female: 'Femme · Denise', male: 'Homme · Henri' },
   zh: { female: '女声 · 晓晓', male: '男声 · 云希' },
   ja: { female: '女性 · 七海', male: '男性 · 圭太' },
+};
+
+const COMPACT_AUDIO_COPY: Record<
+  SupportedLanguage,
+  {
+    ready: string;
+    playing: string;
+    paused: string;
+    loading: string;
+    femaleShort: string;
+    maleShort: string;
+    transcriptLabel: string;
+    showTranscript: string;
+    hideTranscript: string;
+  }
+> = {
+  vi: {
+    ready: 'Thuyết minh',
+    playing: 'Đang phát',
+    paused: 'Tạm dừng',
+    loading: 'Đang tải…',
+    femaleShort: 'Nữ',
+    maleShort: 'Nam',
+    transcriptLabel: 'Lời thoại thuyết minh',
+    showTranscript: 'Xem',
+    hideTranscript: 'Ẩn',
+  },
+  en: {
+    ready: 'Audio guide',
+    playing: 'Playing',
+    paused: 'Paused',
+    loading: 'Loading…',
+    femaleShort: 'Female',
+    maleShort: 'Male',
+    transcriptLabel: 'Transcript',
+    showTranscript: 'Show',
+    hideTranscript: 'Hide',
+  },
+  fr: {
+    ready: 'Audio guide',
+    playing: 'Lecture',
+    paused: 'En pause',
+    loading: 'Chargement…',
+    femaleShort: 'Femme',
+    maleShort: 'Homme',
+    transcriptLabel: 'Transcription',
+    showTranscript: 'Voir',
+    hideTranscript: 'Masquer',
+  },
+  zh: {
+    ready: '语音导览',
+    playing: '播放中',
+    paused: '已暂停',
+    loading: '加载中…',
+    femaleShort: '女声',
+    maleShort: '男声',
+    transcriptLabel: '讲解文稿',
+    showTranscript: '展开',
+    hideTranscript: '收起',
+  },
+  ja: {
+    ready: '音声ガイド',
+    playing: '再生中',
+    paused: '一時停止',
+    loading: '読込中…',
+    femaleShort: '女性',
+    maleShort: '男性',
+    transcriptLabel: '音声テキスト',
+    showTranscript: '表示',
+    hideTranscript: '閉じる',
+  },
 };
 
 export function formatAudioClock(seconds: number): string {
@@ -85,6 +157,7 @@ export const AudioGuidePlayer: React.FC<AudioGuidePlayerProps> = ({
   onLanguageChange,
   autoPlayOnOpen = false,
   compact = false,
+  showTranscriptToggle = false,
   onPlaybackSnapshotChange,
 }) => {
   const [playState, setPlayState] = useState<SpeechPlayState>('idle');
@@ -266,18 +339,42 @@ export const AudioGuidePlayer: React.FC<AudioGuidePlayerProps> = ({
     }
   }, [site.id, selectedLanguage, voiceGender, segments]);
 
-  const progressPercent = (() => {
+  const estimatedTotalSeconds = (() => {
     if (segments.length === 0) return 0;
-    if (segmentTiming.duration > 0 && playState !== 'idle') {
-      return Math.max(
-        0,
-        Math.min(
-          100,
-          Math.round((segmentTiming.current / segmentTiming.duration) * 100)
-        )
-      );
+    const totalChars = segments.reduce(
+      (sum, s) => sum + Math.max(16, s.trim().length),
+      0
+    );
+    const charsPerSecond =
+      selectedLanguage === 'zh' || selectedLanguage === 'ja' ? 5.2 : 14.5;
+    return Math.max(
+      4,
+      Math.round(totalChars / (charsPerSecond * Math.max(0.5, speechRate)))
+    );
+  })();
+
+  const continuousTiming = (() => {
+    if (segments.length === 0) {
+      return { ratio: 0, current: 0, duration: 0 };
     }
-    if (playState === 'idle' && segmentProgress === 0) return 0;
+    if (
+      engineMode === 'neural' &&
+      segmentTiming.duration > 0 &&
+      playState !== 'idle'
+    ) {
+      const ratio = Math.max(
+        0,
+        Math.min(1, segmentTiming.current / segmentTiming.duration)
+      );
+      return {
+        ratio,
+        current: segmentTiming.current,
+        duration: segmentTiming.duration,
+      };
+    }
+    if (playState === 'idle' && segmentProgress === 0) {
+      return { ratio: 0, current: 0, duration: estimatedTotalSeconds };
+    }
     const weights = segments.map((s) => Math.max(24, s.length));
     const totalWeight = weights.reduce((acc, w) => acc + w, 0) || 1;
     let completed = 0;
@@ -285,19 +382,26 @@ export const AudioGuidePlayer: React.FC<AudioGuidePlayerProps> = ({
       completed += weights[i];
     }
     completed += weights[safeActiveSegment] * segmentProgress;
-    return Math.max(
-      0,
-      Math.min(100, Math.round((completed / totalWeight) * 100))
-    );
+    const ratio = Math.max(0, Math.min(1, completed / totalWeight));
+    return {
+      ratio,
+      current: Math.round(ratio * estimatedTotalSeconds),
+      duration: estimatedTotalSeconds,
+    };
   })();
+
+  const progressPercent = Math.max(
+    0,
+    Math.min(100, Math.round(continuousTiming.ratio * 100))
+  );
 
   // Emit live snapshot so parent HeritageDetailModal can render persistent Mini Audio Bar across tabs
   useEffect(() => {
     onPlaybackSnapshotChange?.({
       playState,
       progressPercent,
-      currentSeconds: segmentTiming.current,
-      durationSeconds: segmentTiming.duration,
+      currentSeconds: continuousTiming.current,
+      durationSeconds: continuousTiming.duration,
       activeSegment: safeActiveSegment,
       totalSegments: segments.length,
       isBuffering: isBufferingAudio,
@@ -306,8 +410,8 @@ export const AudioGuidePlayer: React.FC<AudioGuidePlayerProps> = ({
     onPlaybackSnapshotChange,
     playState,
     progressPercent,
-    segmentTiming.current,
-    segmentTiming.duration,
+    continuousTiming.current,
+    continuousTiming.duration,
     safeActiveSegment,
     segments.length,
     isBufferingAudio,
@@ -447,6 +551,156 @@ export const AudioGuidePlayer: React.FC<AudioGuidePlayerProps> = ({
   const voiceDisplayLabel =
     LOCALIZED_VOICE_LABELS[selectedLanguage]?.[voiceGender] ||
     LOCALIZED_VOICE_LABELS.vi[voiceGender];
+
+  if (compact) {
+    const cCopy = COMPACT_AUDIO_COPY[selectedLanguage] || COMPACT_AUDIO_COPY.vi;
+    const compactHeadline = isBufferingAudio
+      ? cCopy.loading
+      : playState === 'idle'
+        ? continuousTiming.duration > 0
+          ? `${cCopy.ready} · ${formatAudioClock(continuousTiming.duration)}`
+          : cCopy.ready
+        : `${formatAudioClock(continuousTiming.current)} / ${formatAudioClock(
+            continuousTiming.duration
+          )}`;
+    const shortVoice =
+      voiceGender === 'female' ? cCopy.femaleShort : cCopy.maleShort;
+
+    return (
+      <View style={styles.compactOuter}>
+        <View style={styles.compactBar}>
+          <TouchableOpacity
+            onPress={handleTogglePlay}
+            style={styles.compactPlayBtn}
+            accessibilityLabel={
+              playState === 'playing' ? cCopy.paused : cCopy.ready
+            }
+            activeOpacity={0.85}
+          >
+            {isBufferingAudio ? (
+              <ActivityIndicator size="small" color={COLORS.onAccent} />
+            ) : playState === 'playing' ? (
+              <Pause size={16} color={COLORS.onAccent} fill={COLORS.onAccent} />
+            ) : (
+              <Play
+                size={16}
+                color={COLORS.onAccent}
+                fill={COLORS.onAccent}
+                style={{ marginLeft: 1.5 }}
+              />
+            )}
+          </TouchableOpacity>
+
+          <View style={styles.compactCenter}>
+            <View style={styles.compactMetaRow}>
+              <Text style={styles.compactTitle} numberOfLines={1}>
+                {compactHeadline}
+              </Text>
+              <TouchableOpacity
+                activeOpacity={0.75}
+                onPress={handleToggleVoiceGender}
+                style={styles.compactVoiceBtn}
+                accessibilityLabel={voiceDisplayLabel}
+              >
+                <Mic size={11} color={COLORS.inkMuted} strokeWidth={2} />
+                <Text style={styles.compactVoiceText}>{shortVoice}</Text>
+              </TouchableOpacity>
+            </View>
+
+            <Pressable
+              onLayout={handleSeekbarLayout}
+              onPress={handleSeekbarPress}
+              style={styles.compactSeekHit}
+              accessibilityRole="adjustable"
+              accessibilityLabel={cCopy.ready}
+            >
+              <View style={styles.compactTrack} pointerEvents="none">
+                <View
+                  style={[
+                    styles.compactFill,
+                    { width: `${progressPercent}%` },
+                  ]}
+                />
+              </View>
+            </Pressable>
+          </View>
+
+          <TouchableOpacity
+            activeOpacity={0.78}
+            onPress={handleCycleRate}
+            style={styles.compactSpeedPill}
+            accessibilityLabel={`${speechRate}x`}
+          >
+            <Text style={styles.compactSpeedText}>{speechRate}x</Text>
+          </TouchableOpacity>
+        </View>
+
+        {showTranscriptToggle && segments.length > 0 && (
+          <View style={styles.compactTranscriptSection}>
+            <TouchableOpacity
+              activeOpacity={0.72}
+              onPress={() => setShowTranscript((prev) => !prev)}
+              style={styles.compactTranscriptToggle}
+              accessibilityRole="button"
+              accessibilityLabel={cCopy.transcriptLabel}
+            >
+              <View style={styles.compactTranscriptLeft}>
+                <FileText size={14} color={COLORS.inkSecondary} strokeWidth={1.9} />
+                <Text style={styles.compactTranscriptTitle}>
+                  {cCopy.transcriptLabel}
+                </Text>
+              </View>
+              <View style={styles.compactTranscriptRight}>
+                <Text style={styles.compactTranscriptAction}>
+                  {showTranscript ? cCopy.hideTranscript : cCopy.showTranscript}
+                </Text>
+                {showTranscript ? (
+                  <ChevronUp size={14} color={COLORS.inkMuted} strokeWidth={2} />
+                ) : (
+                  <ChevronDown size={14} color={COLORS.inkMuted} strokeWidth={2} />
+                )}
+              </View>
+            </TouchableOpacity>
+
+            {showTranscript && (
+              <View style={styles.compactTranscriptList}>
+                {segments.map((segment, idx) => {
+                  const isCurrent =
+                    playState !== 'idle' && idx === safeActiveSegment;
+                  return (
+                    <TouchableOpacity
+                      key={idx}
+                      activeOpacity={0.72}
+                      onPress={() => {
+                        if (playState === 'playing' || playState === 'paused') {
+                          speechService.jumpToSegment(idx, true);
+                        } else {
+                          startSpeaking(idx, selectedLanguage, speechRate);
+                        }
+                      }}
+                      style={[
+                        styles.compactTranscriptItem,
+                        isCurrent && styles.compactTranscriptItemActive,
+                      ]}
+                    >
+                      <Text
+                        style={[
+                          styles.compactTranscriptText,
+                          isCurrent && styles.compactTranscriptTextActive,
+                        ]}
+                      >
+                        {segment}
+                      </Text>
+                    </TouchableOpacity>
+                  );
+                })}
+              </View>
+            )}
+          </View>
+        )}
+      </View>
+    );
+  }
 
   return (
     <View style={styles.outerWrap}>
@@ -842,6 +1096,139 @@ export const AudioGuidePlayer: React.FC<AudioGuidePlayerProps> = ({
 };
 
 const styles = StyleSheet.create({
+  compactOuter: {
+    gap: 6,
+  },
+  compactTranscriptSection: {
+    gap: 6,
+  },
+  compactTranscriptToggle: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingVertical: 8,
+    paddingHorizontal: 2,
+  },
+  compactTranscriptLeft: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 7,
+  },
+  compactTranscriptTitle: {
+    fontSize: 13.5,
+    fontWeight: '600',
+    color: COLORS.ink,
+  },
+  compactTranscriptRight: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+  },
+  compactTranscriptAction: {
+    fontSize: 13,
+    fontWeight: '600',
+    color: COLORS.inkMuted,
+  },
+  compactTranscriptList: {
+    gap: 6,
+    paddingBottom: 4,
+  },
+  compactTranscriptItem: {
+    paddingVertical: 8,
+    paddingHorizontal: 11,
+    borderRadius: 12,
+    backgroundColor: COLORS.bg,
+  },
+  compactTranscriptItemActive: {
+    backgroundColor: COLORS.accentSoft,
+  },
+  compactTranscriptText: {
+    fontSize: 13.5,
+    lineHeight: 20.5,
+    color: COLORS.inkSecondary,
+  },
+  compactTranscriptTextActive: {
+    color: COLORS.ink,
+    fontWeight: '600',
+  },
+  compactBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    paddingHorizontal: 10,
+    paddingVertical: 10,
+    borderRadius: 16,
+    backgroundColor: COLORS.bg,
+  },
+  compactPlayBtn: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: COLORS.accent,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  compactCenter: {
+    flex: 1,
+    gap: 4,
+  },
+  compactMetaRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 6,
+  },
+  compactTitle: {
+    flex: 1,
+    fontSize: 12.5,
+    fontWeight: '700',
+    color: COLORS.ink,
+    fontVariant: ['tabular-nums'],
+  },
+  compactVoiceBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 3,
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+    borderRadius: RADII.pill,
+    backgroundColor: COLORS.surface,
+  },
+  compactVoiceText: {
+    fontSize: 11,
+    fontWeight: '600',
+    color: COLORS.inkSecondary,
+  },
+  compactSeekHit: {
+    height: 16,
+    justifyContent: 'center',
+  },
+  compactTrack: {
+    height: 4,
+    borderRadius: 2,
+    backgroundColor: COLORS.border,
+    overflow: 'hidden',
+  },
+  compactFill: {
+    height: '100%',
+    borderRadius: 2,
+    backgroundColor: COLORS.accent,
+  },
+  compactSpeedPill: {
+    minWidth: 36,
+    height: 32,
+    paddingHorizontal: 8,
+    borderRadius: 16,
+    backgroundColor: COLORS.surface,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  compactSpeedText: {
+    fontSize: 11.5,
+    fontWeight: '700',
+    color: COLORS.ink,
+    fontVariant: ['tabular-nums'],
+  },
   outerWrap: {
     gap: 12,
   },

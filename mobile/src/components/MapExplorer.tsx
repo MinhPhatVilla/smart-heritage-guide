@@ -34,11 +34,9 @@ import {
   LocateFixed,
   MapPin,
   Maximize2,
-  Minus,
   Moon,
   Navigation,
   Play,
-  Plus,
   Star,
   Sun,
   Sunrise,
@@ -118,6 +116,20 @@ export interface MapExplorerProps {
   onCancelRoute: () => void;
   onMoveUserLocation: (lat: number, lng: number) => void;
   onDetectRealGps?: () => void;
+  externalFocusTarget?: {
+    lat: number;
+    lng: number;
+    zoom?: number;
+    seq: number;
+  } | null;
+  hideInternalSitePreview?: boolean;
+  onPinSelectSite?: (site: HeritageSite | null) => void;
+  topLeftOverlayOffset?: number;
+  topLeftOverlayLeft?: number;
+  topRightOverlayOffset?: number;
+  bottomRightOverlayOffset?: number;
+  showRestaurantsOverride?: boolean;
+  onToggleRestaurantsOverride?: (next: boolean) => void;
 }
 
 interface SerializedSiteMarker {
@@ -3038,6 +3050,206 @@ function renderStepIcon(maneuverType: RouteStep['maneuverType']) {
   }
 }
 
+interface MapUiCopy {
+  mapScope: string;
+  hcmcLabel: string;
+  vietnamLabel: string;
+  fitAllSites: string;
+  lightingPrefix: string;
+  changeToken: string;
+  addToken: string;
+  recenter3D: string;
+  routingLoading: string;
+  simulating: string;
+  simulateWalk: string;
+  simulateBike: string;
+  simulateCar: string;
+  arrivedCheckIn: string;
+  stepsTitle: (count: number) => string;
+  stepsShort: (count: number) => string;
+  modes: Record<TravelMode, string>;
+  tileLabels: Record<BaseMapStyle, string>;
+  lightLabels: Record<MapboxLightPreset, string>;
+}
+
+const MAP_UI_COPY: Record<SupportedLanguage, MapUiCopy> = {
+  vi: {
+    mapScope: 'Phạm vi bản đồ',
+    hcmcLabel: 'TP.HCM',
+    vietnamLabel: 'Việt Nam',
+    fitAllSites: 'Xem toàn cảnh di sản',
+    lightingPrefix: 'Ánh sáng',
+    changeToken: 'Đổi Mapbox Token',
+    addToken: 'Nhập Mapbox Token',
+    recenter3D: 'Bám theo hướng đi 3D',
+    routingLoading: 'Đang tính lộ trình trên bản đồ…',
+    simulating: 'Đang di chuyển…',
+    simulateWalk: 'Mô phỏng đi bộ',
+    simulateBike: 'Mô phỏng xe máy',
+    simulateCar: 'Mô phỏng ô tô',
+    arrivedCheckIn: 'Đã đến · Check-in',
+    stepsTitle: (n) => `Chỉ dẫn từng chặng (${n} bước)`,
+    stepsShort: (n) => `${n} bước`,
+    modes: { walking: 'Đi bộ', motorbike: 'Xe máy', car: 'Ô tô' },
+    tileLabels: {
+      mapbox_standard: 'Mapbox 3D Chuẩn',
+      mapbox_streets: 'Mapbox Đường phố',
+      mapbox_satellite: 'Mapbox Vệ tinh',
+      mapbox_outdoors: 'Mapbox Địa hình',
+      osm_3d: 'Bản đồ 3D',
+      osm_bright: 'Bản đồ Sáng',
+      osm_hot: 'Bản đồ Chi tiết',
+      satellite: 'Vệ tinh',
+    },
+    lightLabels: {
+      dawn: 'Bình minh',
+      day: 'Ban ngày',
+      dusk: 'Hoàng hôn',
+      night: 'Ban đêm',
+    },
+  },
+  en: {
+    mapScope: 'Map area',
+    hcmcLabel: 'HCMC',
+    vietnamLabel: 'Vietnam',
+    fitAllSites: 'View all sites',
+    lightingPrefix: 'Lighting',
+    changeToken: 'Change Mapbox Token',
+    addToken: 'Add Mapbox Token',
+    recenter3D: 'Recenter 3D',
+    routingLoading: 'Calculating route…',
+    simulating: 'Moving…',
+    simulateWalk: 'Preview walk',
+    simulateBike: 'Preview scooter',
+    simulateCar: 'Preview drive',
+    arrivedCheckIn: 'Arrived · Check in',
+    stepsTitle: (n) => `Turn-by-turn (${n} steps)`,
+    stepsShort: (n) => `${n} steps`,
+    modes: { walking: 'Walk', motorbike: 'Scooter', car: 'Car' },
+    tileLabels: {
+      mapbox_standard: 'Mapbox Standard 3D',
+      mapbox_streets: 'Mapbox Streets',
+      mapbox_satellite: 'Satellite 3D',
+      mapbox_outdoors: 'Terrain',
+      osm_3d: 'Standard 3D',
+      osm_bright: 'Light Map',
+      osm_hot: 'Street Detail',
+      satellite: 'Satellite',
+    },
+    lightLabels: {
+      dawn: 'Dawn',
+      day: 'Day',
+      dusk: 'Dusk',
+      night: 'Night',
+    },
+  },
+  fr: {
+    mapScope: 'Zone de carte',
+    hcmcLabel: 'HCMC',
+    vietnamLabel: 'Vietnam',
+    fitAllSites: 'Voir tous les sites',
+    lightingPrefix: 'Éclairage',
+    changeToken: 'Changer le token Mapbox',
+    addToken: 'Ajouter un token Mapbox',
+    recenter3D: 'Recentrer 3D',
+    routingLoading: 'Calcul de l’itinéraire…',
+    simulating: 'En cours…',
+    simulateWalk: 'Simuler à pied',
+    simulateBike: 'Simuler scooter',
+    simulateCar: 'Simuler voiture',
+    arrivedCheckIn: 'Arrivé · Check-in',
+    stepsTitle: (n) => `Étapes (${n})`,
+    stepsShort: (n) => `${n} étapes`,
+    modes: { walking: 'À pied', motorbike: 'Scooter', car: 'Voiture' },
+    tileLabels: {
+      mapbox_standard: 'Mapbox Standard 3D',
+      mapbox_streets: 'Rues',
+      mapbox_satellite: 'Satellite 3D',
+      mapbox_outdoors: 'Relief',
+      osm_3d: 'Plan 3D',
+      osm_bright: 'Plan clair',
+      osm_hot: 'Détaillé',
+      satellite: 'Satellite',
+    },
+    lightLabels: {
+      dawn: 'Aube',
+      day: 'Jour',
+      dusk: 'Crépuscule',
+      night: 'Nuit',
+    },
+  },
+  zh: {
+    mapScope: '地图范围',
+    hcmcLabel: '胡志明市',
+    vietnamLabel: '越南全境',
+    fitAllSites: '查看全部景点',
+    lightingPrefix: '光照',
+    changeToken: '更换 Mapbox 密钥',
+    addToken: '输入 Mapbox 密钥',
+    recenter3D: '回到 3D 导航视角',
+    routingLoading: '正在规划路线…',
+    simulating: '移动中…',
+    simulateWalk: '模拟步行',
+    simulateBike: '模拟摩托',
+    simulateCar: '模拟驾车',
+    arrivedCheckIn: '已到达 · 打卡',
+    stepsTitle: (n) => `分段导航（${n} 步）`,
+    stepsShort: (n) => `${n} 步`,
+    modes: { walking: '步行', motorbike: '摩托', car: '驾车' },
+    tileLabels: {
+      mapbox_standard: '标准 3D 地图',
+      mapbox_streets: '街道地图',
+      mapbox_satellite: '3D 卫星图',
+      mapbox_outdoors: '地形图',
+      osm_3d: '标准 3D',
+      osm_bright: '简洁浅色',
+      osm_hot: '详细街区',
+      satellite: '卫星影像',
+    },
+    lightLabels: {
+      dawn: '清晨',
+      day: '白天',
+      dusk: '黄昏',
+      night: '夜晚',
+    },
+  },
+  ja: {
+    mapScope: '表示エリア',
+    hcmcLabel: 'ホーチミン',
+    vietnamLabel: 'ベトナム',
+    fitAllSites: '全スポットを表示',
+    lightingPrefix: 'ライティング',
+    changeToken: 'Mapbox トークン変更',
+    addToken: 'Mapbox トークン入力',
+    recenter3D: '3D 視点に戻す',
+    routingLoading: 'ルートを計算中…',
+    simulating: '移動中…',
+    simulateWalk: '徒歩プレビュー',
+    simulateBike: 'バイクプレビュー',
+    simulateCar: '車プレビュー',
+    arrivedCheckIn: '到着 · チェックイン',
+    stepsTitle: (n) => `ルート案内（${n}ステップ）`,
+    stepsShort: (n) => `${n}件`,
+    modes: { walking: '徒歩', motorbike: 'バイク', car: '車' },
+    tileLabels: {
+      mapbox_standard: '標準 3D',
+      mapbox_streets: 'ストリート',
+      mapbox_satellite: '衛星 3D',
+      mapbox_outdoors: '地形',
+      osm_3d: '標準 3D',
+      osm_bright: 'ライト',
+      osm_hot: '詳細マップ',
+      satellite: '航空写真',
+    },
+    lightLabels: {
+      dawn: '夜明け',
+      day: '昼間',
+      dusk: '夕方',
+      night: '夜間',
+    },
+  },
+};
+
 export const MapExplorer: React.FC<MapExplorerProps> = React.memo(({
   userLocation,
   userHeading = null,
@@ -3063,6 +3275,15 @@ export const MapExplorer: React.FC<MapExplorerProps> = React.memo(({
   onCancelRoute,
   onMoveUserLocation,
   onDetectRealGps,
+  externalFocusTarget = null,
+  hideInternalSitePreview = false,
+  onPinSelectSite,
+  topLeftOverlayOffset,
+  topLeftOverlayLeft,
+  topRightOverlayOffset,
+  bottomRightOverlayOffset,
+  showRestaurantsOverride,
+  onToggleRestaurantsOverride,
 }) => {
   const [runtimeMapboxToken, setRuntimeMapboxToken] = useState<string>('');
   const [tokenLoaded, setTokenLoaded] = useState<boolean>(false);
@@ -3093,8 +3314,20 @@ export const MapExplorer: React.FC<MapExplorerProps> = React.memo(({
     const now = new Date();
     return `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
   });
-  const [showRestaurantsOnMap, setShowRestaurantsOnMap] =
+  const [showRestaurantsInternal, setShowRestaurantsInternal] =
     useState<boolean>(true);
+  const showRestaurantsOnMap =
+    typeof showRestaurantsOverride === 'boolean'
+      ? showRestaurantsOverride
+      : showRestaurantsInternal;
+  const handleToggleRestaurants = useCallback(() => {
+    const next = !showRestaurantsOnMap;
+    if (onToggleRestaurantsOverride) {
+      onToggleRestaurantsOverride(next);
+    } else {
+      setShowRestaurantsInternal(next);
+    }
+  }, [onToggleRestaurantsOverride, showRestaurantsOnMap]);
   const [showStyleMenu, setShowStyleMenu] = useState<boolean>(false);
   const [tappedPlace, setTappedPlace] = useState<{
     name: string;
@@ -3343,6 +3576,24 @@ export const MapExplorer: React.FC<MapExplorerProps> = React.memo(({
     }
   }, [isVisible, isMapReady, sendToMap]);
 
+  // Cho phép thanh tìm kiếm nổi hoặc luồng GPS < 150m điều khiển camera FLY_TO mượt tới tọa độ chỉ định
+  const lastAppliedFocusSeqRef = useRef<number>(0);
+  useEffect(() => {
+    if (!externalFocusTarget || !isMapReady) return;
+    if (externalFocusTarget.seq === lastAppliedFocusSeqRef.current) return;
+    lastAppliedFocusSeqRef.current = externalFocusTarget.seq;
+    setIsFollowingNav(false);
+    sendToMap({
+      type: 'CMD',
+      command: {
+        type: 'FLY_TO',
+        lat: externalFocusTarget.lat,
+        lng: externalFocusTarget.lng,
+        zoom: externalFocusTarget.zoom ?? 16.5,
+      },
+    });
+  }, [externalFocusTarget, isMapReady, sendToMap]);
+
   const handleIframeLoad = useCallback(() => {
     setIsMapReady(true);
     if (latestPayloadRef.current) {
@@ -3383,6 +3634,7 @@ export const MapExplorer: React.FC<MapExplorerProps> = React.memo(({
             setTappedPlace(null);
             setFocusedRestaurant(null);
             setFocusedSite(matched);
+            onPinSelectSite?.(matched);
           }
           break;
         }
@@ -3395,6 +3647,7 @@ export const MapExplorer: React.FC<MapExplorerProps> = React.memo(({
             setShowStyleMenu(false);
             setTappedPlace(null);
             setFocusedSite(null);
+            onPinSelectSite?.(null);
             setFocusedRestaurant({ restaurant, parentSite });
           }
           break;
@@ -3402,6 +3655,7 @@ export const MapExplorer: React.FC<MapExplorerProps> = React.memo(({
         case 'MAP_CLICK':
           setShowStyleMenu(false);
           setFocusedSite(null);
+          onPinSelectSite?.(null);
           setFocusedRestaurant(null);
           if (msg.placeName) {
             setTappedPlace({
@@ -3430,7 +3684,7 @@ export const MapExplorer: React.FC<MapExplorerProps> = React.memo(({
           break;
       }
     },
-    [mapId, sites, onMoveUserLocation]
+    [mapId, sites, onMoveUserLocation, onPinSelectSite]
   );
 
   useEffect(() => {
@@ -3482,14 +3736,6 @@ export const MapExplorer: React.FC<MapExplorerProps> = React.memo(({
     onDetectRealGps?.();
     sendToMap({ type: 'CMD', command: { type: 'CENTER_USER' } });
   }, [activeRoute, handleRecenterNav3D, onDetectRealGps, sendToMap]);
-
-  const handleZoomIn = useCallback(() => {
-    sendToMap({ type: 'CMD', command: { type: 'ZOOM_IN' } });
-  }, [sendToMap]);
-
-  const handleZoomOut = useCallback(() => {
-    sendToMap({ type: 'CMD', command: { type: 'ZOOM_OUT' } });
-  }, [sendToMap]);
 
   const handleToggle3D = useCallback(() => {
     setIs3DView((prev) => {
@@ -3678,105 +3924,20 @@ export const MapExplorer: React.FC<MapExplorerProps> = React.memo(({
         )}
       </View>
 
-      {/* Top-Left Region Scope Switcher (TP.HCM · sương mờ tỉnh lân cận vs Việt Nam) + Realtime Clock Pill */}
-      <View style={styles.topLeftPlaceWrap} pointerEvents="box-none">
-        {!activeRoute && (
-          <View style={styles.topLeftRow} pointerEvents="box-none">
-            <View style={styles.scopeSegmentedPill}>
-              <TouchableOpacity
-                activeOpacity={0.82}
-                onPress={() => {
-                  onToggleFocusHcmcOnly?.(true);
-                  sendToMap({ type: 'CMD', command: { type: 'FIT_SCOPE', focusHcmcOnly: true } });
-                }}
-                style={[
-                  styles.scopeSegBtn,
-                  focusHcmcOnly && styles.scopeSegBtnActive,
-                ]}
-                accessibilityLabel="Chỉ hiển thị TP.HCM và làm mờ các tỉnh xung quanh"
-              >
-                <MapPin
-                  size={12}
-                  color={focusHcmcOnly ? COLORS.white : COLORS.inkMuted}
-                  strokeWidth={2.4}
-                />
-                <Text
-                  style={[
-                    styles.scopeSegText,
-                    focusHcmcOnly && styles.scopeSegTextActive,
-                  ]}
-                >
-                  TP.HCM
-                </Text>
-              </TouchableOpacity>
-              <TouchableOpacity
-                activeOpacity={0.82}
-                onPress={() => {
-                  onToggleFocusHcmcOnly?.(false);
-                  sendToMap({ type: 'CMD', command: { type: 'FIT_SCOPE', focusHcmcOnly: false } });
-                }}
-                style={[
-                  styles.scopeSegBtn,
-                  !focusHcmcOnly && styles.scopeSegBtnActive,
-                ]}
-                accessibilityLabel="Mở bản đồ toàn lãnh thổ Việt Nam"
-              >
-                <Globe
-                  size={12}
-                  color={!focusHcmcOnly ? COLORS.white : COLORS.inkMuted}
-                  strokeWidth={2.2}
-                />
-                <Text
-                  style={[
-                    styles.scopeSegText,
-                    !focusHcmcOnly && styles.scopeSegTextActive,
-                  ]}
-                >
-                  Việt Nam
-                </Text>
-              </TouchableOpacity>
-            </View>
-
-            {showLightButton && (
-              <TouchableOpacity
-                activeOpacity={0.82}
-                onPress={autoLightByTime ? handleCycleLightPreset : handleResumeRealtimeLight}
-                style={[
-                  styles.realtimeClockPill,
-                  lightPreset === 'night' && styles.realtimeClockPillNight,
-                ]}
-                accessibilityLabel={
-                  autoLightByTime
-                    ? `Ánh sáng realtime theo giờ ${clockLabel} (${getLightPresetLabel(lightPreset)}). Chạm để đổi thử khung giờ`
-                    : `Đang xem trước ${getLightPresetLabel(lightPreset)}. Chạm để quay về giờ thực tế`
-                }
-              >
-                {autoLightByTime && <View style={styles.realtimeClockDot} />}
-                {lightPreset === 'dawn' ? (
-                  <Sunrise size={12} color={COLORS.accentDeep} />
-                ) : lightPreset === 'day' ? (
-                  <Sun size={12} color={COLORS.amberStar} />
-                ) : lightPreset === 'dusk' ? (
-                  <Sunset size={12} color={COLORS.accentDeep} />
-                ) : (
-                  <Moon size={11.5} color="#FDE68A" />
-                )}
-                <Text
-                  style={[
-                    styles.realtimeClockText,
-                    lightPreset === 'night' && styles.realtimeClockTextNight,
-                  ]}
-                >
-                  {autoLightByTime
-                    ? `${clockLabel} · ${getLightPresetLabel(lightPreset)}`
-                    : `${getLightPresetLabel(lightPreset)} · Tự động`}
-                </Text>
-              </TouchableOpacity>
-            )}
-          </View>
-        )}
-
-        {tappedPlace && !activeRoute && !focusedSite && !focusedRestaurant && (
+      {/* Top-Left Tapped Place Indicator Only (Scope & Lighting moved cleanly into Layers popover) */}
+      {tappedPlace && !activeRoute && !focusedSite && !focusedRestaurant && (
+        <View
+          style={[
+            styles.topLeftPlaceWrap,
+            typeof topLeftOverlayOffset === 'number'
+              ? { top: topLeftOverlayOffset }
+              : null,
+            typeof topLeftOverlayLeft === 'number'
+              ? { left: topLeftOverlayLeft }
+              : null,
+          ]}
+          pointerEvents="box-none"
+        >
           <View style={styles.tappedPlacePill}>
             <MapPin size={13} color={COLORS.gpsBlue} />
             <Text style={styles.tappedPlaceText} numberOfLines={1}>
@@ -3789,11 +3950,19 @@ export const MapExplorer: React.FC<MapExplorerProps> = React.memo(({
               <X size={13} color={COLORS.inkMuted} />
             </TouchableOpacity>
           </View>
-        )}
-      </View>
+        </View>
+      )}
 
-      {/* Minimalist Unified Top-Right Frosted Glass Dock (Layers · 3D · Light · Food) */}
-      <View style={styles.topRightControls} pointerEvents="box-none">
+      {/* Apple Maps–Style Minimalist Top-Right Dock (Layers · 3D/2D Only) */}
+      <View
+        style={[
+          styles.topRightControls,
+          typeof topRightOverlayOffset === 'number'
+            ? { top: topRightOverlayOffset }
+            : null,
+        ]}
+        pointerEvents="box-none"
+      >
         <View style={styles.controlDock}>
           <TouchableOpacity
             activeOpacity={0.8}
@@ -3802,7 +3971,7 @@ export const MapExplorer: React.FC<MapExplorerProps> = React.memo(({
               styles.dockBtn,
               showStyleMenu && styles.dockBtnActive,
             ]}
-            accessibilityLabel="Chọn lớp bản đồ"
+            accessibilityLabel="Chọn lớp bản đồ và phạm vi hiển thị"
           >
             <Layers
               size={16}
@@ -3833,49 +4002,6 @@ export const MapExplorer: React.FC<MapExplorerProps> = React.memo(({
               </TouchableOpacity>
             </>
           )}
-
-          {showLightButton && (
-            <>
-              <View style={styles.dockDivider} />
-              <TouchableOpacity
-                activeOpacity={0.8}
-                onPress={handleCycleLightPreset}
-                style={styles.dockBtn}
-                accessibilityLabel={
-                  autoLightByTime
-                    ? `Ánh sáng tự động theo giờ thực tế (${getLightPresetLabel(lightPreset)})`
-                    : `Đang chọn thủ công: ${getLightPresetLabel(lightPreset)}`
-                }
-              >
-                {lightPreset === 'dawn' ? (
-                  <Sunrise size={16} color={COLORS.accentDeep} />
-                ) : lightPreset === 'day' ? (
-                  <Sun size={16} color={COLORS.amberStar} />
-                ) : lightPreset === 'dusk' ? (
-                  <Sunset size={16} color={COLORS.accentDeep} />
-                ) : (
-                  <Moon size={15} color={COLORS.ink} />
-                )}
-                {autoLightByTime && <View style={styles.realtimeLightDot} />}
-              </TouchableOpacity>
-            </>
-          )}
-
-          <View style={styles.dockDivider} />
-          <TouchableOpacity
-            activeOpacity={0.8}
-            onPress={() => setShowRestaurantsOnMap((prev) => !prev)}
-            style={[
-              styles.dockBtn,
-              showRestaurantsOnMap && styles.dockBtnActive,
-            ]}
-            accessibilityLabel="Hiện hoặc ẩn quán ăn quanh di tích"
-          >
-            <Utensils
-              size={15}
-              color={showRestaurantsOnMap ? COLORS.white : COLORS.ink}
-            />
-          </TouchableOpacity>
         </View>
 
         {showStyleMenu && (
@@ -3907,12 +4033,115 @@ export const MapExplorer: React.FC<MapExplorerProps> = React.memo(({
                       active && styles.styleOptionTextActive,
                     ]}
                   >
-                    {tile.label}
+                    {(MAP_UI_COPY[selectedLanguage] || MAP_UI_COPY.vi)
+                      .tileLabels[tile.id] || tile.label}
                   </Text>
                   {active && <Check size={14} color={COLORS.accentDeep} />}
                 </TouchableOpacity>
               );
             })}
+
+            {/* Scope Switcher tucked cleanly inside Layers menu */}
+            <View style={styles.popoverDivider} />
+            <View style={styles.stylePopoverHeader}>
+              <Globe size={12} color={COLORS.inkMuted} />
+              <Text style={styles.stylePopoverTitle}>
+                {(MAP_UI_COPY[selectedLanguage] || MAP_UI_COPY.vi).mapScope}
+              </Text>
+            </View>
+            <View style={{ flexDirection: 'row', gap: 5, paddingHorizontal: 4, paddingVertical: 4 }}>
+              <TouchableOpacity
+                activeOpacity={0.82}
+                onPress={() => {
+                  onToggleFocusHcmcOnly?.(true);
+                  sendToMap({ type: 'CMD', command: { type: 'FIT_SCOPE', focusHcmcOnly: true } });
+                  setShowStyleMenu(false);
+                }}
+                style={[
+                  styles.scopeSegBtn,
+                  { flex: 1, justifyContent: 'center', backgroundColor: COLORS.surfaceMuted },
+                  focusHcmcOnly && styles.scopeSegBtnActive,
+                ]}
+              >
+                <Text
+                  style={[
+                    styles.scopeSegText,
+                    focusHcmcOnly && styles.scopeSegTextActive,
+                  ]}
+                  numberOfLines={1}
+                >
+                  {(MAP_UI_COPY[selectedLanguage] || MAP_UI_COPY.vi).hcmcLabel}
+                </Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                activeOpacity={0.82}
+                onPress={() => {
+                  onToggleFocusHcmcOnly?.(false);
+                  sendToMap({ type: 'CMD', command: { type: 'FIT_SCOPE', focusHcmcOnly: false } });
+                  setShowStyleMenu(false);
+                }}
+                style={[
+                  styles.scopeSegBtn,
+                  { flex: 1, justifyContent: 'center', backgroundColor: COLORS.surfaceMuted },
+                  !focusHcmcOnly && styles.scopeSegBtnActive,
+                ]}
+              >
+                <Text
+                  style={[
+                    styles.scopeSegText,
+                    !focusHcmcOnly && styles.scopeSegTextActive,
+                  ]}
+                  numberOfLines={1}
+                >
+                  {(MAP_UI_COPY[selectedLanguage] || MAP_UI_COPY.vi).vietnamLabel}
+                </Text>
+              </TouchableOpacity>
+            </View>
+
+            {/* Fit All Heritage Sites tucked neatly inside Layers menu */}
+            <TouchableOpacity
+              activeOpacity={0.8}
+              onPress={() => {
+                handleFitAllMarkers();
+                setShowStyleMenu(false);
+              }}
+              style={styles.tokenActionRow}
+              accessibilityLabel={(MAP_UI_COPY[selectedLanguage] || MAP_UI_COPY.vi).fitAllSites}
+            >
+              <Maximize2 size={13.5} color={COLORS.ink} />
+              <Text style={styles.tokenActionText}>
+                {(MAP_UI_COPY[selectedLanguage] || MAP_UI_COPY.vi).fitAllSites}
+              </Text>
+            </TouchableOpacity>
+
+            {/* Lighting Control tucked inside Layers menu */}
+            {showLightButton && (
+              <>
+                <View style={styles.popoverDivider} />
+                <TouchableOpacity
+                  activeOpacity={0.8}
+                  onPress={handleCycleLightPreset}
+                  onLongPress={handleResumeRealtimeLight}
+                  style={styles.tokenActionRow}
+                >
+                  {lightPreset === 'dawn' ? (
+                    <Sunrise size={14} color={COLORS.accentDeep} />
+                  ) : lightPreset === 'day' ? (
+                    <Sun size={14} color={COLORS.amberStar} />
+                  ) : lightPreset === 'dusk' ? (
+                    <Sunset size={14} color={COLORS.accentDeep} />
+                  ) : (
+                    <Moon size={13.5} color={COLORS.ink} />
+                  )}
+                  <Text style={styles.tokenActionText} numberOfLines={1}>
+                    {autoLightByTime
+                      ? `${(MAP_UI_COPY[selectedLanguage] || MAP_UI_COPY.vi).lightingPrefix}: ${(MAP_UI_COPY[selectedLanguage] || MAP_UI_COPY.vi).lightLabels[lightPreset] || getLightPresetLabel(lightPreset)} (${clockLabel})`
+                      : `${(MAP_UI_COPY[selectedLanguage] || MAP_UI_COPY.vi).lightingPrefix}: ${(MAP_UI_COPY[selectedLanguage] || MAP_UI_COPY.vi).lightLabels[lightPreset] || getLightPresetLabel(lightPreset)}`}
+                  </Text>
+                </TouchableOpacity>
+              </>
+            )}
+
             <View style={styles.popoverDivider} />
             <TouchableOpacity
               activeOpacity={0.8}
@@ -3921,52 +4150,29 @@ export const MapExplorer: React.FC<MapExplorerProps> = React.memo(({
             >
               <KeyRound size={13} color={COLORS.gpsBlue} />
               <Text style={styles.tokenActionText}>
-                {isMapboxActive ? 'Đổi Mapbox Token' : 'Nhập Mapbox Token'}
+                {isMapboxActive
+                  ? (MAP_UI_COPY[selectedLanguage] || MAP_UI_COPY.vi).changeToken
+                  : (MAP_UI_COPY[selectedLanguage] || MAP_UI_COPY.vi).addToken}
               </Text>
             </TouchableOpacity>
           </View>
         )}
       </View>
 
-      {/* Minimalist Bottom-Right Controls (Unified Zoom/Fit Dock + GPS Anchor) */}
+      {/* Minimalist Bottom-Right GPS Anchor (Apple Maps Style — Native Pinch/Scroll Zoom) */}
       <View
         style={[
           styles.rightControls,
-          activeRoute || focusedSite || focusedRestaurant
+          activeRoute ||
+          (!hideInternalSitePreview && focusedSite) ||
+          focusedRestaurant
             ? styles.rightControlsRaised
-            : null,
+            : typeof bottomRightOverlayOffset === 'number'
+              ? { bottom: bottomRightOverlayOffset }
+              : null,
         ]}
         pointerEvents="box-none"
       >
-        <View style={styles.controlDock}>
-          <TouchableOpacity
-            activeOpacity={0.8}
-            onPress={handleZoomIn}
-            style={styles.dockBtn}
-            accessibilityLabel="Phóng to bản đồ"
-          >
-            <Plus size={16} color={COLORS.ink} />
-          </TouchableOpacity>
-          <View style={styles.dockDivider} />
-          <TouchableOpacity
-            activeOpacity={0.8}
-            onPress={handleZoomOut}
-            style={styles.dockBtn}
-            accessibilityLabel="Thu nhỏ bản đồ"
-          >
-            <Minus size={16} color={COLORS.ink} />
-          </TouchableOpacity>
-          <View style={styles.dockDivider} />
-          <TouchableOpacity
-            activeOpacity={0.8}
-            onPress={handleFitAllMarkers}
-            style={styles.dockBtn}
-            accessibilityLabel="Xem toàn cảnh các di tích"
-          >
-            <Maximize2 size={15} color={COLORS.ink} />
-          </TouchableOpacity>
-        </View>
-
         <TouchableOpacity
           activeOpacity={0.85}
           onPress={handleCenterOnGps}
@@ -3982,11 +4188,11 @@ export const MapExplorer: React.FC<MapExplorerProps> = React.memo(({
         >
           {activeRoute ? (
             <Compass
-              size={19}
+              size={20}
               color={isFollowingNav ? COLORS.onAccent : COLORS.accentDeep}
             />
           ) : (
-            <LocateFixed size={19} color={COLORS.ink} />
+            <LocateFixed size={20} color={COLORS.ink} strokeWidth={2} />
           )}
         </TouchableOpacity>
       </View>
@@ -4000,7 +4206,9 @@ export const MapExplorer: React.FC<MapExplorerProps> = React.memo(({
             style={styles.recenterNavBtn}
           >
             <Compass size={15} color={COLORS.onAccent} />
-            <Text style={styles.recenterNavText}>Bám theo hướng đi 3D</Text>
+            <Text style={styles.recenterNavText}>
+              {(MAP_UI_COPY[selectedLanguage] || MAP_UI_COPY.vi).recenter3D}
+            </Text>
           </TouchableOpacity>
         </View>
       )}
@@ -4011,14 +4219,18 @@ export const MapExplorer: React.FC<MapExplorerProps> = React.memo(({
           <View style={styles.loadingPill}>
             <ActivityIndicator size="small" color={COLORS.accentDeep} />
             <Text style={styles.loadingText}>
-              Đang tính lộ trình đi bộ trên bản đồ…
+              {(MAP_UI_COPY[selectedLanguage] || MAP_UI_COPY.vi).routingLoading}
             </Text>
           </View>
         </View>
       )}
 
       {/* Focused Heritage Site Quick Card */}
-      {focusedSite && focusedSiteMetrics && !activeRoute && !isRoutingLoading && (
+      {!hideInternalSitePreview &&
+        focusedSite &&
+        focusedSiteMetrics &&
+        !activeRoute &&
+        !isRoutingLoading && (
         <View style={styles.bottomCardWrap} pointerEvents="box-none">
           <View style={styles.previewCard}>
             <View style={styles.previewCardRow}>
@@ -4236,7 +4448,7 @@ export const MapExplorer: React.FC<MapExplorerProps> = React.memo(({
                           active && styles.travelModeChipTextActive,
                         ]}
                       >
-                        {opt.shortLabel}
+                        {(MAP_UI_COPY[selectedLanguage] || MAP_UI_COPY.vi).modes[opt.id] || opt.shortLabel}
                       </Text>
                     </TouchableOpacity>
                   );
@@ -4257,12 +4469,12 @@ export const MapExplorer: React.FC<MapExplorerProps> = React.memo(({
                 <Play size={13} color={COLORS.ink} fill={COLORS.ink} />
                 <Text style={styles.navSecondaryBtnText} numberOfLines={1}>
                   {isSimulatingWalk
-                    ? 'Đang di chuyển…'
+                    ? (MAP_UI_COPY[selectedLanguage] || MAP_UI_COPY.vi).simulating
                     : (activeRoute.travelMode || travelMode) === 'walking'
-                      ? 'Mô phỏng đi bộ'
+                      ? (MAP_UI_COPY[selectedLanguage] || MAP_UI_COPY.vi).simulateWalk
                       : (activeRoute.travelMode || travelMode) === 'motorbike'
-                        ? 'Mô phỏng xe máy'
-                        : 'Mô phỏng ô tô'}
+                        ? (MAP_UI_COPY[selectedLanguage] || MAP_UI_COPY.vi).simulateBike
+                        : (MAP_UI_COPY[selectedLanguage] || MAP_UI_COPY.vi).simulateCar}
                 </Text>
               </TouchableOpacity>
 
@@ -4274,7 +4486,7 @@ export const MapExplorer: React.FC<MapExplorerProps> = React.memo(({
                 >
                   <Check size={14} color={COLORS.onAccent} />
                   <Text style={styles.navPrimaryBtnText} numberOfLines={1}>
-                    Đã đến · Check-in
+                    {(MAP_UI_COPY[selectedLanguage] || MAP_UI_COPY.vi).arrivedCheckIn}
                   </Text>
                 </TouchableOpacity>
               )}
@@ -4283,7 +4495,7 @@ export const MapExplorer: React.FC<MapExplorerProps> = React.memo(({
                 activeOpacity={0.82}
                 onPress={handleOpenExternalOsmMaps}
                 style={styles.navExternalBtn}
-                accessibilityLabel="Mở tuyến trên OpenStreetMap"
+                accessibilityLabel="OpenStreetMap"
               >
                 <ExternalLink size={14} color={COLORS.ink} />
               </TouchableOpacity>
@@ -4300,13 +4512,13 @@ export const MapExplorer: React.FC<MapExplorerProps> = React.memo(({
                     {renderStepIcon(activeRoute.steps[0].maneuverType)}
                     <Text style={styles.stepsToggleTitle} numberOfLines={1}>
                       {stepsExpanded
-                        ? `Chỉ dẫn từng chặng (${activeRoute.steps.length} bước)`
+                        ? (MAP_UI_COPY[selectedLanguage] || MAP_UI_COPY.vi).stepsTitle(activeRoute.steps.length)
                         : activeRoute.steps[0].instruction}
                     </Text>
                   </View>
                   <View style={styles.stepsToggleRight}>
                     <Text style={styles.stepsCountChip}>
-                      {activeRoute.steps.length} bước
+                      {(MAP_UI_COPY[selectedLanguage] || MAP_UI_COPY.vi).stepsShort(activeRoute.steps.length)}
                     </Text>
                     {stepsExpanded ? (
                       <ChevronDown size={15} color={COLORS.inkMuted} />
@@ -4621,10 +4833,10 @@ const styles = StyleSheet.create({
     marginHorizontal: 9,
   },
   roundControlBtn: {
-    width: 42,
-    height: 42,
-    borderRadius: 21,
-    backgroundColor: 'rgba(255, 255, 255, 0.95)',
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    backgroundColor: 'rgba(255, 255, 255, 0.96)',
     borderWidth: 1,
     borderColor: COLORS.border,
     alignItems: 'center',
@@ -4969,13 +5181,14 @@ const styles = StyleSheet.create({
     marginTop: 4,
   },
   navHudCard: {
-    backgroundColor: COLORS.surface,
-    borderRadius: RADII.xl,
+    backgroundColor: 'rgba(255, 255, 255, 0.98)',
+    borderRadius: 22,
     borderWidth: 1,
     borderColor: COLORS.border,
-    borderTopWidth: 3,
-    borderTopColor: COLORS.accent,
-    padding: SPACING.md,
+    padding: 16,
+    ...(Platform.OS === 'web'
+      ? ({ backdropFilter: 'blur(18px)', WebkitBackdropFilter: 'blur(18px)' } as object)
+      : {}),
     ...SHADOWS.floating,
   },
   navHeaderRow: {
@@ -5037,7 +5250,7 @@ const styles = StyleSheet.create({
   cancelNavBtn: {
     width: 32,
     height: 32,
-    borderRadius: RADII.md,
+    borderRadius: 16,
     backgroundColor: COLORS.surfaceMuted,
     alignItems: 'center',
     justifyContent: 'center',

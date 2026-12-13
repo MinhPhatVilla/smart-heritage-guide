@@ -106,6 +106,21 @@ const CATEGORY_OPTIONS: Array<{ id: HeritageCategory; label: string }> = [
   { id: 'ancient_town', label: 'Chợ cổ & Sinh quyển' },
 ];
 
+function stripAiJargon(text?: string | null): string {
+  if (!text) return '';
+  return text
+    .replace(/\bAI\s+ưu\s+tiên\b/gi, 'Ưu tiên')
+    .replace(/\bAI\s+gợi\s+ý\b/gi, 'Gợi ý')
+    .replace(/\bAI\s+đã\b/gi, 'Đã')
+    .replace(/\bAI\s+tự\s+động\b/gi, 'Tự động')
+    .replace(/\bSmart\s+AI\b/gi, 'DiGo')
+    .replace(/\b2-Opt\b/gi, '')
+    .replace(/\bExplainable\b/gi, '')
+    .replace(/\bAI\b/g, 'DiGo')
+    .replace(/\s{2,}/g, ' ')
+    .trim();
+}
+
 export const SmartTourModal: React.FC<SmartTourModalProps> = ({
   visible,
   userLocation,
@@ -578,7 +593,7 @@ export const SmartTourModal: React.FC<SmartTourModalProps> = ({
                   plannerMode === 'ai' && styles.modeTabTextActive,
                 ]}
               >
-                Lập lịch AI
+                Gợi ý lộ trình
               </Text>
             </TouchableOpacity>
             <TouchableOpacity
@@ -613,7 +628,7 @@ export const SmartTourModal: React.FC<SmartTourModalProps> = ({
               <View style={styles.weatherContextTop}>
                 <CloudSun size={15} color={COLORS.accentDeep} />
                 <Text style={styles.weatherContextTitle}>
-                  Ngữ cảnh thời tiết thực tế gửi cho AI: {Math.round(weather.temperatureC)}°C · {weather.conditionLabelVi}
+                  Thời tiết hiện tại: {Math.round(weather.temperatureC)}°C · {weather.conditionLabelVi}
                 </Text>
               </View>
               <View style={styles.weatherContextMetrics}>
@@ -631,7 +646,7 @@ export const SmartTourModal: React.FC<SmartTourModalProps> = ({
                 </View>
               </View>
               <Text style={styles.weatherContextHint}>
-                {weather.aiTourAdvice.headlineVi} — {weather.aiTourAdvice.detailVi}
+                {stripAiJargon(weather.aiTourAdvice.headlineVi)} — {stripAiJargon(weather.aiTourAdvice.detailVi)}
               </Text>
             </View>
           )}
@@ -1262,11 +1277,11 @@ export const SmartTourModal: React.FC<SmartTourModalProps> = ({
                   <View style={styles.weatherAdvisoryStrip}>
                     <Umbrella size={13} color={COLORS.accentDeep} />
                     <Text style={styles.weatherAdvisoryText}>
-                      {plan.weather_advisory}
+                      {stripAiJargon(plan.weather_advisory)}
                     </Text>
                   </View>
                 )}
-                <Text style={styles.summarySubtitle}>{plan.summary}</Text>
+                <Text style={styles.summarySubtitle}>{stripAiJargon(plan.summary)}</Text>
 
                 <View style={styles.kpiRow}>
                   <View style={styles.kpiPill}>
@@ -1339,7 +1354,7 @@ export const SmartTourModal: React.FC<SmartTourModalProps> = ({
                             {!isMeal && stop.score > 0 && (
                               <View style={styles.scoreBadge}>
                                 <Text style={styles.scoreBadgeText}>
-                                  AI {Math.round(stop.score * 100)}%
+                                  Phù hợp {Math.round(stop.score * 100)}%
                                 </Text>
                               </View>
                             )}
@@ -1373,7 +1388,7 @@ export const SmartTourModal: React.FC<SmartTourModalProps> = ({
                               {stop.reasons.map((reason, rIdx) => (
                                 <View key={rIdx} style={styles.reasonChip}>
                                   <Text style={styles.reasonText}>
-                                    {reason}
+                                    {stripAiJargon(reason)}
                                   </Text>
                                 </View>
                               ))}
@@ -1475,7 +1490,7 @@ const styles = StyleSheet.create({
     backgroundColor: COLORS.bg,
     borderWidth: 1,
     borderColor: COLORS.border,
-    borderRadius: 0,
+    borderRadius: 20,
     overflow: 'hidden',
     zIndex: 2,
     ...SHADOWS.floating,
@@ -1485,7 +1500,7 @@ const styles = StyleSheet.create({
     flexShrink: 1,
   },
   webCloseBtn: {
-    borderRadius: 0,
+    borderRadius: 18,
     borderWidth: 1,
     borderColor: COLORS.border,
   },
