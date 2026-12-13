@@ -103,8 +103,8 @@ export const JourneyAndRankingView: React.FC<JourneyAndRankingViewProps> = ({
 }) => {
   // Personal Journey sub-tab (ONLY 2 clean tabs: Nhật ký | Album ảnh)
   const [journeyTab, setJourneyTab] = useState<'log' | 'album'>('log');
-  // Ranking sub-tab (ONLY 2 clean tabs: Cộng đồng & Huy hiệu | Thành tích của tôi)
-  const [rankingTab, setRankingTab] = useState<'community' | 'personal'>(
+  // Ranking sub-tab (ONLY 2 clean tabs synced with Web: Cộng đồng | Huy hiệu)
+  const [rankingTab, setRankingTab] = useState<'community' | 'badges'>(
     'community'
   );
   const [sortMode, setSortMode] = useState<'longest_walk' | 'shortest_walk'>(
@@ -720,28 +720,11 @@ export const JourneyAndRankingView: React.FC<JourneyAndRankingViewProps> = ({
         )}
 
         {/* =================================================================== */}
-        {/* MODE 2: XẾP HẠNG, CỘNG ĐỒNG & HUY HIỆU (TAB RIÊNG DƯỚI TASKBAR)     */}
+        {/* MODE 2: XẾP HẠNG & HUY HIỆU (ĐỒNG BỘ CẤU TRÚC VỚI WEB, ĐƯA BXH LÊN ĐẦU) */}
         {/* =================================================================== */}
         {viewMode === 'ranking' && (
           <>
-            <View style={styles.rankingHeaderRow}>
-              <View style={{ flex: 1 }}>
-                <Text style={styles.pageTitle}>Xếp hạng & Huy hiệu</Text>
-                <Text style={styles.pageSubtitle}>
-                  Bảng xếp hạng cộng đồng tự động cập nhật
-                </Text>
-              </View>
-              <View style={styles.autoLiveChip}>
-                <View style={styles.autoLiveDot} />
-                <Text style={styles.autoLiveText}>
-                  {isLoadingCommunity
-                    ? 'Đang cập nhật…'
-                    : `Tự động · ${formatClockTime(lastAutoUpdatedAt)}`}
-                </Text>
-              </View>
-            </View>
-
-            {/* Clean 2-Tab Switcher: Cộng đồng & Huy hiệu | Thành tích của tôi */}
+            {/* Clean 2-Tab Switcher synced with Web: Cộng đồng | Huy hiệu (X/6) */}
             <View style={styles.twoTabBar}>
               <TouchableOpacity
                 activeOpacity={0.82}
@@ -751,7 +734,7 @@ export const JourneyAndRankingView: React.FC<JourneyAndRankingViewProps> = ({
                   rankingTab === 'community' && styles.twoTabBtnActive,
                 ]}
               >
-                <Users
+                <Trophy
                   size={14}
                   color={
                     rankingTab === 'community'
@@ -765,22 +748,22 @@ export const JourneyAndRankingView: React.FC<JourneyAndRankingViewProps> = ({
                     rankingTab === 'community' && styles.twoTabTextActive,
                   ]}
                 >
-                  Cộng đồng & Huy hiệu
+                  Cộng đồng
                 </Text>
               </TouchableOpacity>
 
               <TouchableOpacity
                 activeOpacity={0.82}
-                onPress={() => setRankingTab('personal')}
+                onPress={() => setRankingTab('badges')}
                 style={[
                   styles.twoTabBtn,
-                  rankingTab === 'personal' && styles.twoTabBtnActive,
+                  rankingTab === 'badges' && styles.twoTabBtnActive,
                 ]}
               >
-                <Trophy
+                <Award
                   size={14}
                   color={
-                    rankingTab === 'personal'
+                    rankingTab === 'badges'
                       ? COLORS.accentDeep
                       : COLORS.inkSecondary
                   }
@@ -788,144 +771,23 @@ export const JourneyAndRankingView: React.FC<JourneyAndRankingViewProps> = ({
                 <Text
                   style={[
                     styles.twoTabText,
-                    rankingTab === 'personal' && styles.twoTabTextActive,
+                    rankingTab === 'badges' && styles.twoTabTextActive,
                   ]}
                 >
-                  Của tôi ({records.length})
+                  Huy hiệu ({badgesList.filter((b) => b.unlocked).length}/
+                  {badgesList.length})
                 </Text>
               </TouchableOpacity>
             </View>
 
             {rankingTab === 'community' && (
               <View style={styles.section}>
-                {!authState?.isAuthenticated ? (
-                  <View style={styles.guestCtaCard}>
-                    <View style={styles.guestCtaTextCol}>
-                      <Text style={styles.guestCtaTitle}>
-                        Đăng nhập để tự động đồng bộ hạng
-                      </Text>
-                      <Text style={styles.guestCtaDesc}>
-                        Hệ thống sẽ tự động đồng bộ hành trình, mở khóa 6 Huy
-                        hiệu và ghi tên bạn lên bảng xếp hạng.
-                      </Text>
-                    </View>
-                    {onOpenAuthModal && (
-                      <TouchableOpacity
-                        onPress={onOpenAuthModal}
-                        style={styles.guestLoginBtn}
-                        activeOpacity={0.85}
-                      >
-                        <LogIn size={14} color={COLORS.white} />
-                        <Text style={styles.guestLoginBtnText}>Đăng nhập</Text>
-                      </TouchableOpacity>
-                    )}
-                  </View>
-                ) : (
-                  <View style={styles.myBoardCard}>
-                    <View style={styles.myBoardTop}>
-                      <View style={styles.myBoardInfo}>
-                        <Text style={styles.myBoardEyebrow}>
-                          HẠNG HIỆN TẠI CỦA BẠN
-                        </Text>
-                        <Text style={styles.myBoardName}>
-                          {authState.profile?.display_name}
-                        </Text>
-                        <Text style={styles.myBoardRankText}>
-                          {myBoard?.rank
-                            ? `Hạng #${myBoard.rank} / ${myBoard.total_users} · ${myBoard.unlocked_badges.length}/6 huy hiệu`
-                            : 'Đang tự động đồng bộ hành trình lên Cloud…'}
-                        </Text>
-                      </View>
-                      <View style={styles.autoSyncStatusPill}>
-                        {isSyncing ? (
-                          <ActivityIndicator size={11} color={COLORS.visited} />
-                        ) : (
-                          <ShieldCheck size={13} color={COLORS.visited} />
-                        )}
-                        <Text style={styles.autoSyncStatusText}>
-                          {isSyncing ? 'Đang đồng bộ' : 'Đã đồng bộ'}
-                        </Text>
-                      </View>
-                    </View>
-                  </View>
-                )}
-
-                {/* Achievement Badges */}
-                <Text style={styles.sectionHeading}>
-                  Huy hiệu thành tựu (
-                  {badgesList.filter((b) => b.unlocked).length}/
-                  {badgesList.length})
-                </Text>
-
-                <View style={styles.badgesGrid}>
-                  {badgesList.map((badge) => (
-                    <View
-                      key={badge.code}
-                      style={[
-                        styles.badgeCard,
-                        badge.unlocked && styles.badgeCardUnlocked,
-                      ]}
-                    >
-                      <View style={styles.badgeTopRow}>
-                        <View
-                          style={[
-                            styles.badgeIconCircle,
-                            badge.unlocked && styles.badgeIconCircleUnlocked,
-                          ]}
-                        >
-                          {badge.unlocked ? (
-                            <Award size={14} color={COLORS.white} />
-                          ) : (
-                            <Lock size={12} color={COLORS.inkMuted} />
-                          )}
-                        </View>
-                        {badge.unlocked ? (
-                          <View style={styles.unlockedTag}>
-                            <Text style={styles.unlockedTagText}>Đã đạt</Text>
-                          </View>
-                        ) : (
-                          <Text style={styles.badgePctText}>
-                            {badge.progress_percent}%
-                          </Text>
-                        )}
-                      </View>
-                      <Text style={styles.badgeTitle} numberOfLines={2}>
-                        {badge.title_vi}
-                      </Text>
-                      <Text style={styles.badgeDesc} numberOfLines={2}>
-                        {badge.description_vi}
-                      </Text>
-                      <View style={styles.badgeBarTrack}>
-                        <View
-                          style={[
-                            styles.badgeBarFill,
-                            {
-                              width: `${Math.min(
-                                100,
-                                Math.max(
-                                  badge.unlocked ? 100 : 0,
-                                  badge.progress_percent
-                                )
-                              )}%`,
-                              backgroundColor: badge.unlocked
-                                ? COLORS.visited
-                                : COLORS.accent,
-                            },
-                          ]}
-                        />
-                      </View>
-                    </View>
-                  ))}
-                </View>
-
-                {/* Global Community Leaderboard */}
-                <Text style={styles.sectionHeading}>
-                  Bảng xếp hạng Người dùng
-                  {totalCommunityUsers > 0 ? ` (${totalCommunityUsers})` : ''}
-                </Text>
-
-                {/* 4 Criteria Sort Tabs (Default: Đi nhiều nơi nhất) */}
-                <View style={styles.sortChipsRow}>
+                {/* 1. Bộ lọc tiêu chí (cuộn ngang không cắt chữ) */}
+                <ScrollView
+                  horizontal
+                  showsHorizontalScrollIndicator={false}
+                  contentContainerStyle={styles.sortScrollRow}
+                >
                   {(
                     [
                       { id: 'sites_count', label: 'Đi nhiều nơi nhất' },
@@ -956,9 +818,9 @@ export const JourneyAndRankingView: React.FC<JourneyAndRankingViewProps> = ({
                       </TouchableOpacity>
                     );
                   })}
-                </View>
+                </ScrollView>
 
-                {/* Time Period Filter: Mọi thời đại · Tháng này · Tuần này */}
+                {/* 2. Bộ lọc thời gian gọn */}
                 <View style={styles.periodChipsRow}>
                   {(
                     [
@@ -991,89 +853,7 @@ export const JourneyAndRankingView: React.FC<JourneyAndRankingViewProps> = ({
                   })}
                 </View>
 
-                {/* Personal Rank Card ("Thứ hạng của bạn" + Motivational Gap) */}
-                {(() => {
-                  const myUserId = authState?.profile?.id;
-                  const myEntry = myUserId
-                    ? globalEntries.find((e) => e.user_id === myUserId)
-                    : null;
-                  const localSites = records.length;
-                  const localCats = new Set(
-                    records
-                      .map((r) => allSites.find((s) => s.id === r.siteId)?.category)
-                      .filter(Boolean)
-                  ).size;
-                  const localMeters = records.reduce(
-                    (sum, r) => sum + (r.walkingDistanceMeters || 0),
-                    0
-                  );
-                  const localHeritageScore =
-                    localSites * 120 +
-                    localCats * 80 +
-                    Math.floor(localMeters / 25);
-
-                  const myRankDisplay = myEntry?.rank ?? myBoard?.rank ?? null;
-                  const aboveEntry =
-                    myRankDisplay && myRankDisplay > 1
-                      ? globalEntries.find((e) => e.rank === myRankDisplay - 1)
-                      : !myEntry && globalEntries.length > 0
-                        ? globalEntries[globalEntries.length - 1]
-                        : null;
-
-                  let gapMessage = 'Bạn đang dẫn đầu bảng xếp hạng cộng đồng!';
-                  if (!authState?.isAuthenticated) {
-                    gapMessage = `Hành trình cục bộ: ${localSites} di tích · ${localHeritageScore} điểm Di sản. Đăng nhập để ghi danh lên bảng xếp hạng Cloud.`;
-                  } else if (aboveEntry && myEntry) {
-                    const diffSites = Math.max(
-                      1,
-                      aboveEntry.verified_sites_count - myEntry.verified_sites_count + 1
-                    );
-                    const diffScore = Math.max(
-                      10,
-                      (aboveEntry.heritage_score ?? aboveEntry.effort_score) -
-                        (myEntry.heritage_score ?? myEntry.effort_score) +
-                        1
-                    );
-                    gapMessage =
-                      globalSortBy === 'heritage_score'
-                        ? `Cần thêm ${diffScore} điểm Di sản để vượt lên Hạng #${aboveEntry.rank}.`
-                        : `Cần thêm ${diffSites} di tích nữa để vượt lên Hạng #${aboveEntry.rank}.`;
-                  } else if (!myEntry) {
-                    gapMessage =
-                      'Hoàn thành check-in di tích đầu tiên để xuất hiện trên bảng xếp hạng cộng đồng.';
-                  }
-
-                  return (
-                    <View style={styles.myRankCard}>
-                      <View style={styles.myRankTopRow}>
-                        <View style={styles.myRankBadge}>
-                          <Text style={styles.myRankBadgeText}>
-                            {myRankDisplay ? `Hạng #${myRankDisplay}` : 'Chưa xếp hạng'}
-                          </Text>
-                        </View>
-                        <Text style={styles.myRankTitle}>
-                          {authState?.isAuthenticated && authState.profile
-                            ? `Thứ hạng của ${authState.profile.display_name}`
-                            : 'Thứ hạng của bạn (Chế độ Khách)'}
-                        </Text>
-                      </View>
-                      <Text style={styles.myRankGapText}>{gapMessage}</Text>
-                      {!authState?.isAuthenticated && onOpenAuthModal && (
-                        <TouchableOpacity
-                          onPress={onOpenAuthModal}
-                          style={styles.myRankLoginBtn}
-                          activeOpacity={0.82}
-                        >
-                          <Text style={styles.myRankLoginBtnText}>
-                            Đăng nhập để đồng bộ & đua top
-                          </Text>
-                        </TouchableOpacity>
-                      )}
-                    </View>
-                  );
-                })()}
-
-                {/* Top 3 Podium */}
+                {/* 3. BẢNG XẾP HẠNG LÊN NGAY TRÊN ĐẦU (Top 3 Podium + Danh sách) */}
                 {globalEntries.length > 0 && !isLoadingCommunity && !communityError && (
                   <View style={styles.podiumRow}>
                     {globalEntries.slice(0, 3).map((entry) => {
@@ -1137,9 +917,6 @@ export const JourneyAndRankingView: React.FC<JourneyAndRankingViewProps> = ({
                                   ? formatWalkingDuration(entry.total_verified_walking_seconds)
                                   : `${entry.verified_sites_count} di tích`}
                           </Text>
-                          <Text style={styles.podiumSubMetric}>
-                            {entry.badges_count} huy hiệu · {hScore} đ
-                          </Text>
                         </View>
                       );
                     })}
@@ -1150,34 +927,42 @@ export const JourneyAndRankingView: React.FC<JourneyAndRankingViewProps> = ({
                   <View style={styles.emptyCard}>
                     <ActivityIndicator size="small" color={COLORS.accent} />
                     <Text style={styles.emptyDesc}>
-                      Đang tải bảng xếp hạng cộng đồng…
+                      Đang tải bảng xếp hạng…
                     </Text>
                   </View>
                 ) : communityError ? (
                   <View style={styles.emptyCard}>
                     <WifiOff size={22} color={COLORS.inkMuted} />
                     <Text style={styles.emptyTitle}>
-                      Chưa kết nối được Cloud
+                      Chưa tải được bảng xếp hạng
                     </Text>
                     <Text style={styles.emptyDesc}>
-                      Hệ thống sẽ tự động cập nhật ngay khi có kết nối mạng.
+                      Vui lòng kiểm tra kết nối mạng và thử lại.
                     </Text>
                   </View>
                 ) : globalEntries.length === 0 ? (
                   <View style={styles.emptyCard}>
                     <Trophy size={24} color={COLORS.inkMuted} />
                     <Text style={styles.emptyTitle}>
-                      Chưa có dữ liệu cộng đồng
+                      Chưa có dữ liệu xếp hạng
                     </Text>
                     <Text style={styles.emptyDesc}>
-                      Hãy đăng nhập và check-in để trở thành người đầu tiên trên
-                      bảng xếp hạng!
+                      Check-in di tích để trở thành người đầu tiên trên bảng xếp hạng.
                     </Text>
                   </View>
                 ) : (
                   <View style={styles.listGap}>
                     {globalEntries.map((entry) => {
                       const isMe = authState?.profile?.id === entry.user_id;
+                      const hScore = entry.heritage_score ?? entry.effort_score;
+                      const primaryValue =
+                        globalSortBy === 'heritage_score'
+                          ? `${hScore} đ`
+                          : globalSortBy === 'walking_distance'
+                            ? formatDistance(entry.total_verified_walking_meters)
+                            : globalSortBy === 'walking_time'
+                              ? formatWalkingDuration(entry.total_verified_walking_seconds)
+                              : `${entry.verified_sites_count} di tích`;
                       return (
                         <View
                           key={entry.user_id}
@@ -1208,196 +993,185 @@ export const JourneyAndRankingView: React.FC<JourneyAndRankingViewProps> = ({
                             </Text>
                           </View>
                           <View style={styles.globalRowMain}>
-                            <View style={styles.globalNameRow}>
-                              <Text
-                                style={styles.globalDisplayName}
-                                numberOfLines={1}
-                              >
-                                {entry.display_name}
-                                {isMe ? ' (Bạn)' : ''}
-                              </Text>
-                              <View style={styles.verifyPillVerified}>
-                                <ShieldCheck size={10} color={COLORS.visited} />
-                                <Text style={styles.verifyTextVerified}>
-                                  {entry.badges_count} huy hiệu
-                                </Text>
-                              </View>
-                            </View>
-                            <View style={styles.metricsRow}>
-                              <Text style={styles.metricStrong}>
-                                {formatWalkingDuration(
-                                  entry.total_verified_walking_seconds
-                                )}
-                              </Text>
-                              <Text style={styles.dotSep}>·</Text>
-                              <Text style={styles.metricNormal}>
-                                {formatDistance(
-                                  entry.total_verified_walking_meters
-                                )}
-                              </Text>
-                              <Text style={styles.dotSep}>·</Text>
-                              <Text style={styles.metricMuted}>
-                                {entry.verified_sites_count} di tích
-                              </Text>
-                              <Text style={styles.dotSep}>·</Text>
-                              <Text style={styles.metricStrong}>
-                                {entry.heritage_score ?? entry.effort_score} điểm
-                              </Text>
-                            </View>
+                            <Text
+                              style={styles.globalDisplayName}
+                              numberOfLines={1}
+                            >
+                              {entry.display_name}
+                              {isMe ? ' (Bạn)' : ''}
+                            </Text>
+                            <Text style={styles.metricMuted} numberOfLines={1}>
+                              {entry.tier_title || 'Nhà Thám Hiểm'} ·{' '}
+                              {entry.badges_count} huy hiệu
+                            </Text>
+                          </View>
+                          <View style={styles.rankingRowRight}>
+                            <Text style={styles.rankingPrimaryVal}>
+                              {primaryValue}
+                            </Text>
+                            <Text style={styles.rankingSubVal}>
+                              {globalSortBy === 'sites_count'
+                                ? `${hScore} điểm`
+                                : `${entry.verified_sites_count} di tích`}
+                            </Text>
                           </View>
                         </View>
                       );
                     })}
                   </View>
                 )}
+
+                {/* 4. Thẻ "Thứ hạng của bạn" duy nhất & gọn gàng */}
+                {(() => {
+                  const myUserId = authState?.profile?.id;
+                  const myEntry = myUserId
+                    ? globalEntries.find((e) => e.user_id === myUserId)
+                    : null;
+                  const myRankDisplay = myEntry?.rank ?? myBoard?.rank ?? null;
+                  const aboveEntry =
+                    myRankDisplay && myRankDisplay > 1
+                      ? globalEntries.find((e) => e.rank === myRankDisplay - 1)
+                      : !myEntry && globalEntries.length > 0
+                        ? globalEntries[globalEntries.length - 1]
+                        : null;
+
+                  let gapMessage = 'Bạn đang dẫn đầu bảng xếp hạng!';
+                  if (!authState?.isAuthenticated) {
+                    gapMessage =
+                      'Đăng nhập để lưu hành trình và ghi danh lên bảng xếp hạng.';
+                  } else if (aboveEntry && myEntry) {
+                    const diffSites = Math.max(
+                      1,
+                      aboveEntry.verified_sites_count -
+                        myEntry.verified_sites_count +
+                        1
+                    );
+                    const diffScore = Math.max(
+                      10,
+                      (aboveEntry.heritage_score ?? aboveEntry.effort_score) -
+                        (myEntry.heritage_score ?? myEntry.effort_score) +
+                        1
+                    );
+                    gapMessage =
+                      globalSortBy === 'heritage_score'
+                        ? `Cần thêm ${diffScore} điểm Di sản để lên Hạng #${aboveEntry.rank}.`
+                        : `Cần thêm ${diffSites} di tích để lên Hạng #${aboveEntry.rank}.`;
+                  } else if (!myEntry) {
+                    gapMessage =
+                      'Check-in di tích đầu tiên để xuất hiện trên bảng xếp hạng.';
+                  }
+
+                  return (
+                    <View style={styles.myRankCard}>
+                      <View style={styles.myRankTopRow}>
+                        <View style={styles.myRankBadge}>
+                          <Text style={styles.myRankBadgeText}>
+                            {myRankDisplay
+                              ? `Hạng #${myRankDisplay}`
+                              : 'Chưa xếp hạng'}
+                          </Text>
+                        </View>
+                        <Text style={styles.myRankTitle} numberOfLines={1}>
+                          {authState?.isAuthenticated && authState.profile
+                            ? authState.profile.display_name
+                            : 'Thứ hạng của bạn'}
+                        </Text>
+                      </View>
+                      <Text style={styles.myRankGapText}>{gapMessage}</Text>
+                      {!authState?.isAuthenticated && onOpenAuthModal && (
+                        <TouchableOpacity
+                          onPress={onOpenAuthModal}
+                          style={styles.myRankLoginBtn}
+                          activeOpacity={0.82}
+                        >
+                          <Text style={styles.myRankLoginBtnText}>
+                            Đăng nhập ngay
+                          </Text>
+                        </TouchableOpacity>
+                      )}
+                    </View>
+                  );
+                })()}
               </View>
             )}
 
-            {rankingTab === 'personal' && (
+            {rankingTab === 'badges' && (
               <View style={styles.section}>
-                <View style={styles.sectionHeaderRow}>
-                  <Text style={styles.sectionSubtitle}>
-                    Các điểm bạn đã chinh phục theo thời gian đi bộ
+                <View style={styles.badgesSummaryRow}>
+                  <Text style={styles.badgesSummaryTitle}>
+                    Huy hiệu đã đạt ({badgesList.filter((b) => b.unlocked).length}/
+                    {badgesList.length})
                   </Text>
-                  <TouchableOpacity
-                    onPress={() =>
-                      setSortMode((prev) =>
-                        prev === 'longest_walk'
-                          ? 'shortest_walk'
-                          : 'longest_walk'
-                      )
-                    }
-                    style={styles.sortBtn}
-                    activeOpacity={0.75}
-                  >
-                    <ArrowUpDown size={12} color={COLORS.ink} />
-                    <Text style={styles.sortBtnText}>
-                      {sortMode === 'longest_walk' ? 'Lâu nhất' : 'Nhanh nhất'}
-                    </Text>
-                  </TouchableOpacity>
+                  <Text style={styles.badgesSummaryPct}>
+                    {Math.round(
+                      (badgesList.filter((b) => b.unlocked).length /
+                        Math.max(1, badgesList.length)) *
+                        100
+                    )}
+                    %
+                  </Text>
                 </View>
 
-                {rankedActualList.length === 0 ? (
-                  <View style={styles.emptyCard}>
-                    <Trophy size={26} color={COLORS.inkMuted} />
-                    <Text style={styles.emptyTitle}>
-                      Chưa có thành tích nào
-                    </Text>
-                    <Text style={styles.emptyDesc}>
-                      Hãy đi bộ tới một điểm di tích và check-in để bắt đầu bảng
-                      thành tích cá nhân.
-                    </Text>
-                  </View>
-                ) : (
-                  <View style={styles.listGap}>
-                    {rankedActualList.map(
-                      ({ rank, record, badgeTitle, effortScore }) => {
-                        const widthPercent = Math.max(
-                          12,
-                          Math.min(
-                            100,
-                            Math.round(
-                              (record.walkingDurationSeconds /
-                                maxActualDuration) *
-                                100
-                            )
-                          )
-                        );
-                        return (
-                          <View
-                            key={record.id}
-                            style={[
-                              styles.rankCard,
-                              rank === 1 && styles.rankCardTop,
-                            ]}
-                          >
-                            <View style={styles.rankTopRow}>
-                              <View
-                                style={[
-                                  styles.rankBadge,
-                                  rank === 1 && styles.rankBadgeFirst,
-                                  rank > 1 &&
-                                    rank <= 3 &&
-                                    styles.rankBadgeTopThree,
-                                ]}
-                              >
-                                <Text
-                                  style={[
-                                    styles.rankNumber,
-                                    rank === 1 && styles.rankNumberFirst,
-                                    rank > 1 &&
-                                      rank <= 3 &&
-                                      styles.rankNumberTopThree,
-                                  ]}
-                                >
-                                  #{rank}
-                                </Text>
-                              </View>
-                              <View style={styles.rankMain}>
-                                <TouchableOpacity
-                                  onPress={() => onSelectSiteById(record.siteId)}
-                                  activeOpacity={0.75}
-                                >
-                                  <Text
-                                    style={styles.rankSiteName}
-                                    numberOfLines={1}
-                                  >
-                                    {record.siteName}
-                                  </Text>
-                                </TouchableOpacity>
-                                <View style={styles.badgeRow}>
-                                  <View style={styles.titlePill}>
-                                    <Award size={11} color={COLORS.accentDeep} />
-                                    <Text style={styles.titlePillText}>
-                                      {badgeTitle}
-                                    </Text>
-                                  </View>
-                                  <Text style={styles.scoreText}>
-                                    {effortScore} điểm
-                                  </Text>
-                                </View>
-                              </View>
-                            </View>
-
-                            <View style={styles.metricsRow}>
-                              <Footprints size={12.5} color={COLORS.accentDeep} />
-                              <Text style={styles.metricStrong}>
-                                {formatWalkingDuration(
-                                  record.walkingDurationSeconds
-                                )}
-                              </Text>
-                              <Text style={styles.dotSep}>·</Text>
-                              <Text style={styles.metricNormal}>
-                                {formatDistance(record.walkingDistanceMeters)}
-                              </Text>
-                              <Text style={styles.dotSep}>·</Text>
-                              <Text style={styles.metricMuted}>
-                                {new Date(record.visitedAt).toLocaleDateString(
-                                  'vi-VN'
-                                )}
-                              </Text>
-                            </View>
-
-                            <View style={styles.barTrack}>
-                              <View
-                                style={[
-                                  styles.barFill,
-                                  {
-                                    width: `${widthPercent}%`,
-                                    backgroundColor:
-                                      rank === 1
-                                        ? COLORS.amberStar
-                                        : COLORS.accent,
-                                  },
-                                ]}
-                              />
-                            </View>
+                <View style={styles.badgesGrid}>
+                  {badgesList.map((badge) => (
+                    <View
+                      key={badge.code}
+                      style={[
+                        styles.badgeCard,
+                        badge.unlocked && styles.badgeCardUnlocked,
+                      ]}
+                    >
+                      <View style={styles.badgeTopRow}>
+                        <View
+                          style={[
+                            styles.badgeIconCircle,
+                            badge.unlocked && styles.badgeIconCircleUnlocked,
+                          ]}
+                        >
+                          {badge.unlocked ? (
+                            <Award size={14} color={COLORS.white} />
+                          ) : (
+                            <Lock size={12} color={COLORS.inkMuted} />
+                          )}
+                        </View>
+                        {badge.unlocked ? (
+                          <View style={styles.unlockedTag}>
+                            <Text style={styles.unlockedTagText}>Đã đạt</Text>
                           </View>
-                        );
-                      }
-                    )}
-                  </View>
-                )}
+                        ) : (
+                          <Text style={styles.badgePctText}>
+                            {badge.progress_percent}%
+                          </Text>
+                        )}
+                      </View>
+                      <Text style={styles.badgeTitle} numberOfLines={2}>
+                        {badge.title_vi}
+                      </Text>
+                      <Text style={styles.badgeDesc} numberOfLines={2}>
+                        {badge.description_vi}
+                      </Text>
+                      <View style={styles.badgeBarTrack}>
+                        <View
+                          style={[
+                            styles.badgeBarFill,
+                            {
+                              width: `${Math.min(
+                                100,
+                                Math.max(
+                                  badge.unlocked ? 100 : 0,
+                                  badge.progress_percent
+                                )
+                              )}%`,
+                              backgroundColor: badge.unlocked
+                                ? COLORS.visited
+                                : COLORS.accent,
+                            },
+                          ]}
+                        />
+                      </View>
+                    </View>
+                  ))}
+                </View>
               </View>
             )}
           </>
@@ -2509,5 +2283,46 @@ const styles = StyleSheet.create({
     fontSize: 13.5,
     fontWeight: '700',
     color: COLORS.onAccent,
+  },
+  sortScrollRow: {
+    flexDirection: 'row',
+    gap: 8,
+    paddingVertical: 2,
+  },
+  rankingRowRight: {
+    alignItems: 'flex-end',
+    justifyContent: 'center',
+    gap: 2,
+  },
+  rankingPrimaryVal: {
+    fontSize: 14,
+    fontWeight: '800',
+    color: COLORS.accentDeep,
+  },
+  rankingSubVal: {
+    fontSize: 11.5,
+    fontWeight: '600',
+    color: COLORS.inkMuted,
+  },
+  badgesSummaryRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    backgroundColor: COLORS.surface,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    borderRadius: RADII.md,
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+  },
+  badgesSummaryTitle: {
+    fontSize: 14,
+    fontWeight: '700',
+    color: COLORS.ink,
+  },
+  badgesSummaryPct: {
+    fontSize: 14,
+    fontWeight: '800',
+    color: COLORS.accentDeep,
   },
 });
