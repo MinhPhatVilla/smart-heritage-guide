@@ -1088,6 +1088,13 @@ def build_walking_tour(
     weather_adapted = rec_resp.weather_adapted
     weather_advisory = rec_resp.weather_advisory
 
+    # Strictly filter to user's explicitly selected categories when provided
+    if req.preferred_categories and scored_candidates:
+        pref_set = set(req.preferred_categories)
+        matched_cats = [c for c in scored_candidates if c.category in pref_set]
+        if matched_cats:
+            scored_candidates = matched_cats
+
     # When rain/storm is forecasted, filter candidates to prefer indoor & mixed venues first
     if weather_adapted and scored_candidates:
         sheltered = [c for c in scored_candidates if c.venue_type in ("indoor", "mixed")]

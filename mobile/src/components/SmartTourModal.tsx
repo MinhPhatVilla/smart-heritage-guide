@@ -141,6 +141,17 @@ export const SmartTourModal: React.FC<SmartTourModalProps> = ({
   const [planSavedFeedback, setPlanSavedFeedback] = useState<string | null>(null);
   const [swapLog, setSwapLog] = useState<Array<{ fromName: string; toName: string }>>([]);
 
+  // Clear unsaved draft itinerary & transient alerts whenever the modal closes
+  useEffect(() => {
+    if (!visible) {
+      setPlan(null);
+      setErrorMsg(null);
+      setIsOfflineError(false);
+      setPlanSavedFeedback(null);
+      setSwapLog([]);
+    }
+  }, [visible]);
+
   // Detect if user's live GPS is far from Saigon (>15 km) and auto-switch to pre-planning from District 1
   const gpsNearestSiteDistM = useMemo(() => {
     if (allSites.length === 0) return 0;

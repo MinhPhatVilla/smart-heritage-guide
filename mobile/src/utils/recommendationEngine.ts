@@ -731,14 +731,23 @@ export function buildLocalTourPlan(params: {
     photos: [],
   }));
 
+  const poolSites =
+    preferredCategories.length > 0
+      ? (() => {
+          const prefSet = new Set<string>(preferredCategories);
+          const matched = allSites.filter((s) => prefSet.has(s.category));
+          return matched.length > 0 ? matched : allSites;
+        })()
+      : allSites;
+
   const ranked = rankPersonalizedSites({
-    sites: allSites,
+    sites: poolSites,
     userLocation,
     visitedRecords,
     language,
     weatherContext,
     preferredCategories,
-    limit: 20,
+    limit: Math.max(20, poolSites.length),
     excludeVisited: true,
   });
 
