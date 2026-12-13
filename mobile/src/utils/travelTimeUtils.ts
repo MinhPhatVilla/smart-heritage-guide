@@ -25,6 +25,23 @@ export const MAX_TRAVEL_TIME_RATIO = 0.4;
 /** Default Saigon central anchor (District 1 — Ben Thanh / Independence Palace) */
 export const SAIGON_CENTER_COORDS: [number, number] = [10.7769, 106.7009];
 
+/** If user's live GPS is farther than 15 km from all heritage sites, default to remote pre-planning */
+export const REMOTE_GPS_THRESHOLD_M = 15000;
+
+export interface TourOriginPreset {
+  id: string;
+  label: string;
+  coords: [number, number];
+}
+
+export const TOUR_ORIGIN_PRESETS: TourOriginPreset[] = [
+  { id: 'q1_center', label: 'Trung tâm Quận 1', coords: [10.7769, 106.7009] },
+  { id: 'cho_lon', label: 'Chợ Lớn · Quận 5', coords: [10.754, 106.6634] },
+  { id: 'ben_nha_rong', label: 'Bến Nhà Rồng · Q4', coords: [10.7683, 106.7068] },
+  { id: 'binh_thanh', label: 'Bình Thạnh', coords: [10.8019, 106.6974] },
+  { id: 'tan_son_nhat', label: 'Sân bay Tân Sơn Nhất', coords: [10.8185, 106.6588] },
+];
+
 export function estimateRoadDistanceMeters(straightMeters: number): number {
   if (!Number.isFinite(straightMeters) || straightMeters <= 0) return 0;
   return Math.round(straightMeters * ROAD_DETOUR_FACTOR);

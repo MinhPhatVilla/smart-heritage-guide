@@ -75,7 +75,9 @@ import {
 import { formatDistance, normalizeVietnamese } from '../utils/geoUtils';
 import {
   MAX_LEG_DISTANCE_M,
+  REMOTE_GPS_THRESHOLD_M,
   SAIGON_CENTER_COORDS,
+  TOUR_ORIGIN_PRESETS,
   estimateTravelMinutesByMode,
   suggestPracticalModeForDistance,
 } from '../utils/travelTimeUtils';
@@ -117,7 +119,7 @@ export const SmartTourModal: React.FC<SmartTourModalProps> = ({
   onSelectSite,
 }) => {
   const [travelMode, setTravelMode] = useState<TravelMode>(initialTravelMode);
-  const [useSaigonCenterOrigin, setUseSaigonCenterOrigin] = useState<boolean>(false);
+  const [selectedOriginId, setSelectedOriginId] = useState<string>('gps');
   const [plannerMode, setPlannerMode] = useState<'ai' | 'manual'>('ai');
   const [manualSearch, setManualSearch] = useState<string>('');
   const [manualSiteIds, setManualSiteIds] = useState<string[]>([]);
@@ -139,12 +141,54 @@ export const SmartTourModal: React.FC<SmartTourModalProps> = ({
   const [planSavedFeedback, setPlanSavedFeedback] = useState<string | null>(null);
   const [swapLog, setSwapLog] = useState<Array<{ fromName: string; toName: string }>>([]);
 
+  // Detect if user's live GPS is far from Saigon (>15 km) and auto-switch to pre-planning from District 1
+  const gpsNearestSiteDistM = useMemo(() => {
+    if (allSites.length === 0) return 0;
+    const toRad = (deg: number) => (deg * Math.PI) / 180;
+    let best = Number.POSITIVE_INFINITY;
+    for (const s of allSites) {
+      const dLat = toRad(s.lat - userLocation[0]);
+      const dLng = toRad(s.lng - userLocation[1]);
+      const a =
+        Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+        Math.cos(toRad(userLocation[0])) *
+          Math.cos(toRad(s.lat)) *
+          Math.sin(dLng / 2) *
+          Math.sin(dLng / 2);
+      const d = 6371000 * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+      if (d < best) best = d;
+    }
+    return Number.isFinite(best) ? best : 0;
+  }, [allSites, userLocation]);
+
+  const isRemoteUser = gpsNearestSiteDistM > REMOTE_GPS_THRESHOLD_M;
+
+  useEffect(() => {
+    if (!visible) return;
+    if (isRemoteUser && selectedOriginId === 'gps') {
+      setSelectedOriginId('q1_center');
+    }
+  }, [visible, isRemoteUser, selectedOriginId]);
+
+  const activeOriginPreset = useMemo(
+    () => TOUR_ORIGIN_PRESETS.find((p) => p.id === selectedOriginId) || null,
+    [selectedOriginId]
+  );
+
+  const effectiveOrigin: [number, number] = activeOriginPreset
+    ? activeOriginPreset.coords
+    : userLocation;
+
+  const effectiveOriginLabel = activeOriginPreset
+    ? activeOriginPreset.label
+    : 'Vị trí hiện tại';
+
   useEffect(() => {
     if (!visible) return;
     let active = true;
     void (async () => {
       const [days, stored] = await Promise.all([
-        fetchSevenDayForecast(userLocation[0], userLocation[1]),
+        fetchSevenDayForecast(effectiveOrigin[0], effectiveOrigin[1]),
         loadSavedTourPlans(),
       ]);
       if (!active) return;
@@ -155,11 +199,7 @@ export const SmartTourModal: React.FC<SmartTourModalProps> = ({
     return () => {
       active = false;
     };
-  }, [visible, userLocation]);
-
-  const effectiveOrigin: [number, number] = useSaigonCenterOrigin
-    ? SAIGON_CENTER_COORDS
-    : userLocation;
+  }, [visible, effectiveOrigin]);
 
   const nearestSiteDistM = useMemo(() => {
     if (allSites.length === 0) return 0;
@@ -318,6 +358,7 @@ export const SmartTourModal: React.FC<SmartTourModalProps> = ({
       language: selectedLanguage,
       targetDate: selectedDayForecast?.dateIso,
       weatherContext: effectiveWeatherCtx,
+      startFromFirstSite: selectedOriginId === 'gps' && isRemoteUser,
     });
     setPlan(manualPlan);
   };
@@ -333,6 +374,8 @@ export const SmartTourModal: React.FC<SmartTourModalProps> = ({
       plannedWeatherSeverity:
         plan.weather_severity || selectedDayForecast?.severity || 'normal',
       status: 'active',
+      originCoords: effectiveOrigin,
+      originLabel: effectiveOriginLabel,
       plan: { ...plan, target_date: targetDate },
     };
     const next = [entry, ...savedPlans].slice(0, 10);
@@ -577,12 +620,59 @@ export const SmartTourModal: React.FC<SmartTourModalProps> = ({
               })}
             </View>
 
+            <Text style={styles.sectionLabel}>Xuất phát từ</Text>
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              contentContainerStyle={styles.datePickerRow}
+            >
+              {!isRemoteUser && (
+                <TouchableOpacity
+                  onPress={() => setSelectedOriginId('gps')}
+                  style={[
+                    styles.catChip,
+                    selectedOriginId === 'gps' && styles.catChipActive,
+                  ]}
+                  activeOpacity={0.8}
+                >
+                  <Text
+                    style={[
+                      styles.catChipText,
+                      selectedOriginId === 'gps' && styles.catChipTextActive,
+                    ]}
+                  >
+                    Vị trí hiện tại
+                  </Text>
+                </TouchableOpacity>
+              )}
+              {TOUR_ORIGIN_PRESETS.map((preset) => {
+                const active = selectedOriginId === preset.id;
+                return (
+                  <TouchableOpacity
+                    key={preset.id}
+                    onPress={() => setSelectedOriginId(preset.id)}
+                    style={[styles.catChip, active && styles.catChipActive]}
+                    activeOpacity={0.8}
+                  >
+                    <Text
+                      style={[
+                        styles.catChipText,
+                        active && styles.catChipTextActive,
+                      ]}
+                    >
+                      {preset.label}
+                    </Text>
+                  </TouchableOpacity>
+                );
+              })}
+            </ScrollView>
+
             {isOriginTooFarForMode && (
               <View style={styles.dayWeatherAlert}>
                 <AlertTriangle size={15} color={COLORS.accentDeep} />
                 <View style={{ flex: 1, gap: 6 }}>
                   <Text style={styles.dayWeatherAlertTitle}>
-                    Điểm di tích gần nhất cách bạn {formatDistance(nearestSiteDistM)} — vượt bán kính hợp lý cho {TRAVEL_MODE_OPTIONS.find((m) => m.id === travelMode)?.label}.
+                    Điểm di tích gần nhất cách {effectiveOriginLabel} {formatDistance(nearestSiteDistM)} — vượt bán kính hợp lý cho {TRAVEL_MODE_OPTIONS.find((m) => m.id === travelMode)?.label}.
                   </Text>
                   <View style={styles.savedActionsRow}>
                     {suggestedPracticalMode && nearestSiteDistM <= MAX_LEG_DISTANCE_M[suggestedPracticalMode] && (
@@ -595,30 +685,18 @@ export const SmartTourModal: React.FC<SmartTourModalProps> = ({
                         </Text>
                       </TouchableOpacity>
                     )}
-                    {!useSaigonCenterOrigin && (
+                    {selectedOriginId !== 'q1_center' && (
                       <TouchableOpacity
-                        onPress={() => setUseSaigonCenterOrigin(true)}
+                        onPress={() => setSelectedOriginId('q1_center')}
                         style={styles.savedBtnOutline}
                       >
                         <Text style={styles.savedBtnOutlineText}>
-                          Xuất phát từ Quận 1 (Trung tâm TP.HCM)
+                          Xuất phát từ Trung tâm Quận 1
                         </Text>
                       </TouchableOpacity>
                     )}
                   </View>
                 </View>
-              </View>
-            )}
-
-            {useSaigonCenterOrigin && (
-              <View style={styles.feedbackBanner}>
-                <Navigation size={13} color={COLORS.accentDeep} />
-                <Text style={styles.feedbackBannerText}>
-                  Đang lập lịch xuất phát từ Trung tâm Quận 1, TP.HCM
-                </Text>
-                <TouchableOpacity onPress={() => setUseSaigonCenterOrigin(false)}>
-                  <Text style={styles.savedBtnOutlineText}>Dùng GPS thật</Text>
-                </TouchableOpacity>
               </View>
             )}
 

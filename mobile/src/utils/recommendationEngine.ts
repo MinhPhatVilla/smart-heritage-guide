@@ -351,6 +351,8 @@ export interface SavedTourPlan {
   createdAt: string;
   plannedWeatherSeverity: WeatherSeverity;
   status: 'active' | 'cancelled' | 'rescheduled';
+  originCoords?: [number, number];
+  originLabel?: string;
   plan: TourPlanResponse;
 }
 
@@ -581,6 +583,7 @@ export function buildManualTourPlan(params: {
   language: SupportedLanguage;
   targetDate?: string;
   weatherContext?: WeatherContextPayload | null;
+  startFromFirstSite?: boolean;
 }): TourPlanResponse {
   const {
     selectedSites,
@@ -590,21 +593,31 @@ export function buildManualTourPlan(params: {
     language,
     targetDate,
     weatherContext,
+    startFromFirstSite = false,
   } = params;
 
   let clockMin = startHour * 60;
-  let prevLat = userLocation[0];
-  let prevLng = userLocation[1];
+  let prevLat =
+    startFromFirstSite && selectedSites.length > 0
+      ? selectedSites[0].lat
+      : userLocation[0];
+  let prevLng =
+    startFromFirstSite && selectedSites.length > 0
+      ? selectedSites[0].lng
+      : userLocation[1];
   let totalWalkM = 0;
   let totalWalkMin = 0;
   let totalVisitMin = 0;
-  const polyline: [number, number][] = [userLocation];
+  const polyline: [number, number][] = [[prevLat, prevLng]];
 
   const stops: TourStopItem[] = selectedSites.map((site, idx) => {
     const tr = site.translations[language] || site.translations.vi;
     const vType = classifySiteVenueType(site);
-    const legM = Math.round(haversineMeters(prevLat, prevLng, site.lat, site.lng));
-    const legMin = estimateTravelMinutesByMode(legM, travelMode);
+    const legM =
+      startFromFirstSite && idx === 0
+        ? 0
+        : Math.round(haversineMeters(prevLat, prevLng, site.lat, site.lng));
+    const legMin = legM === 0 ? 0 : estimateTravelMinutesByMode(legM, travelMode);
     const stayMin = 45;
 
     const arrival = clockMin + legMin;

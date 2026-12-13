@@ -1320,16 +1320,27 @@ function SmartHeritageAppContent() {
     if (!authState.isAuthenticated || smartTourVisible) return;
     let active = true;
     void (async () => {
-      const [plans, days] = await Promise.all([
-        loadSavedTourPlans(),
-        fetchSevenDayForecast(userLocation[0], userLocation[1]),
-      ]);
+      const plans = await loadSavedTourPlans();
       if (!active) return;
 
       const todayIso = new Date().toISOString().slice(0, 10);
       const upcomingActive = plans
         .filter((p) => p.status !== 'cancelled' && p.targetDate >= todayIso)
         .sort((a, b) => a.targetDate.localeCompare(b.targetDate));
+
+      if (upcomingActive.length === 0) {
+        setProactiveTourAlert(null);
+        return;
+      }
+
+      // Use the saved tour's destination coordinates so remote travelers get accurate destination weather
+      const anchorPlan = upcomingActive[0];
+      const firstStop = anchorPlan.plan.stops[0];
+      const destCoords: [number, number] =
+        anchorPlan.originCoords ||
+        (firstStop ? [firstStop.lat, firstStop.lng] : userLocation);
+      const days = await fetchSevenDayForecast(destCoords[0], destCoords[1]);
+      if (!active) return;
 
       let found: { savedPlan: SavedTourPlan; evaluation: TourWeatherEvaluation } | null = null;
       for (const saved of upcomingActive) {
