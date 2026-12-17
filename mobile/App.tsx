@@ -252,6 +252,9 @@ function SmartHeritageAppContent() {
   const [avatarSubModal, setAvatarSubModal] = useState<
     'itinerary' | 'journey' | 'ranking' | null
   >(null);
+  const [itineraryInitialSubTab, setItineraryInitialSubTab] = useState<
+    'create' | 'saved' | 'suggestions'
+  >('create');
   const [savedItinerariesCount, setSavedItinerariesCount] = useState<number>(0);
   const focusSeqRef = useRef<number>(0);
 
@@ -1332,14 +1335,9 @@ function SmartHeritageAppContent() {
   const isAdminWorkspaceActive = isAdminUser && !adminPreviewAsUser;
 
   const handleRequestOpenSmartTour = useCallback(() => {
-    if (!authState.isAuthenticated) {
-      setPendingOpenSmartTour(true);
-      setToastMessage('Vui lòng đăng nhập để tạo và lưu lịch trình của bạn.');
-      setAuthModalVisible(true);
-      return;
-    }
-    setSmartTourVisible(true);
-  }, [authState.isAuthenticated]);
+    setItineraryInitialSubTab('create');
+    setAvatarSubModal('itinerary');
+  }, []);
 
   // Proactive Weather Watch: check active saved tours against 7-day Open-Meteo forecast on app open / after saving
   useEffect(() => {
@@ -2210,10 +2208,6 @@ function SmartHeritageAppContent() {
               handleRequestOpenSmartTour();
               triggerHaptic('light');
             }}
-            onOpenMultiDayItinerary={() => {
-              setAvatarSubModal('itinerary');
-              triggerHaptic('selection');
-            }}
             savedItinerariesCount={savedItinerariesCount}
             onSelectSite={(site) => handleFocusSiteOnMap(site, false)}
             onSelectRestaurant={(restaurant, parentSite) => {
@@ -2543,6 +2537,7 @@ function SmartHeritageAppContent() {
                       allSites={catalogSites}
                       weather={weather}
                       initialTravelMode={travelMode}
+                      initialSubTab={itineraryInitialSubTab}
                       onStartNavigateStop={(site, mode) => {
                         setAvatarSubModal(null);
                         if (mode) setTravelMode(mode);
@@ -3241,6 +3236,7 @@ function SmartHeritageAppContent() {
           triggerHaptic('selection');
         }}
         onOpenItineraryModal={() => {
+          setItineraryInitialSubTab(savedItinerariesCount > 0 ? 'saved' : 'create');
           setAvatarSubModal('itinerary');
           triggerHaptic('selection');
         }}

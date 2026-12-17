@@ -12,7 +12,9 @@ import {
 } from 'react-native';
 import {
   AlertTriangle,
+  ArrowDown,
   ArrowLeft,
+  ArrowUp,
   Award,
   Bike,
   Bookmark,
@@ -25,9 +27,11 @@ import {
   CloudRain,
   Compass,
   Footprints,
+  ListChecks,
   Lock,
   Navigation,
   RefreshCw,
+  Search,
   ShieldAlert,
   Sparkles,
   Sun,
@@ -39,7 +43,13 @@ import {
 import {
   EXPERIENCE_TAG_OPTIONS,
   LEAF_GEO_ZONES,
+  inferSiteTourMeta,
+  zonePathMatches,
 } from '../constants/tourTaxonomy';
+import {
+  calculateDistanceMeters,
+  normalizeVietnamese,
+} from '../utils/geoUtils';
 import {
   HeritageSite,
   SupportedLanguage,
@@ -85,15 +95,37 @@ export interface ItineraryTabViewProps {
   allSites: HeritageSite[];
   weather?: WeatherSnapshot | null;
   initialTravelMode?: TravelMode;
+  initialSubTab?: 'create' | 'saved' | 'suggestions';
   onStartNavigateStop: (site: HeritageSite, travelMode?: TravelMode) => void;
   onSelectSite: (site: HeritageSite) => void;
   onSavedCountChange?: (count: number) => void;
 }
 
 type SubTab = 'saved' | 'suggestions' | 'create';
+type BuilderMode = 'smart' | 'manual';
 type SavedFilter = 'all' | 'in_progress' | 'completed';
 
-const DAY_OPTIONS = [1, 2, 3, 4, 5] as const;
+const DAY_OPTIONS = [1, 2, 3, 4, 5, 6, 7] as const;
+
+const TIME_WINDOW_PRESETS: Array<{
+  id: string;
+  label: string;
+  start: string;
+  end: string;
+}> = [
+  { id: 'full', label: 'Cả ngày (08:00–19:30)', start: '08:00', end: '19:30' },
+  { id: 'morning', label: 'Buổi sáng (08:00–12:30)', start: '08:00', end: '12:30' },
+  { id: 'afternoon', label: 'Buổi chiều (13:30–18:30)', start: '13:30', end: '18:30' },
+  { id: 'evening', label: 'Cả ngày + Tối (08:30–21:00)', start: '08:30', end: '21:00' },
+];
+
+const BUDGET_PRESETS: Array<{ id: string; label: string; value: number | null }> = [
+  { id: 'any', label: 'Không giới hạn', value: null },
+  { id: '200k', label: '≤ 200k', value: 200000 },
+  { id: '500k', label: '≤ 500k', value: 500000 },
+  { id: '1m', label: '≤ 1 triệu', value: 1000000 },
+  { id: '2m', label: '≤ 2 triệu', value: 2000000 },
+];
 
 const ZONE_PICKER_OPTIONS: Array<{ path: string; label: string }> = [
   { path: 'hcm', label: 'Toàn TP.HCM' },
@@ -134,11 +166,13 @@ export const ItineraryTabView: React.FC<ItineraryTabViewProps> = ({
   allSites,
   weather = null,
   initialTravelMode = 'motorbike',
+  initialSubTab = 'create',
   onStartNavigateStop,
   onSelectSite,
   onSavedCountChange,
 }) => {
-  const [subTab, setSubTab] = useState<SubTab>('suggestions');
+  const [subTab, setSubTab] = useState<SubTab>(initialSubTab);
+  const [builderMode, setBuilderMode] = useState<BuilderMode>('smart');
   const [savedFilter, setSavedFilter] = useState<SavedFilter>('all');
   const [savedList, setSavedList] = useState<SavedItineraryRecord[]>([]);
   const [loadingSaved, setLoadingSaved] = useState<boolean>(true);
@@ -168,6 +202,10 @@ export const ItineraryTabView: React.FC<ItineraryTabViewProps> = ({
   ]);
   const [includeMeals, setIncludeMeals] = useState<boolean>(true);
   const [excludeVisited, setExcludeVisited] = useState<boolean>(false);
+  const [timeWindowId, setTimeWindowId] = useState<string>('full');
+  const [budgetVnd, setBudgetVnd] = useState<number | null>(null);
+  const [pickedSiteIds, setPickedSiteIds] = useState<string[]>([]);
+  const [sitePickerQuery, setSitePickerQuery] = useState<string>('');
   const [isPlanning, setIsPlanning] = useState<boolean>(false);
 
   // Active detail workspace
@@ -232,13 +270,14 @@ export const ItineraryTabView: React.FC<ItineraryTabViewProps> = ({
       const items = await listSavedItineraries();
       setSavedList(items);
       onSavedCountChange?.(items.length);
-      if (items.length > 0) {
-        setSubTab((prev) => (prev === 'suggestions' ? 'saved' : prev));
-      }
     } finally {
       setLoadingSaved(false);
     }
   }, [onSavedCountChange]);
+
+  useEffect(() => {
+    setSubTab(initialSubTab);
+  }, [initialSubTab]);
 
   useEffect(() => {
     void reloadSavedList();
@@ -346,14 +385,259 @@ export const ItineraryTabView: React.FC<ItineraryTabViewProps> = ({
     }
   };
 
+  const filteredPickerSites = useMemo(() => {
+    const q = normalizeVietnamese(sitePickerQuery.trim());
+    return allSites
+      .filter((s) => {
+        const meta =
+          s.tourMeta ||
+          inferSiteTourMeta({
+            siteId: s.id,
+            nameVi: s.translations.vi.name,
+            category: s.category,
+            city: s.city,
+            district: s.district,
+            lat: s.lat,
+            lng: s.lng,
+            openingHours: s.translations.vi.openingHours,
+            ticketPrice: s.ticketPrice,
+          });
+        if (zonePath !== 'hcm' && !zonePathMatches(meta.zonePath, zonePath)) {
+          return false;
+        }
+        if (!q) return true;
+        const hay = normalizeVietnamese(
+          `${s.translations.vi.name} ${s.translations.en?.name || ''} ${s.city} ${s.address || ''}`
+        );
+        return hay.includes(q);
+      })
+      .slice(0, 24);
+  }, [allSites, sitePickerQuery, zonePath]);
+
+  const togglePickedSite = (siteId: string) => {
+    setPickedSiteIds((prev) =>
+      prev.includes(siteId)
+        ? prev.filter((id) => id !== siteId)
+        : [...prev, siteId]
+    );
+  };
+
+  const movePickedSite = (siteId: string, delta: -1 | 1) => {
+    setPickedSiteIds((prev) => {
+      const idx = prev.indexOf(siteId);
+      const nextIdx = idx + delta;
+      if (idx < 0 || nextIdx < 0 || nextIdx >= prev.length) return prev;
+      const copy = [...prev];
+      const [item] = copy.splice(idx, 1);
+      copy.splice(nextIdx, 0, item);
+      return copy;
+    });
+  };
+
+  const buildManualCustomPlan = (
+    orderedSites: HeritageSite[],
+    windowSpec: { start: string; end: string },
+    wVec: ItineraryWeather[]
+  ): MultiDayItineraryResponse => {
+    const parseMin = (hhmm: string, fb: number) => {
+      const [h, m] = hhmm.split(':').map(Number);
+      return Number.isFinite(h) ? h * 60 + (Number.isFinite(m) ? m : 0) : fb;
+    };
+    const fmtMin = (mins: number) => {
+      const c = Math.max(0, Math.min(1439, Math.round(mins)));
+      return `${String(Math.floor(c / 60)).padStart(2, '0')}:${String(c % 60).padStart(2, '0')}`;
+    };
+    const startMin = parseMin(windowSpec.start, 480);
+    const speedKmh =
+      transportMode === 'walking' ? 4.5 : transportMode === 'car' ? 30 : 28;
+    const perDay = Math.max(1, Math.ceil(orderedSites.length / numDays));
+    const days: MultiDayItineraryResponse['days'] = [];
+    let totalSites = 0;
+    let totalMeals = 0;
+    let totalDistKm = 0;
+    let ticketVnd = 0;
+    let foodVnd = 0;
+
+    for (let d = 0; d < numDays; d++) {
+      const chunk = orderedSites.slice(d * perDay, (d + 1) * perDay);
+      let cursor = startMin;
+      let prevLat = userLocation[0];
+      let prevLng = userLocation[1];
+      let dayDistM = 0;
+      let dayTravelMin = 0;
+      let dayVisitMin = 0;
+      let lunchInserted = false;
+      const timeline: ItineraryTimelineItem[] = [];
+
+      for (const s of chunk) {
+        const meta =
+          s.tourMeta ||
+          inferSiteTourMeta({
+            siteId: s.id,
+            nameVi: s.translations.vi.name,
+            category: s.category,
+            city: s.city,
+            district: s.district,
+            lat: s.lat,
+            lng: s.lng,
+            openingHours: s.translations.vi.openingHours,
+            ticketPrice: s.ticketPrice,
+          });
+        const distM = Math.round(
+          calculateDistanceMeters(prevLat, prevLng, s.lat, s.lng) * 1.3
+        );
+        const travelMin =
+          distM < 40
+            ? 0
+            : Math.max(2, Math.round((distM / 1000 / speedKmh) * 60 + 2));
+        cursor += travelMin;
+        const visitMin = meta.recommendedVisitMinutes || 50;
+        timeline.push({
+          order: timeline.length + 1,
+          itemType: 'site',
+          siteId: s.id,
+          restaurantId: null,
+          mealSlot: null,
+          title: s.translations[selectedLanguage]?.name || s.translations.vi.name,
+          subtitle: s.city,
+          zonePath: meta.zonePath,
+          spaceType: meta.spaceType,
+          lat: s.lat,
+          lng: s.lng,
+          arrivalTime: fmtMin(cursor),
+          departureTime: fmtMin(cursor + visitMin),
+          durationMinutes: visitMin,
+          travelFromPrevMinutes: travelMin,
+          travelFromPrevMeters: distM,
+          detourMeters: 0,
+          estimatedCostVnd: meta.ticketVnd || 0,
+          score: 1.0,
+          imageUrl: s.coverImage || '',
+          reasons: ['Địa điểm bạn tự chọn theo ý muốn'],
+        });
+        cursor += visitMin;
+        dayDistM += distM;
+        dayTravelMin += travelMin;
+        dayVisitMin += visitMin;
+        ticketVnd += meta.ticketVnd || 0;
+        totalSites += 1;
+        prevLat = s.lat;
+        prevLng = s.lng;
+
+        if (
+          includeMeals &&
+          !lunchInserted &&
+          cursor >= 660 &&
+          cursor <= 840 &&
+          s.nearbyRestaurants.length > 0
+        ) {
+          const rest = s.nearbyRestaurants[0];
+          timeline.push({
+            order: timeline.length + 1,
+            itemType: 'meal',
+            siteId: null,
+            restaurantId: rest.id,
+            mealSlot: 'lunch',
+            title: rest.name,
+            subtitle: rest.cuisine || 'Ẩm thực địa phương',
+            zonePath: meta.zonePath,
+            spaceType: 'indoor',
+            lat: rest.lat || s.lat,
+            lng: rest.lng || s.lng,
+            arrivalTime: fmtMin(cursor + 5),
+            departureTime: fmtMin(cursor + 55),
+            durationMinutes: 50,
+            travelFromPrevMinutes: 5,
+            travelFromPrevMeters: 250,
+            detourMeters: 250,
+            estimatedCostVnd: 90000,
+            score: 0.9,
+            imageUrl: rest.imageUrl || s.coverImage || '',
+            reasons: ['Gợi ý quán ngon ngay cạnh điểm tham quan'],
+          });
+          cursor += 55;
+          totalMeals += 1;
+          foodVnd += 90000;
+          lunchInserted = true;
+        }
+      }
+
+      const dayKm = Number((dayDistM / 1000).toFixed(2));
+      totalDistKm += dayKm;
+      days.push({
+        dayIndex: d + 1,
+        themeTitle: `Ngày ${d + 1} · Lịch trình tự chọn`,
+        primaryZonePath: zonePath,
+        weatherCondition: wVec[d] || 'clear',
+        totalDistanceKm: dayKm,
+        totalTravelMinutes: dayTravelMin,
+        totalVisitMinutes: dayVisitMin,
+        timeline,
+      });
+    }
+
+    return {
+      itineraryId: `manual-${Date.now().toString(36)}`,
+      zonePath,
+      numDays,
+      transportMode,
+      pace,
+      summary: {
+        totalSites,
+        totalMeals,
+        totalDistanceKm: Number(totalDistKm.toFixed(2)),
+        estimatedTicketVnd: ticketVnd,
+        estimatedFoodVnd: foodVnd,
+        estimatedTotalVnd: ticketVnd + foodVnd,
+        solverRuntimeMs: 1.5,
+        algorithm: 'manual-custom-builder-v1',
+      },
+      warnings: [],
+      days,
+    };
+  };
+
   const handleGenerateCustom = async () => {
+    const windowSpec =
+      TIME_WINDOW_PRESETS.find((w) => w.id === timeWindowId) ||
+      TIME_WINDOW_PRESETS[0];
+    const wVec: ItineraryWeather[] = Array.from({ length: numDays }, (_, i) =>
+      i === 0 ? liveWeatherCondition : 'clear'
+    );
+    const zoneLabel =
+      ZONE_PICKER_OPTIONS.find((z) => z.path === zonePath)?.label || 'TP.HCM';
+
+    if (builderMode === 'manual') {
+      const chosen = pickedSiteIds
+        .map((id) => siteById.get(id))
+        .filter((s): s is HeritageSite => Boolean(s));
+      if (chosen.length === 0) {
+        setToastMsg('Vui lòng chọn ít nhất 1 địa điểm để tạo lịch trình thủ công.');
+        return;
+      }
+      const plan = buildManualCustomPlan(chosen, windowSpec, wVec);
+      setActiveRecordId(null);
+      setActivePresetId(null);
+      setActiveTitle(
+        customTitle.trim() ||
+          `Lịch trình tự chọn (${chosen.length} điểm · ${numDays} ngày)`
+      );
+      setActiveStatus('planned');
+      setActivePlan(plan);
+      setPlannedWeatherByDay(wVec);
+      setCompletedSiteIds([]);
+      setLockedSiteIds(pickedSiteIds);
+      setDroppedSiteIds([]);
+      setActiveDayIndex(1);
+      setReplanProposal(null);
+      setNextTripSuggestion(null);
+      return;
+    }
+
     setIsPlanning(true);
     try {
       const hazardsNow = await fetchActiveHazards({ weather, zonePath });
       setActiveHazards(hazardsNow);
-      const wVec: ItineraryWeather[] = Array.from({ length: numDays }, (_, i) =>
-        i === 0 ? liveWeatherCondition : 'clear'
-      );
       const { plan } = await requestMultiDayItinerary(
         {
           numDays,
@@ -363,9 +647,13 @@ export const ItineraryTabView: React.FC<ItineraryTabViewProps> = ({
           transportMode,
           pace,
           preferredTags: selectedTags,
+          dayStartTime: windowSpec.start,
+          dayEndTime: windowSpec.end,
+          budgetVnd,
           includeMeals,
           excludeVisited,
           visitedSiteIds,
+          mustIncludeSiteIds: pickedSiteIds,
           weatherByDay: wVec,
           allowIslandTransfer: zonePath === 'hcm.con_dao',
           language: selectedLanguage,
@@ -373,8 +661,6 @@ export const ItineraryTabView: React.FC<ItineraryTabViewProps> = ({
         allSites,
         hazardsNow
       );
-      const zoneLabel =
-        ZONE_PICKER_OPTIONS.find((z) => z.path === zonePath)?.label || 'TP.HCM';
       setActiveRecordId(null);
       setActivePresetId(null);
       setActiveTitle(
@@ -384,7 +670,7 @@ export const ItineraryTabView: React.FC<ItineraryTabViewProps> = ({
       setActivePlan(plan);
       setPlannedWeatherByDay(wVec);
       setCompletedSiteIds([]);
-      setLockedSiteIds([]);
+      setLockedSiteIds(pickedSiteIds);
       setDroppedSiteIds([]);
       setActiveDayIndex(1);
       setReplanProposal(null);
@@ -1313,28 +1599,28 @@ export const ItineraryTabView: React.FC<ItineraryTabViewProps> = ({
         <View style={styles.hubTitleRow}>
           <Compass size={18} color={COLORS.accent} />
           <View style={{ flex: 1 }}>
-            <Text style={styles.hubTitle}>Lịch trình thông minh</Text>
+            <Text style={styles.hubTitle}>Lập lịch trình</Text>
             <Text style={styles.hubSubtitle}>
-              Đề xuất tự động từ AI · Lưu tiến độ · Chuyển trạng thái Hoàn thành
+              Tự chọn theo ý muốn hoặc đề xuất tối ưu 1–7 ngày · Lưu tiến độ &amp; né mưa/ngập
             </Text>
           </View>
         </View>
 
         <View style={styles.segmentedBar}>
           <TouchableOpacity
-            onPress={() => setSubTab('saved')}
+            onPress={() => setSubTab('create')}
             style={[
               styles.segmentBtn,
-              subTab === 'saved' && styles.segmentBtnActive,
+              subTab === 'create' && styles.segmentBtnActive,
             ]}
           >
             <Text
               style={[
                 styles.segmentText,
-                subTab === 'saved' && styles.segmentTextActive,
+                subTab === 'create' && styles.segmentTextActive,
               ]}
             >
-              Đã lưu ({savedList.length})
+              Tạo theo ý muốn
             </Text>
           </TouchableOpacity>
           <TouchableOpacity
@@ -1350,23 +1636,23 @@ export const ItineraryTabView: React.FC<ItineraryTabViewProps> = ({
                 subTab === 'suggestions' && styles.segmentTextActive,
               ]}
             >
-              Đề xuất AI ({dynamicSuggestions.length})
+              Đề xuất ({dynamicSuggestions.length})
             </Text>
           </TouchableOpacity>
           <TouchableOpacity
-            onPress={() => setSubTab('create')}
+            onPress={() => setSubTab('saved')}
             style={[
               styles.segmentBtn,
-              subTab === 'create' && styles.segmentBtnActive,
+              subTab === 'saved' && styles.segmentBtnActive,
             ]}
           >
             <Text
               style={[
                 styles.segmentText,
-                subTab === 'create' && styles.segmentTextActive,
+                subTab === 'saved' && styles.segmentTextActive,
               ]}
             >
-              Tạo mới AI
+              Đã lưu ({savedList.length})
             </Text>
           </TouchableOpacity>
         </View>
@@ -1686,9 +1972,55 @@ export const ItineraryTabView: React.FC<ItineraryTabViewProps> = ({
           </>
         )}
 
-        {/* SUB-TAB 3: CUSTOM AI BUILDER */}
+        {/* SUB-TAB 3: UNIFIED CUSTOM BUILDER (Đề xuất thông minh theo tùy chọn + Tự chọn thủ công) */}
         {subTab === 'create' && (
           <View style={styles.card}>
+            {/* Mode Switcher: Đề xuất thông minh vs Tự chọn thủ công */}
+            <View style={styles.modeSwitchRow}>
+              <TouchableOpacity
+                activeOpacity={0.85}
+                onPress={() => setBuilderMode('smart')}
+                style={[
+                  styles.modeSwitchBtn,
+                  builderMode === 'smart' && styles.modeSwitchBtnActive,
+                ]}
+              >
+                <Sparkles
+                  size={13}
+                  color={builderMode === 'smart' ? COLORS.white : COLORS.accentDeep}
+                />
+                <Text
+                  style={[
+                    styles.modeSwitchText,
+                    builderMode === 'smart' && styles.modeSwitchTextActive,
+                  ]}
+                >
+                  Đề xuất thông minh
+                </Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                activeOpacity={0.85}
+                onPress={() => setBuilderMode('manual')}
+                style={[
+                  styles.modeSwitchBtn,
+                  builderMode === 'manual' && styles.modeSwitchBtnActive,
+                ]}
+              >
+                <ListChecks
+                  size={13}
+                  color={builderMode === 'manual' ? COLORS.white : COLORS.accentDeep}
+                />
+                <Text
+                  style={[
+                    styles.modeSwitchText,
+                    builderMode === 'manual' && styles.modeSwitchTextActive,
+                  ]}
+                >
+                  Tự chọn thủ công ({pickedSiteIds.length})
+                </Text>
+              </TouchableOpacity>
+            </View>
+
             <View style={styles.block}>
               <Text style={styles.label}>Tên chuyến đi (tùy chọn)</Text>
               <TextInput
@@ -1701,7 +2033,7 @@ export const ItineraryTabView: React.FC<ItineraryTabViewProps> = ({
             </View>
 
             <View style={styles.block}>
-              <Text style={styles.label}>Số ngày du lịch</Text>
+              <Text style={styles.label}>Số ngày du lịch (1 – 7 ngày)</Text>
               <View style={styles.chipWrap}>
                 {DAY_OPTIONS.map((d) => {
                   const active = numDays === d;
@@ -1726,7 +2058,32 @@ export const ItineraryTabView: React.FC<ItineraryTabViewProps> = ({
             </View>
 
             <View style={styles.block}>
-              <Text style={styles.label}>Khu vực phân cấp</Text>
+              <Text style={styles.label}>Khung giờ mỗi ngày</Text>
+              <View style={styles.chipWrap}>
+                {TIME_WINDOW_PRESETS.map((tw) => {
+                  const active = timeWindowId === tw.id;
+                  return (
+                    <TouchableOpacity
+                      key={tw.id}
+                      onPress={() => setTimeWindowId(tw.id)}
+                      style={[styles.chip, active && styles.chipActive]}
+                    >
+                      <Text
+                        style={[
+                          styles.chipText,
+                          active && styles.chipTextActive,
+                        ]}
+                      >
+                        {tw.label}
+                      </Text>
+                    </TouchableOpacity>
+                  );
+                })}
+              </View>
+            </View>
+
+            <View style={styles.block}>
+              <Text style={styles.label}>Khu vực</Text>
               <View style={styles.chipWrap}>
                 {ZONE_PICKER_OPTIONS.map((z) => {
                   const active = zonePath === z.path;
@@ -1795,65 +2152,216 @@ export const ItineraryTabView: React.FC<ItineraryTabViewProps> = ({
               </View>
             </View>
 
-            <View style={styles.block}>
-              <Text style={styles.label}>Nhịp độ</Text>
-              <View style={styles.chipWrap}>
-                {PACE_OPTIONS.map((p) => {
-                  const active = pace === p.id;
-                  return (
-                    <TouchableOpacity
-                      key={p.id}
-                      onPress={() => setPace(p.id)}
-                      style={[styles.chip, active && styles.chipActive]}
-                    >
-                      <Text
-                        style={[
-                          styles.chipText,
-                          active && styles.chipTextActive,
-                        ]}
-                      >
-                        {p.label}
-                      </Text>
-                    </TouchableOpacity>
-                  );
-                })}
-              </View>
-            </View>
+            {builderMode === 'smart' && (
+              <>
+                <View style={styles.block}>
+                  <Text style={styles.label}>Nhịp độ</Text>
+                  <View style={styles.chipWrap}>
+                    {PACE_OPTIONS.map((p) => {
+                      const active = pace === p.id;
+                      return (
+                        <TouchableOpacity
+                          key={p.id}
+                          onPress={() => setPace(p.id)}
+                          style={[styles.chip, active && styles.chipActive]}
+                        >
+                          <Text
+                            style={[
+                              styles.chipText,
+                              active && styles.chipTextActive,
+                            ]}
+                          >
+                            {p.label}
+                          </Text>
+                        </TouchableOpacity>
+                      );
+                    })}
+                  </View>
+                </View>
 
+                <View style={styles.block}>
+                  <Text style={styles.label}>
+                    Chủ đề trải nghiệm (thuật toán ưu tiên đúng sở thích đã chọn)
+                  </Text>
+                  <View style={styles.chipWrap}>
+                    {EXPERIENCE_TAG_OPTIONS.map((tag) => {
+                      const active = selectedTags.includes(tag.id);
+                      return (
+                        <TouchableOpacity
+                          key={tag.id}
+                          onPress={() =>
+                            setSelectedTags((prev) =>
+                              prev.includes(tag.id)
+                                ? prev.filter((x) => x !== tag.id)
+                                : [...prev, tag.id]
+                            )
+                          }
+                          style={[styles.chip, active && styles.chipActive]}
+                        >
+                          <Text
+                            style={[
+                              styles.chipText,
+                              active && styles.chipTextActive,
+                            ]}
+                          >
+                            {tag.label}
+                          </Text>
+                        </TouchableOpacity>
+                      );
+                    })}
+                  </View>
+                </View>
+
+                <View style={styles.block}>
+                  <Text style={styles.label}>Ngân sách dự kiến</Text>
+                  <View style={styles.chipWrap}>
+                    {BUDGET_PRESETS.map((b) => {
+                      const active = budgetVnd === b.value;
+                      return (
+                        <TouchableOpacity
+                          key={b.id}
+                          onPress={() => setBudgetVnd(b.value)}
+                          style={[styles.chip, active && styles.chipActive]}
+                        >
+                          <Text
+                            style={[
+                              styles.chipText,
+                              active && styles.chipTextActive,
+                            ]}
+                          >
+                            {b.label}
+                          </Text>
+                        </TouchableOpacity>
+                      );
+                    })}
+                  </View>
+                </View>
+              </>
+            )}
+
+            {/* Site Picker: Must-include sites (Smart mode) OR Ordered selected stops (Manual mode) */}
             <View style={styles.block}>
-              <Text style={styles.label}>Chủ đề trải nghiệm</Text>
-              <View style={styles.chipWrap}>
-                {EXPERIENCE_TAG_OPTIONS.map((tag) => {
-                  const active = selectedTags.includes(tag.id);
+              <Text style={styles.label}>
+                {builderMode === 'manual'
+                  ? `Chọn địa điểm muốn đi (${pickedSiteIds.length} điểm đã chọn)`
+                  : `Ghim điểm bắt buộc phải có — tùy chọn (${pickedSiteIds.length})`}
+              </Text>
+
+              {pickedSiteIds.length > 0 && (
+                <View style={styles.pickedListBox}>
+                  {pickedSiteIds.map((id, idx) => {
+                    const s = siteById.get(id);
+                    if (!s) return null;
+                    return (
+                      <View key={id} style={styles.pickedItemRow}>
+                        <Text style={styles.pickedItemIdx}>{idx + 1}.</Text>
+                        <Text style={styles.pickedItemName} numberOfLines={1}>
+                          {s.translations[selectedLanguage]?.name ||
+                            s.translations.vi.name}
+                        </Text>
+                        {builderMode === 'manual' && (
+                          <>
+                            <TouchableOpacity
+                              onPress={() => movePickedSite(id, -1)}
+                              disabled={idx === 0}
+                              style={styles.pickedMiniBtn}
+                            >
+                              <ArrowUp
+                                size={12}
+                                color={
+                                  idx === 0 ? COLORS.border : COLORS.inkSecondary
+                                }
+                              />
+                            </TouchableOpacity>
+                            <TouchableOpacity
+                              onPress={() => movePickedSite(id, 1)}
+                              disabled={idx === pickedSiteIds.length - 1}
+                              style={styles.pickedMiniBtn}
+                            >
+                              <ArrowDown
+                                size={12}
+                                color={
+                                  idx === pickedSiteIds.length - 1
+                                    ? COLORS.border
+                                    : COLORS.inkSecondary
+                                }
+                              />
+                            </TouchableOpacity>
+                          </>
+                        )}
+                        <TouchableOpacity
+                          onPress={() => togglePickedSite(id)}
+                          style={styles.pickedMiniBtn}
+                        >
+                          <X size={12} color={COLORS.danger} />
+                        </TouchableOpacity>
+                      </View>
+                    );
+                  })}
+                </View>
+              )}
+
+              <View style={styles.pickerSearchRow}>
+                <Search size={14} color={COLORS.inkMuted} />
+                <TextInput
+                  value={sitePickerQuery}
+                  onChangeText={setSitePickerQuery}
+                  placeholder="Tìm nhanh di tích theo tên hoặc quận..."
+                  placeholderTextColor={COLORS.inkMuted}
+                  style={styles.pickerSearchInput}
+                />
+                {sitePickerQuery.length > 0 && (
+                  <TouchableOpacity onPress={() => setSitePickerQuery('')}>
+                    <X size={14} color={COLORS.inkMuted} />
+                  </TouchableOpacity>
+                )}
+              </View>
+
+              <ScrollView
+                nestedScrollEnabled
+                style={styles.pickerScrollBox}
+                contentContainerStyle={{ gap: 6 }}
+              >
+                {filteredPickerSites.map((s) => {
+                  const selected = pickedSiteIds.includes(s.id);
                   return (
                     <TouchableOpacity
-                      key={tag.id}
-                      onPress={() =>
-                        setSelectedTags((prev) =>
-                          prev.includes(tag.id)
-                            ? prev.filter((x) => x !== tag.id)
-                            : [...prev, tag.id]
-                        )
-                      }
-                      style={[styles.chip, active && styles.chipActive]}
+                      key={s.id}
+                      activeOpacity={0.8}
+                      onPress={() => togglePickedSite(s.id)}
+                      style={[
+                        styles.pickerOptionRow,
+                        selected && styles.pickerOptionRowActive,
+                      ]}
                     >
-                      <Text
+                      <View
                         style={[
-                          styles.chipText,
-                          active && styles.chipTextActive,
+                          styles.pickerCheckBox,
+                          selected && styles.pickerCheckBoxActive,
                         ]}
                       >
-                        {tag.label}
-                      </Text>
+                        {selected && (
+                          <Check size={11} color={COLORS.white} strokeWidth={3} />
+                        )}
+                      </View>
+                      <View style={{ flex: 1 }}>
+                        <Text style={styles.pickerOptionTitle} numberOfLines={1}>
+                          {s.translations[selectedLanguage]?.name ||
+                            s.translations.vi.name}
+                        </Text>
+                        <Text style={styles.pickerOptionSub} numberOfLines={1}>
+                          {s.city} · ★ {s.rating.toFixed(1)}
+                        </Text>
+                      </View>
                     </TouchableOpacity>
                   );
                 })}
-              </View>
+              </ScrollView>
             </View>
 
             <View style={styles.switchRow}>
               <Text style={styles.switchLabel}>
-                Tự động chèn quán ăn sáng / trưa / cà phê / tối
+                Tự động chèn quán ăn đặc sản gần điểm tham quan
               </Text>
               <Switch
                 value={includeMeals}
@@ -1863,17 +2371,19 @@ export const ItineraryTabView: React.FC<ItineraryTabViewProps> = ({
               />
             </View>
 
-            <View style={styles.switchRow}>
-              <Text style={styles.switchLabel}>
-                Ẩn di tích đã check-in ({visitedSiteIds.length})
-              </Text>
-              <Switch
-                value={excludeVisited}
-                onValueChange={setExcludeVisited}
-                trackColor={{ false: COLORS.border, true: COLORS.accent }}
-                thumbColor={COLORS.white}
-              />
-            </View>
+            {builderMode === 'smart' && (
+              <View style={styles.switchRow}>
+                <Text style={styles.switchLabel}>
+                  Ẩn di tích đã check-in ({visitedSiteIds.length})
+                </Text>
+                <Switch
+                  value={excludeVisited}
+                  onValueChange={setExcludeVisited}
+                  trackColor={{ false: COLORS.border, true: COLORS.accent }}
+                  thumbColor={COLORS.white}
+                />
+              </View>
+            )}
 
             <TouchableOpacity
               activeOpacity={0.86}
@@ -1883,13 +2393,17 @@ export const ItineraryTabView: React.FC<ItineraryTabViewProps> = ({
             >
               {isPlanning ? (
                 <ActivityIndicator size="small" color={COLORS.white} />
+              ) : builderMode === 'manual' ? (
+                <ListChecks size={15} color={COLORS.white} />
               ) : (
                 <Sparkles size={15} color={COLORS.white} />
               )}
               <Text style={styles.primaryBtnText}>
                 {isPlanning
-                  ? 'Đang tối ưu lộ trình TOPTW + ILS…'
-                  : 'Tạo lịch trình thông minh'}
+                  ? 'Đang tối ưu lộ trình theo tùy chọn…'
+                  : builderMode === 'manual'
+                    ? `Tạo lịch trình từ ${pickedSiteIds.length} điểm đã chọn`
+                    : 'Đề xuất lịch trình theo tùy chọn'}
               </Text>
             </TouchableOpacity>
           </View>
@@ -2856,6 +3370,140 @@ const styles = StyleSheet.create({
     fontSize: 11.5,
     fontWeight: '700',
     color: COLORS.white,
+  },
+  modeSwitchRow: {
+    flexDirection: 'row',
+    gap: 8,
+    marginBottom: 4,
+  },
+  modeSwitchBtn: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    paddingVertical: 9,
+    paddingHorizontal: 10,
+    borderRadius: RADII.lg,
+    backgroundColor: COLORS.accentSoft,
+    borderWidth: 1,
+    borderColor: COLORS.accentBorder,
+  },
+  modeSwitchBtnActive: {
+    backgroundColor: COLORS.accent,
+    borderColor: COLORS.accent,
+  },
+  modeSwitchText: {
+    fontFamily: ADMIN_SANS_FONT,
+    fontSize: 12,
+    fontWeight: '700',
+    color: COLORS.accentDeep,
+  },
+  modeSwitchTextActive: {
+    color: COLORS.white,
+  },
+  pickedListBox: {
+    backgroundColor: COLORS.accentSoft,
+    borderRadius: RADII.md,
+    borderWidth: 1,
+    borderColor: COLORS.accentBorder,
+    padding: 8,
+    gap: 6,
+  },
+  pickedItemRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  pickedItemIdx: {
+    fontFamily: ADMIN_SANS_FONT,
+    fontSize: 11.5,
+    fontWeight: '700',
+    color: COLORS.accentDeep,
+    width: 18,
+  },
+  pickedItemName: {
+    flex: 1,
+    fontFamily: ADMIN_SANS_FONT,
+    fontSize: 12,
+    fontWeight: '600',
+    color: COLORS.ink,
+  },
+  pickedMiniBtn: {
+    width: 24,
+    height: 24,
+    borderRadius: RADII.pill,
+    backgroundColor: COLORS.surface,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 1,
+    borderColor: COLORS.border,
+  },
+  pickerSearchRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    paddingHorizontal: 10,
+    height: 38,
+    borderRadius: RADII.md,
+    backgroundColor: COLORS.bg,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+  },
+  pickerSearchInput: {
+    flex: 1,
+    fontFamily: ADMIN_SANS_FONT,
+    fontSize: 12.5,
+    color: COLORS.ink,
+    paddingVertical: 0,
+  },
+  pickerScrollBox: {
+    maxHeight: 200,
+    borderRadius: RADII.md,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    backgroundColor: COLORS.bg,
+    padding: 6,
+  },
+  pickerOptionRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 9,
+    paddingVertical: 7,
+    paddingHorizontal: 8,
+    borderRadius: RADII.sm,
+    backgroundColor: COLORS.surface,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+  },
+  pickerOptionRowActive: {
+    backgroundColor: COLORS.accentSoft,
+    borderColor: COLORS.accent,
+  },
+  pickerCheckBox: {
+    width: 18,
+    height: 18,
+    borderRadius: 5,
+    borderWidth: 1.5,
+    borderColor: COLORS.borderStrong,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: COLORS.surface,
+  },
+  pickerCheckBoxActive: {
+    backgroundColor: COLORS.accent,
+    borderColor: COLORS.accent,
+  },
+  pickerOptionTitle: {
+    fontFamily: ADMIN_SANS_FONT,
+    fontSize: 12.5,
+    fontWeight: '600',
+    color: COLORS.ink,
+  },
+  pickerOptionSub: {
+    fontFamily: ADMIN_SANS_FONT,
+    fontSize: 11,
+    color: COLORS.inkMuted,
   },
 });
 

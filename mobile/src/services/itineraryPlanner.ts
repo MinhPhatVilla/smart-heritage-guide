@@ -181,17 +181,21 @@ function scoreSite(
   const reasons: string[] = [];
 
   let fPref = 0.72;
+  let prefMatched = false;
   if (opts.preferredTags.size > 0) {
     const overlap = meta.experienceTags.filter((t) => opts.preferredTags.has(t));
     const denom = Math.max(
       1,
       Math.min(opts.preferredTags.size, Math.max(1, meta.experienceTags.length))
     );
-    fPref = 0.25 + 0.75 * (overlap.length / denom);
     if (overlap.length > 0) {
+      prefMatched = true;
+      fPref = 0.55 + 0.45 * (overlap.length / denom);
       reasons.push(
         `Khớp sở thích ${overlap.slice(0, 2).map((t) => TAG_LABELS_VI[t] || t).join(', ')}`
       );
+    } else {
+      fPref = 0.04;
     }
   }
 
@@ -259,12 +263,16 @@ function scoreSite(
         : 1.0;
 
   let base =
-    0.3 * fPref +
-    0.2 * fQual +
-    0.15 * fNovel +
-    0.15 * fSlot +
+    0.34 * fPref +
+    0.18 * fQual +
+    0.14 * fNovel +
+    0.14 * fSlot +
     0.12 * fWeather +
     0.08 * fDiv;
+
+  if (opts.preferredTags.size > 0 && !opts.mustIds.has(site.id)) {
+    base *= prefMatched ? 1.25 : 0.48;
+  }
 
   if (opts.mustIds.has(site.id)) {
     base *= 2.5;

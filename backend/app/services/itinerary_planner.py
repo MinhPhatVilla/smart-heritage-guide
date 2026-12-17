@@ -327,15 +327,20 @@ def compute_site_utility(
 ) -> tuple[float, list[str]]:
     reasons: list[str] = []
 
-    # 1. Preference match (0.30)
+    # 1. Preference match (strong priority when user explicitly picks tags)
+    pref_matched = False
     if preferred_tags:
         site_tags = set(site.experience_tags)
         overlap = site_tags & preferred_tags
         denom = max(1, min(len(preferred_tags), max(1, len(site_tags))))
-        f_pref = 0.25 + 0.75 * (len(overlap) / denom)
-        if include_reasons and overlap:
-            labels = ", ".join(TAG_LABELS_VI.get(t, t) for t in sorted(overlap)[:2])
-            reasons.append(f"Khớp sở thích {labels}" if language == "vi" else f"Matches interests: {labels}")
+        if overlap:
+            pref_matched = True
+            f_pref = 0.55 + 0.45 * (len(overlap) / denom)
+            if include_reasons:
+                labels = ", ".join(TAG_LABELS_VI.get(t, t) for t in sorted(overlap)[:2])
+                reasons.append(f"Khớp sở thích {labels}" if language == "vi" else f"Matches interests: {labels}")
+        else:
+            f_pref = 0.04
     else:
         f_pref = 0.72
 
@@ -439,13 +444,15 @@ def compute_site_utility(
         f_div = 1.0
 
     base = (
-        0.30 * f_pref
-        + 0.20 * f_qual
-        + 0.15 * f_novel
-        + 0.15 * f_slot
+        0.34 * f_pref
+        + 0.18 * f_qual
+        + 0.14 * f_novel
+        + 0.14 * f_slot
         + 0.12 * f_weather
         + 0.08 * f_div
     )
+    if preferred_tags and site.id not in must_include_ids:
+        base *= 1.25 if pref_matched else 0.48
     if site.id in must_include_ids:
         base *= 2.5
         if include_reasons:
