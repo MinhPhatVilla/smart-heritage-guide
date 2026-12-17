@@ -8494,5 +8494,2772 @@
         ]
       }
     ]
+  },
+  {
+    "id": "duong-sach-nguyen-van-binh",
+    "city": "Quận 1 · TP.HCM",
+    "district": "Quận 1",
+    "lat": 10.7803,
+    "lng": 106.6997,
+    "category": "ancient_town",
+    "rating": 4.8,
+    "reviewCount": 4250,
+    "ticketPrice": "Miễn phí tham quan",
+    "address": "Đường Nguyễn Văn Bình, Phường Bến Nghé, Quận 1, TP.HCM",
+    "coverImage": "https://images.unsplash.com/photo-1521587760476-6c12a4b040da?auto=format&fit=crop&w=1200&q=80",
+    "translations": {
+      "vi": {
+        "name": "Đường Sách TP. Hồ Chí Minh (Nguyễn Văn Bình)",
+        "shortSummary": "Con đường đi bộ rợp bóng cây xanh dài hơn 100m ngay cạnh Bưu điện Trung tâm và Nhà thờ Đức Bà, quy tụ hơn 20 gian hàng nhà xuất bản, tiệm sách cổ và quán cà phê đọc sách yên bình giữa lòng Quận 1.",
+        "historicalEra": "Khánh thành năm 2016 · Không gian văn hóa đọc Quận 1",
+        "openingHours": "08:00 – 21:00 Hàng ngày",
+        "architecturalHighlights": [
+          "Không gian đi bộ rợp bóng cây cổ thụ ngay sát Bưu điện Trung tâm",
+          "Hơn 20 gian sách, triển lãm ảnh di sản và khu đọc sách cộng đồng miễn phí",
+          "Thường xuyên tổ chức giao lưu tác giả, hội sách cuối tuần"
+        ],
+        "audioScript": [
+          "Con đường đi bộ rợp bóng cây xanh dài hơn 100m ngay cạnh Bưu điện Trung tâm và Nhà thờ Đức Bà, quy tụ hơn 20 gian hàng nhà xuất bản, tiệm sách cổ và quán cà phê đọc sách yên bình giữa lòng Quận 1.",
+          "Không gian đi bộ rợp bóng cây cổ thụ ngay sát Bưu điện Trung tâm",
+          "Hơn 20 gian sách, triển lãm ảnh di sản và khu đọc sách cộng đồng miễn phí",
+          "Thường xuyên tổ chức giao lưu tác giả, hội sách cuối tuần"
+        ]
+      },
+      "en": {
+        "name": "Ho Chi Minh City Book Street (Nguyen Van Binh)",
+        "shortSummary": "A shaded pedestrian street next to the Central Post Office and Notre-Dame Cathedral, lined with 20+ publishers, vintage bookstores, and cozy reading cafes in District 1.",
+        "historicalEra": "Opened 2016 · District 1 Cultural Reading Space",
+        "openingHours": "08:00 – 21:00 Daily",
+        "architecturalHighlights": [
+          "Tree-lined pedestrian walkway right beside Saigon Central Post Office",
+          "Over 20 book pavilions, heritage photo exhibitions, and free reading benches",
+          "Regular weekend book fairs and author talks"
+        ],
+        "audioScript": [
+          "A shaded pedestrian street next to the Central Post Office and Notre-Dame Cathedral, lined with 20+ publishers, vintage bookstores, and cozy reading cafes in District 1.",
+          "Tree-lined pedestrian walkway right beside Saigon Central Post Office",
+          "Over 20 book pavilions, heritage photo exhibitions, and free reading benches",
+          "Regular weekend book fairs and author talks"
+        ]
+      },
+      "fr": {
+        "name": "Rue des Livres de Hô Chi Minh-Ville",
+        "shortSummary": "A shaded pedestrian street next to the Central Post Office and Notre-Dame Cathedral, lined with 20+ publishers, vintage bookstores, and cozy reading cafes in District 1.",
+        "historicalEra": "Opened 2016 · District 1 Cultural Reading Space",
+        "openingHours": "08:00 – 21:00 Tous les jours",
+        "architecturalHighlights": [
+          "Tree-lined pedestrian walkway right beside Saigon Central Post Office",
+          "Over 20 book pavilions, heritage photo exhibitions, and free reading benches",
+          "Regular weekend book fairs and author talks"
+        ],
+        "audioScript": [
+          "A shaded pedestrian street next to the Central Post Office and Notre-Dame Cathedral, lined with 20+ publishers, vintage bookstores, and cozy reading cafes in District 1."
+        ]
+      },
+      "zh": {
+        "name": "胡志明市书街（阮文平街）",
+        "shortSummary": "A shaded pedestrian street next to the Central Post Office and Notre-Dame Cathedral, lined with 20+ publishers, vintage bookstores, and cozy reading cafes in District 1.",
+        "historicalEra": "Opened 2016 · District 1 Cultural Reading Space",
+        "openingHours": "08:00 – 21:00 每日开放",
+        "architecturalHighlights": [
+          "Tree-lined pedestrian walkway right beside Saigon Central Post Office",
+          "Over 20 book pavilions, heritage photo exhibitions, and free reading benches",
+          "Regular weekend book fairs and author talks"
+        ],
+        "audioScript": [
+          "A shaded pedestrian street next to the Central Post Office and Notre-Dame Cathedral, lined with 20+ publishers, vintage bookstores, and cozy reading cafes in District 1."
+        ]
+      },
+      "ja": {
+        "name": "ホーチミン市ブックストリート",
+        "shortSummary": "A shaded pedestrian street next to the Central Post Office and Notre-Dame Cathedral, lined with 20+ publishers, vintage bookstores, and cozy reading cafes in District 1.",
+        "historicalEra": "Opened 2016 · District 1 Cultural Reading Space",
+        "openingHours": "08:00 – 21:00 毎日",
+        "architecturalHighlights": [
+          "Tree-lined pedestrian walkway right beside Saigon Central Post Office",
+          "Over 20 book pavilions, heritage photo exhibitions, and free reading benches",
+          "Regular weekend book fairs and author talks"
+        ],
+        "audioScript": [
+          "A shaded pedestrian street next to the Central Post Office and Notre-Dame Cathedral, lined with 20+ publishers, vintage bookstores, and cozy reading cafes in District 1."
+        ]
+      }
+    },
+    "mediaGallery": [
+      {
+        "id": "duong-sach-nguyen-van-binh-img-1",
+        "type": "image",
+        "url": "https://images.unsplash.com/photo-1521587760476-6c12a4b040da?auto=format&fit=crop&w=1200&q=80",
+        "caption": {
+          "vi": "Đường Sách TP. Hồ Chí Minh (Nguyễn Văn Bình)",
+          "en": "Ho Chi Minh City Book Street (Nguyen Van Binh)",
+          "fr": "Rue des Livres de Hô Chi Minh-Ville",
+          "zh": "胡志明市书街（阮文平街）",
+          "ja": "ホーチミン市ブックストリート"
+        },
+        "yearOrSource": "Smart Heritage Guide"
+      }
+    ],
+    "nearbyRestaurants": [
+      {
+        "id": "res-exp-ds-1",
+        "name": "Cà Phê Nhã Nam Books N’ Coffee",
+        "cuisine": "Cà phê Sách · Bánh ngọt",
+        "specialtyDishes": [
+          "Cà phê sữa đá Sài Gòn",
+          "Trà đào cam sả",
+          "Bánh tiramisu"
+        ],
+        "rating": 4.7,
+        "reviewCount": 890,
+        "priceRange": "40.000đ – 75.000đ",
+        "lat": 10.7804,
+        "lng": 106.6996,
+        "address": "Đường Sách Nguyễn Văn Bình, Quận 1, TP.HCM",
+        "openHours": "08:00 – 21:30",
+        "mealSlots": [
+          "breakfast",
+          "cafe"
+        ],
+        "imageUrl": "https://images.unsplash.com/photo-1509042239860-f550ce710b93?auto=format&fit=crop&w=800&q=80",
+        "source": "curated"
+      },
+      {
+        "id": "res-exp-ds-2",
+        "name": "Bánh Mì Chảo Hòa Mã (Chi nhánh trung tâm)",
+        "cuisine": "Điểm tâm Sài Gòn Xưa",
+        "specialtyDishes": [
+          "Bánh mì chảo ốp la pate",
+          "Xíu mại trứng muối",
+          "Sữa đậu nành nóng"
+        ],
+        "rating": 4.6,
+        "reviewCount": 1120,
+        "priceRange": "55.000đ – 85.000đ",
+        "lat": 10.7795,
+        "lng": 106.6982,
+        "address": "Gần Hai Bà Trưng – Nguyễn Văn Bình, Quận 1, TP.HCM",
+        "openHours": "06:30 – 13:30",
+        "mealSlots": [
+          "breakfast",
+          "lunch"
+        ],
+        "imageUrl": "https://images.unsplash.com/photo-1600454309261-3dc9b7597637?auto=format&fit=crop&w=800&q=80",
+        "source": "curated"
+      }
+    ]
+  },
+  {
+    "id": "chua-phap-hoa-nhieu-loc",
+    "city": "Quận 3 · TP.HCM",
+    "district": "Quận 3",
+    "lat": 10.7879,
+    "lng": 106.6788,
+    "category": "temple",
+    "rating": 4.8,
+    "reviewCount": 3180,
+    "ticketPrice": "Miễn phí tham quan",
+    "address": "870 Trường Sa, Phường 14, Quận 3, TP.HCM",
+    "coverImage": "https://images.unsplash.com/photo-1583417319070-4a69db38a482?auto=format&fit=crop&w=1200&q=80",
+    "translations": {
+      "vi": {
+        "name": "Chùa Pháp Hoa Ven Kênh Nhiêu Lộc",
+        "shortSummary": "Ngôi chùa cổ gần 100 năm tuổi tọa lạc bên dòng kênh Nhiêu Lộc xanh mát, nổi tiếng với kiến trúc mái ngói cong uy nghiêm và hàng nghìn đèn lồng lung linh mỗi dịp lễ Phật Đản, Vu Lan.",
+        "historicalEra": "Thành lập năm 1928 · Di tích lịch sử cấp Thành phố",
+        "openingHours": "06:00 – 20:30 Hàng ngày",
+        "architecturalHighlights": [
+          "Không gian thanh tịnh ven kênh Nhiêu Lộc với hồ sen và vườn bonsai",
+          "Hàng nghìn đèn lồng rực rỡ phản chiếu mặt nước vào buổi tối",
+          "Kiến trúc Phật giáo Nam Bộ kết hợp chạm khắc gỗ tinh xảo"
+        ],
+        "audioScript": [
+          "Ngôi chùa cổ gần 100 năm tuổi tọa lạc bên dòng kênh Nhiêu Lộc xanh mát, nổi tiếng với kiến trúc mái ngói cong uy nghiêm và hàng nghìn đèn lồng lung linh mỗi dịp lễ Phật Đản, Vu Lan.",
+          "Không gian thanh tịnh ven kênh Nhiêu Lộc với hồ sen và vườn bonsai",
+          "Hàng nghìn đèn lồng rực rỡ phản chiếu mặt nước vào buổi tối",
+          "Kiến trúc Phật giáo Nam Bộ kết hợp chạm khắc gỗ tinh xảo"
+        ]
+      },
+      "en": {
+        "name": "Phap Hoa Pagoda along Nhieu Loc Canal",
+        "shortSummary": "A nearly century-old riverside pagoda along Nhieu Loc Canal, renowned for its serene curved tiled roofs and thousands of glowing lanterns during Vesak and Vu Lan festivals.",
+        "historicalEra": "Founded 1928 · Municipal Historical Relic",
+        "openingHours": "06:00 – 20:30 Daily",
+        "architecturalHighlights": [
+          "Peaceful canalside setting with lotus ponds and sculpted bonsai gardens",
+          "Thousands of luminous lanterns reflecting over the water at dusk",
+          "Southern Vietnamese Buddhist architecture with intricate woodwork"
+        ],
+        "audioScript": [
+          "A nearly century-old riverside pagoda along Nhieu Loc Canal, renowned for its serene curved tiled roofs and thousands of glowing lanterns during Vesak and Vu Lan festivals.",
+          "Peaceful canalside setting with lotus ponds and sculpted bonsai gardens",
+          "Thousands of luminous lanterns reflecting over the water at dusk",
+          "Southern Vietnamese Buddhist architecture with intricate woodwork"
+        ]
+      },
+      "fr": {
+        "name": "Pagode Phap Hoa au bord du canal Nhieu Loc",
+        "shortSummary": "A nearly century-old riverside pagoda along Nhieu Loc Canal, renowned for its serene curved tiled roofs and thousands of glowing lanterns during Vesak and Vu Lan festivals.",
+        "historicalEra": "Founded 1928 · Municipal Historical Relic",
+        "openingHours": "06:00 – 20:30 Tous les jours",
+        "architecturalHighlights": [
+          "Peaceful canalside setting with lotus ponds and sculpted bonsai gardens",
+          "Thousands of luminous lanterns reflecting over the water at dusk",
+          "Southern Vietnamese Buddhist architecture with intricate woodwork"
+        ],
+        "audioScript": [
+          "A nearly century-old riverside pagoda along Nhieu Loc Canal, renowned for its serene curved tiled roofs and thousands of glowing lanterns during Vesak and Vu Lan festivals."
+        ]
+      },
+      "zh": {
+        "name": "法华寺（饶禄运河畔）",
+        "shortSummary": "A nearly century-old riverside pagoda along Nhieu Loc Canal, renowned for its serene curved tiled roofs and thousands of glowing lanterns during Vesak and Vu Lan festivals.",
+        "historicalEra": "Founded 1928 · Municipal Historical Relic",
+        "openingHours": "06:00 – 20:30 每日开放",
+        "architecturalHighlights": [
+          "Peaceful canalside setting with lotus ponds and sculpted bonsai gardens",
+          "Thousands of luminous lanterns reflecting over the water at dusk",
+          "Southern Vietnamese Buddhist architecture with intricate woodwork"
+        ],
+        "audioScript": [
+          "A nearly century-old riverside pagoda along Nhieu Loc Canal, renowned for its serene curved tiled roofs and thousands of glowing lanterns during Vesak and Vu Lan festivals."
+        ]
+      },
+      "ja": {
+        "name": "ファップホア寺（ニエウロック運河）",
+        "shortSummary": "A nearly century-old riverside pagoda along Nhieu Loc Canal, renowned for its serene curved tiled roofs and thousands of glowing lanterns during Vesak and Vu Lan festivals.",
+        "historicalEra": "Founded 1928 · Municipal Historical Relic",
+        "openingHours": "06:00 – 20:30 毎日",
+        "architecturalHighlights": [
+          "Peaceful canalside setting with lotus ponds and sculpted bonsai gardens",
+          "Thousands of luminous lanterns reflecting over the water at dusk",
+          "Southern Vietnamese Buddhist architecture with intricate woodwork"
+        ],
+        "audioScript": [
+          "A nearly century-old riverside pagoda along Nhieu Loc Canal, renowned for its serene curved tiled roofs and thousands of glowing lanterns during Vesak and Vu Lan festivals."
+        ]
+      }
+    },
+    "mediaGallery": [
+      {
+        "id": "chua-phap-hoa-nhieu-loc-img-1",
+        "type": "image",
+        "url": "https://images.unsplash.com/photo-1583417319070-4a69db38a482?auto=format&fit=crop&w=1200&q=80",
+        "caption": {
+          "vi": "Chùa Pháp Hoa Ven Kênh Nhiêu Lộc",
+          "en": "Phap Hoa Pagoda along Nhieu Loc Canal",
+          "fr": "Pagode Phap Hoa au bord du canal Nhieu Loc",
+          "zh": "法华寺（饶禄运河畔）",
+          "ja": "ファップホア寺（ニエウロック運河）"
+        },
+        "yearOrSource": "Smart Heritage Guide"
+      }
+    ],
+    "nearbyRestaurants": [
+      {
+        "id": "res-exp-ph-1",
+        "name": "Cơm Chay Sen Vàng Nhiêu Lộc",
+        "cuisine": "Ẩm thực Chay Thanh đạm",
+        "specialtyDishes": [
+          "Lẩu nấm sen chay",
+          "Bún Huế chay",
+          "Gỏi ngó sen"
+        ],
+        "rating": 4.7,
+        "reviewCount": 640,
+        "priceRange": "40.000đ – 110.000đ",
+        "lat": 10.7882,
+        "lng": 106.6781,
+        "address": "886 Trường Sa, Phường 14, Quận 3, TP.HCM",
+        "openHours": "07:00 – 21:00",
+        "mealSlots": [
+          "breakfast",
+          "lunch",
+          "dinner"
+        ],
+        "imageUrl": "https://images.unsplash.com/photo-1512058564366-18510be2db19?auto=format&fit=crop&w=800&q=80",
+        "source": "curated"
+      },
+      {
+        "id": "res-exp-ph-2",
+        "name": "Bún Bò Huế O Xuân Trường Sa",
+        "cuisine": "Bún Bò Huế Truyền thống",
+        "specialtyDishes": [
+          "Bún bò nạm gân chả cua",
+          "Bánh bột lọc Huế"
+        ],
+        "rating": 4.6,
+        "reviewCount": 730,
+        "priceRange": "50.000đ – 75.000đ",
+        "lat": 10.7873,
+        "lng": 106.6798,
+        "address": "842 Trường Sa, Quận 3, TP.HCM",
+        "openHours": "06:30 – 21:00",
+        "mealSlots": [
+          "breakfast",
+          "lunch",
+          "dinner"
+        ],
+        "imageUrl": "https://images.unsplash.com/photo-1582878826629-29b7ad1cdc43?auto=format&fit=crop&w=800&q=80",
+        "source": "curated"
+      }
+    ]
+  },
+  {
+    "id": "nha-tho-cha-tam-cho-lon",
+    "city": "Quận 5 · Chợ Lớn",
+    "district": "Quận 5",
+    "lat": 10.7511,
+    "lng": 106.6542,
+    "category": "monument",
+    "rating": 4.7,
+    "reviewCount": 1840,
+    "ticketPrice": "Miễn phí tham quan",
+    "address": "25 Học Lạc, Phường 14, Quận 5, TP.HCM",
+    "coverImage": "https://images.unsplash.com/photo-1555921015-5532091f6026?auto=format&fit=crop&w=1200&q=80",
+    "translations": {
+      "vi": {
+        "name": "Nhà thờ Cha Tam (Thánh Phanxicô Xaviê)",
+        "shortSummary": "Ngôi nhà thờ Công giáo mang kiến trúc giao thoa Gothic châu Âu và mái ngói âm dương Á Đông độc đáo tại Chợ Lớn, khánh thành năm 1902 dành cho cộng đồng giáo dân người Hoa và Việt.",
+        "historicalEra": "Khánh thành năm 1902 · Kiến trúc Giao thoa Đông – Tây",
+        "openingHours": "06:00 – 18:30 Hàng ngày",
+        "architecturalHighlights": [
+          "Mặt tiền màu vàng kem kiểu Gothic kết hợp ngói lưu ly và liễn đối Hoa – Việt",
+          "Không gian sân rộng rợp bóng cây cổ thụ giữa khu phố Chợ Lớn",
+          "Gần Chợ Bình Tây và các hội quán trăm năm tuổi"
+        ],
+        "audioScript": [
+          "Ngôi nhà thờ Công giáo mang kiến trúc giao thoa Gothic châu Âu và mái ngói âm dương Á Đông độc đáo tại Chợ Lớn, khánh thành năm 1902 dành cho cộng đồng giáo dân người Hoa và Việt.",
+          "Mặt tiền màu vàng kem kiểu Gothic kết hợp ngói lưu ly và liễn đối Hoa – Việt",
+          "Không gian sân rộng rợp bóng cây cổ thụ giữa khu phố Chợ Lớn",
+          "Gần Chợ Bình Tây và các hội quán trăm năm tuổi"
+        ]
+      },
+      "en": {
+        "name": "Cha Tam Church (St. Francis Xavier Parish)",
+        "shortSummary": "A historic 1902 Cholon church uniquely blending European Gothic arches with traditional East Asian tiled roofs and Chinese calligraphy.",
+        "historicalEra": "Inaugurated 1902 · East-West Gothic Architecture",
+        "openingHours": "06:00 – 18:30 Daily",
+        "architecturalHighlights": [
+          "Ochre Gothic facade paired with glazed Asian roof tiles and bilingual plaques",
+          "Shaded courtyard oasis in the heart of historic Cholon",
+          "Walking distance to Binh Tay Market and century-old assembly halls"
+        ],
+        "audioScript": [
+          "A historic 1902 Cholon church uniquely blending European Gothic arches with traditional East Asian tiled roofs and Chinese calligraphy.",
+          "Ochre Gothic facade paired with glazed Asian roof tiles and bilingual plaques",
+          "Shaded courtyard oasis in the heart of historic Cholon",
+          "Walking distance to Binh Tay Market and century-old assembly halls"
+        ]
+      },
+      "fr": {
+        "name": "Église Cha Tam (Saint-François-Xavier)",
+        "shortSummary": "A historic 1902 Cholon church uniquely blending European Gothic arches with traditional East Asian tiled roofs and Chinese calligraphy.",
+        "historicalEra": "Inaugurated 1902 · East-West Gothic Architecture",
+        "openingHours": "06:00 – 18:30 Tous les jours",
+        "architecturalHighlights": [
+          "Ochre Gothic facade paired with glazed Asian roof tiles and bilingual plaques",
+          "Shaded courtyard oasis in the heart of historic Cholon",
+          "Walking distance to Binh Tay Market and century-old assembly halls"
+        ],
+        "audioScript": [
+          "A historic 1902 Cholon church uniquely blending European Gothic arches with traditional East Asian tiled roofs and Chinese calligraphy."
+        ]
+      },
+      "zh": {
+        "name": "查谭教堂（圣方济各沙勿略堂）",
+        "shortSummary": "A historic 1902 Cholon church uniquely blending European Gothic arches with traditional East Asian tiled roofs and Chinese calligraphy.",
+        "historicalEra": "Inaugurated 1902 · East-West Gothic Architecture",
+        "openingHours": "06:00 – 18:30 每日开放",
+        "architecturalHighlights": [
+          "Ochre Gothic facade paired with glazed Asian roof tiles and bilingual plaques",
+          "Shaded courtyard oasis in the heart of historic Cholon",
+          "Walking distance to Binh Tay Market and century-old assembly halls"
+        ],
+        "audioScript": [
+          "A historic 1902 Cholon church uniquely blending European Gothic arches with traditional East Asian tiled roofs and Chinese calligraphy."
+        ]
+      },
+      "ja": {
+        "name": "チャータム教会（チョロン）",
+        "shortSummary": "A historic 1902 Cholon church uniquely blending European Gothic arches with traditional East Asian tiled roofs and Chinese calligraphy.",
+        "historicalEra": "Inaugurated 1902 · East-West Gothic Architecture",
+        "openingHours": "06:00 – 18:30 毎日",
+        "architecturalHighlights": [
+          "Ochre Gothic facade paired with glazed Asian roof tiles and bilingual plaques",
+          "Shaded courtyard oasis in the heart of historic Cholon",
+          "Walking distance to Binh Tay Market and century-old assembly halls"
+        ],
+        "audioScript": [
+          "A historic 1902 Cholon church uniquely blending European Gothic arches with traditional East Asian tiled roofs and Chinese calligraphy."
+        ]
+      }
+    },
+    "mediaGallery": [
+      {
+        "id": "nha-tho-cha-tam-cho-lon-img-1",
+        "type": "image",
+        "url": "https://images.unsplash.com/photo-1555921015-5532091f6026?auto=format&fit=crop&w=1200&q=80",
+        "caption": {
+          "vi": "Nhà thờ Cha Tam (Thánh Phanxicô Xaviê)",
+          "en": "Cha Tam Church (St. Francis Xavier Parish)",
+          "fr": "Église Cha Tam (Saint-François-Xavier)",
+          "zh": "查谭教堂（圣方济各沙勿略堂）",
+          "ja": "チャータム教会（チョロン）"
+        },
+        "yearOrSource": "Smart Heritage Guide"
+      }
+    ],
+    "nearbyRestaurants": [
+      {
+        "id": "res-exp-ct-1",
+        "name": "Dimsum Tiến Phát Chợ Lớn",
+        "cuisine": "Dimsum Quảng Đông Chính gốc",
+        "specialtyDishes": [
+          "Há cảo tôm tươi",
+          "Xíu mại trứng cua",
+          "Bánh bao kim sa"
+        ],
+        "rating": 4.7,
+        "reviewCount": 2150,
+        "priceRange": "55.000đ – 160.000đ",
+        "lat": 10.7536,
+        "lng": 106.6584,
+        "address": "18 Ký Hòa, Phường 11, Quận 5, TP.HCM",
+        "openHours": "06:00 – 12:30",
+        "mealSlots": [
+          "breakfast",
+          "lunch"
+        ],
+        "imageUrl": "https://images.unsplash.com/photo-1504674900247-0877df9cc836?auto=format&fit=crop&w=800&q=80",
+        "source": "curated"
+      },
+      {
+        "id": "res-exp-ct-2",
+        "name": "Chè Hà Ký Chợ Lớn",
+        "cuisine": "Chè Người Hoa Truyền thống",
+        "specialtyDishes": [
+          "Chè hột gà trà",
+          "Quy linh cao mật ong",
+          "Chè bo bo tàu hủ ky"
+        ],
+        "rating": 4.6,
+        "reviewCount": 1940,
+        "priceRange": "30.000đ – 55.000đ",
+        "lat": 10.7524,
+        "lng": 106.6596,
+        "address": "138 Châu Văn Liêm, Phường 11, Quận 5, TP.HCM",
+        "openHours": "10:00 – 22:30",
+        "mealSlots": [
+          "cafe",
+          "dinner"
+        ],
+        "imageUrl": "https://images.unsplash.com/photo-1509042239860-f550ce710b93?auto=format&fit=crop&w=800&q=80",
+        "source": "curated"
+      }
+    ]
+  },
+  {
+    "id": "chua-xa-loi-quan-3",
+    "city": "Quận 3 · TP.HCM",
+    "district": "Quận 3",
+    "lat": 10.7777,
+    "lng": 106.6881,
+    "category": "temple",
+    "rating": 4.7,
+    "reviewCount": 2310,
+    "ticketPrice": "Miễn phí tham quan",
+    "address": "89 Bà Huyện Thanh Quan, Phường Võ Thị Sáu, Quận 3, TP.HCM",
+    "coverImage": "https://images.unsplash.com/photo-1528127269322-539801943592?auto=format&fit=crop&w=1200&q=80",
+    "translations": {
+      "vi": {
+        "name": "Chùa Xá Lợi (Phật học đường Nam Việt)",
+        "shortSummary": "Ngôi chùa nổi tiếng xây dựng năm 1956 với tháp chuông 7 tầng cao 32m uy nghi, từng là trung tâm phong trào Phật giáo Sài Gòn và là công trình kiến trúc chùa hiện đại tiêu biểu của miền Nam.",
+        "historicalEra": "Khởi công 1956 · Kiến trúc Phật giáo Hiện đại",
+        "openingHours": "06:30 – 19:30 Hàng ngày",
+        "architecturalHighlights": [
+          "Tháp chuông 7 tầng cao 32m với đại hồng chung nặng 2 tấn",
+          "Chánh điện tầng trên rộng rãi, tôn trí xá lợi Phật trang nghiêm",
+          "Nằm ngay khu cây xanh Quận 3 gần Bảo tàng Chứng tích Chiến tranh"
+        ],
+        "audioScript": [
+          "Ngôi chùa nổi tiếng xây dựng năm 1956 với tháp chuông 7 tầng cao 32m uy nghi, từng là trung tâm phong trào Phật giáo Sài Gòn và là công trình kiến trúc chùa hiện đại tiêu biểu của miền Nam.",
+          "Tháp chuông 7 tầng cao 32m với đại hồng chung nặng 2 tấn",
+          "Chánh điện tầng trên rộng rãi, tôn trí xá lợi Phật trang nghiêm",
+          "Nằm ngay khu cây xanh Quận 3 gần Bảo tàng Chứng tích Chiến tranh"
+        ]
+      },
+      "en": {
+        "name": "Xa Loi Pagoda (District 3)",
+        "shortSummary": "Built in 1956 with an iconic 7-story, 32-meter bell tower, Xa Loi Pagoda is a landmark of modern Southern Vietnamese Buddhist architecture and history.",
+        "historicalEra": "Built 1956 · Modern Buddhist Architecture",
+        "openingHours": "06:30 – 19:30 Daily",
+        "architecturalHighlights": [
+          "7-story, 32m bell tower housing a 2-ton bronze bell",
+          "Elevated main sanctuary enshrining revered Buddhist relics",
+          "Steps away from the War Remnants Museum in leafy District 3"
+        ],
+        "audioScript": [
+          "Built in 1956 with an iconic 7-story, 32-meter bell tower, Xa Loi Pagoda is a landmark of modern Southern Vietnamese Buddhist architecture and history.",
+          "7-story, 32m bell tower housing a 2-ton bronze bell",
+          "Elevated main sanctuary enshrining revered Buddhist relics",
+          "Steps away from the War Remnants Museum in leafy District 3"
+        ]
+      },
+      "fr": {
+        "name": "Pagode Xa Loi (District 3)",
+        "shortSummary": "Built in 1956 with an iconic 7-story, 32-meter bell tower, Xa Loi Pagoda is a landmark of modern Southern Vietnamese Buddhist architecture and history.",
+        "historicalEra": "Built 1956 · Modern Buddhist Architecture",
+        "openingHours": "06:30 – 19:30 Tous les jours",
+        "architecturalHighlights": [
+          "7-story, 32m bell tower housing a 2-ton bronze bell",
+          "Elevated main sanctuary enshrining revered Buddhist relics",
+          "Steps away from the War Remnants Museum in leafy District 3"
+        ],
+        "audioScript": [
+          "Built in 1956 with an iconic 7-story, 32-meter bell tower, Xa Loi Pagoda is a landmark of modern Southern Vietnamese Buddhist architecture and history."
+        ]
+      },
+      "zh": {
+        "name": "舍利寺（第三郡）",
+        "shortSummary": "Built in 1956 with an iconic 7-story, 32-meter bell tower, Xa Loi Pagoda is a landmark of modern Southern Vietnamese Buddhist architecture and history.",
+        "historicalEra": "Built 1956 · Modern Buddhist Architecture",
+        "openingHours": "06:30 – 19:30 每日开放",
+        "architecturalHighlights": [
+          "7-story, 32m bell tower housing a 2-ton bronze bell",
+          "Elevated main sanctuary enshrining revered Buddhist relics",
+          "Steps away from the War Remnants Museum in leafy District 3"
+        ],
+        "audioScript": [
+          "Built in 1956 with an iconic 7-story, 32-meter bell tower, Xa Loi Pagoda is a landmark of modern Southern Vietnamese Buddhist architecture and history."
+        ]
+      },
+      "ja": {
+        "name": "サーロイ寺（3区）",
+        "shortSummary": "Built in 1956 with an iconic 7-story, 32-meter bell tower, Xa Loi Pagoda is a landmark of modern Southern Vietnamese Buddhist architecture and history.",
+        "historicalEra": "Built 1956 · Modern Buddhist Architecture",
+        "openingHours": "06:30 – 19:30 毎日",
+        "architecturalHighlights": [
+          "7-story, 32m bell tower housing a 2-ton bronze bell",
+          "Elevated main sanctuary enshrining revered Buddhist relics",
+          "Steps away from the War Remnants Museum in leafy District 3"
+        ],
+        "audioScript": [
+          "Built in 1956 with an iconic 7-story, 32-meter bell tower, Xa Loi Pagoda is a landmark of modern Southern Vietnamese Buddhist architecture and history."
+        ]
+      }
+    },
+    "mediaGallery": [
+      {
+        "id": "chua-xa-loi-quan-3-img-1",
+        "type": "image",
+        "url": "https://images.unsplash.com/photo-1528127269322-539801943592?auto=format&fit=crop&w=1200&q=80",
+        "caption": {
+          "vi": "Chùa Xá Lợi (Phật học đường Nam Việt)",
+          "en": "Xa Loi Pagoda (District 3)",
+          "fr": "Pagode Xa Loi (District 3)",
+          "zh": "舍利寺（第三郡）",
+          "ja": "サーロイ寺（3区）"
+        },
+        "yearOrSource": "Smart Heritage Guide"
+      }
+    ],
+    "nearbyRestaurants": [
+      {
+        "id": "res-exp-xl-1",
+        "name": "Bún Riêu Cua Ốc Bà Huyện Thanh Quan",
+        "cuisine": "Bún Riêu Sài Gòn",
+        "specialtyDishes": [
+          "Bún riêu cua đồng chả lụa",
+          "Canh bún ốc nhồi"
+        ],
+        "rating": 4.6,
+        "reviewCount": 680,
+        "priceRange": "45.000đ – 65.000đ",
+        "lat": 10.7782,
+        "lng": 106.6875,
+        "address": "Gần 95 Bà Huyện Thanh Quan, Quận 3, TP.HCM",
+        "openHours": "07:00 – 19:00",
+        "mealSlots": [
+          "breakfast",
+          "lunch",
+          "dinner"
+        ],
+        "imageUrl": "https://images.unsplash.com/photo-1582878826629-29b7ad1cdc43?auto=format&fit=crop&w=800&q=80",
+        "source": "curated"
+      },
+      {
+        "id": "res-exp-xl-2",
+        "name": "Cà Phê Sân Vườn Biệt Thự Cổ Võ Văn Tần",
+        "cuisine": "Cà phê Biệt thự Cổ",
+        "specialtyDishes": [
+          "Cà phê phin rang mộc",
+          "Bạc xỉu kem muối",
+          "Bánh sừng bò"
+        ],
+        "rating": 4.7,
+        "reviewCount": 540,
+        "priceRange": "45.000đ – 85.000đ",
+        "lat": 10.7766,
+        "lng": 106.6894,
+        "address": "Đường Võ Văn Tần, Quận 3, TP.HCM",
+        "openHours": "07:00 – 22:00",
+        "mealSlots": [
+          "breakfast",
+          "cafe"
+        ],
+        "imageUrl": "https://images.unsplash.com/photo-1509042239860-f550ce710b93?auto=format&fit=crop&w=800&q=80",
+        "source": "curated"
+      }
+    ]
+  },
+  {
+    "id": "bao-tang-tranh-3d-artinus-quan-7",
+    "city": "Quận 7 · TP.HCM",
+    "district": "Quận 7",
+    "lat": 10.7406,
+    "lng": 106.6978,
+    "category": "museum",
+    "rating": 4.6,
+    "reviewCount": 2890,
+    "ticketPrice": "200.000đ / người lớn",
+    "address": "Số 2 Đường số 9, Khu đô thị Him Lam, Quận 7, TP.HCM",
+    "coverImage": "https://images.unsplash.com/photo-1518998053901-5348d3961a04?auto=format&fit=crop&w=1200&q=80",
+    "translations": {
+      "vi": {
+        "name": "Bảo tàng Tranh 3D Artinus (Khu Nam)",
+        "shortSummary": "Không gian nghệ thuật tương tác trong nhà rộng 4.000m² với 9 khu chủ đề tranh 3D sống động từ đại dương, danh thắng Việt Nam đến nghệ thuật phục hưng — điểm trú mưa nắng lý tưởng cho gia đình và giới trẻ.",
+        "historicalEra": "Không gian nghệ thuật tương tác hiện đại",
+        "openingHours": "09:00 – 18:00 Hàng ngày",
+        "architecturalHighlights": [
+          "9 khu vực chủ đề tranh 3D tương tác trong nhà có máy lạnh mát mẻ",
+          "Khu Việt Nam tái hiện Vịnh Hạ Long, Chợ nổi & kiến trúc di sản",
+          "Lựa chọn trú mưa hoặc tránh nắng giữa trưa lý tưởng tại khu Nam"
+        ],
+        "audioScript": [
+          "Không gian nghệ thuật tương tác trong nhà rộng 4.000m² với 9 khu chủ đề tranh 3D sống động từ đại dương, danh thắng Việt Nam đến nghệ thuật phục hưng — điểm trú mưa nắng lý tưởng cho gia đình và giới trẻ.",
+          "9 khu vực chủ đề tranh 3D tương tác trong nhà có máy lạnh mát mẻ",
+          "Khu Việt Nam tái hiện Vịnh Hạ Long, Chợ nổi & kiến trúc di sản",
+          "Lựa chọn trú mưa hoặc tránh nắng giữa trưa lý tưởng tại khu Nam"
+        ]
+      },
+      "en": {
+        "name": "Artinus 3D Art Museum (District 7)",
+        "shortSummary": "A 4,000 sqm indoor interactive 3D art museum featuring 9 themed zones from Vietnamese heritage scenes to optical illusions — ideal for families and rainy afternoons.",
+        "historicalEra": "Contemporary Interactive Art Space",
+        "openingHours": "09:00 – 18:00 Daily",
+        "architecturalHighlights": [
+          "9 air-conditioned interactive 3D optical illusion galleries",
+          "Dedicated Vietnam zone depicting iconic landscapes and heritage",
+          "Great indoor option for families on hot or rainy days"
+        ],
+        "audioScript": [
+          "A 4,000 sqm indoor interactive 3D art museum featuring 9 themed zones from Vietnamese heritage scenes to optical illusions — ideal for families and rainy afternoons.",
+          "9 air-conditioned interactive 3D optical illusion galleries",
+          "Dedicated Vietnam zone depicting iconic landscapes and heritage",
+          "Great indoor option for families on hot or rainy days"
+        ]
+      },
+      "fr": {
+        "name": "Musée d’Art 3D Artinus (District 7)",
+        "shortSummary": "A 4,000 sqm indoor interactive 3D art museum featuring 9 themed zones from Vietnamese heritage scenes to optical illusions — ideal for families and rainy afternoons.",
+        "historicalEra": "Contemporary Interactive Art Space",
+        "openingHours": "09:00 – 18:00 Tous les jours",
+        "architecturalHighlights": [
+          "9 air-conditioned interactive 3D optical illusion galleries",
+          "Dedicated Vietnam zone depicting iconic landscapes and heritage",
+          "Great indoor option for families on hot or rainy days"
+        ],
+        "audioScript": [
+          "A 4,000 sqm indoor interactive 3D art museum featuring 9 themed zones from Vietnamese heritage scenes to optical illusions — ideal for families and rainy afternoons."
+        ]
+      },
+      "zh": {
+        "name": "Artinus 3D艺术博物馆（第七郡）",
+        "shortSummary": "A 4,000 sqm indoor interactive 3D art museum featuring 9 themed zones from Vietnamese heritage scenes to optical illusions — ideal for families and rainy afternoons.",
+        "historicalEra": "Contemporary Interactive Art Space",
+        "openingHours": "09:00 – 18:00 每日开放",
+        "architecturalHighlights": [
+          "9 air-conditioned interactive 3D optical illusion galleries",
+          "Dedicated Vietnam zone depicting iconic landscapes and heritage",
+          "Great indoor option for families on hot or rainy days"
+        ],
+        "audioScript": [
+          "A 4,000 sqm indoor interactive 3D art museum featuring 9 themed zones from Vietnamese heritage scenes to optical illusions — ideal for families and rainy afternoons."
+        ]
+      },
+      "ja": {
+        "name": "アーティナス3Dアート美術館（7区）",
+        "shortSummary": "A 4,000 sqm indoor interactive 3D art museum featuring 9 themed zones from Vietnamese heritage scenes to optical illusions — ideal for families and rainy afternoons.",
+        "historicalEra": "Contemporary Interactive Art Space",
+        "openingHours": "09:00 – 18:00 毎日",
+        "architecturalHighlights": [
+          "9 air-conditioned interactive 3D optical illusion galleries",
+          "Dedicated Vietnam zone depicting iconic landscapes and heritage",
+          "Great indoor option for families on hot or rainy days"
+        ],
+        "audioScript": [
+          "A 4,000 sqm indoor interactive 3D art museum featuring 9 themed zones from Vietnamese heritage scenes to optical illusions — ideal for families and rainy afternoons."
+        ]
+      }
+    },
+    "mediaGallery": [
+      {
+        "id": "bao-tang-tranh-3d-artinus-quan-7-img-1",
+        "type": "image",
+        "url": "https://images.unsplash.com/photo-1518998053901-5348d3961a04?auto=format&fit=crop&w=1200&q=80",
+        "caption": {
+          "vi": "Bảo tàng Tranh 3D Artinus (Khu Nam)",
+          "en": "Artinus 3D Art Museum (District 7)",
+          "fr": "Musée d’Art 3D Artinus (District 7)",
+          "zh": "Artinus 3D艺术博物馆（第七郡）",
+          "ja": "アーティナス3Dアート美術館（7区）"
+        },
+        "yearOrSource": "Smart Heritage Guide"
+      }
+    ],
+    "nearbyRestaurants": [
+      {
+        "id": "res-exp-art-1",
+        "name": "Nhà hàng Mộc Riêu & Nướng Him Lam",
+        "cuisine": "Ẩm thực Việt Hiện đại",
+        "specialtyDishes": [
+          "Lẩu riêu cua bắp bò",
+          "Gà nướng cơm lam",
+          "Gỏi bò bóp thấu"
+        ],
+        "rating": 4.6,
+        "reviewCount": 920,
+        "priceRange": "120.000đ – 280.000đ",
+        "lat": 10.7412,
+        "lng": 106.6989,
+        "address": "Khu đô thị Him Lam, Phường Tân Hưng, Quận 7, TP.HCM",
+        "openHours": "10:30 – 22:00",
+        "mealSlots": [
+          "lunch",
+          "dinner"
+        ],
+        "imageUrl": "https://images.unsplash.com/photo-1512058564366-18510be2db19?auto=format&fit=crop&w=800&q=80",
+        "source": "curated"
+      },
+      {
+        "id": "res-exp-art-2",
+        "name": "Phở Phú Gia Him Lam",
+        "cuisine": "Phở Bắc Truyền thống",
+        "specialtyDishes": [
+          "Phở tái lăn",
+          "Phở nạm gầu",
+          "Quẩy giòn"
+        ],
+        "rating": 4.5,
+        "reviewCount": 410,
+        "priceRange": "60.000đ – 85.000đ",
+        "lat": 10.7401,
+        "lng": 106.6995,
+        "address": "Đường Nguyễn Thị Thập, Quận 7, TP.HCM",
+        "openHours": "06:30 – 21:00",
+        "mealSlots": [
+          "breakfast",
+          "lunch",
+          "dinner"
+        ],
+        "imageUrl": "https://images.unsplash.com/photo-1582878826629-29b7ad1cdc43?auto=format&fit=crop&w=800&q=80",
+        "source": "curated"
+      }
+    ]
+  },
+  {
+    "id": "pho-am-thuc-vinh-khanh-quan-4",
+    "city": "Quận 4 · TP.HCM",
+    "district": "Quận 4",
+    "lat": 10.7611,
+    "lng": 106.7037,
+    "category": "ancient_town",
+    "rating": 4.7,
+    "reviewCount": 5420,
+    "ticketPrice": "Miễn phí tham quan",
+    "address": "Đường Vĩnh Khánh, Phường 8 & 10, Quận 4, TP.HCM",
+    "coverImage": "https://images.unsplash.com/photo-1555939594-58d7cb561ad1?auto=format&fit=crop&w=1200&q=80",
+    "translations": {
+      "vi": {
+        "name": "Phố Ẩm thực Vĩnh Khánh (Thiên đường Ốc Sài Gòn)",
+        "shortSummary": "Tuyến phố ẩm thực đêm sôi động bậc nhất TP.HCM kéo dài gần 1km tại Quận 4, nổi tiếng thế giới với hàng chục quán ốc, hải sản nướng, phá lấu và đời sống đường phố Sài Gòn về đêm.",
+        "historicalEra": "Phố Ẩm thực Đêm Đặc trưng Sài Gòn",
+        "openingHours": "16:00 – 23:30 Hàng ngày",
+        "architecturalHighlights": [
+          "Hàng chục quán ốc & hải sản trứ danh như Ốc Oanh, Ốc Đào, Ốc Vũ",
+          "Trải nghiệm không khí ẩm thực đường phố sôi động bậc nhất về đêm",
+          "Cách Bến Nhà Rồng & Quận 1 chỉ 5 phút qua cầu Calmette / Khánh Hội"
+        ],
+        "audioScript": [
+          "Tuyến phố ẩm thực đêm sôi động bậc nhất TP.HCM kéo dài gần 1km tại Quận 4, nổi tiếng thế giới với hàng chục quán ốc, hải sản nướng, phá lấu và đời sống đường phố Sài Gòn về đêm.",
+          "Hàng chục quán ốc & hải sản trứ danh như Ốc Oanh, Ốc Đào, Ốc Vũ",
+          "Trải nghiệm không khí ẩm thực đường phố sôi động bậc nhất về đêm",
+          "Cách Bến Nhà Rồng & Quận 1 chỉ 5 phút qua cầu Calmette / Khánh Hội"
+        ]
+      },
+      "en": {
+        "name": "Vinh Khanh Culinary Street (Saigon Night Food Hub)",
+        "shortSummary": "Ho Chi Minh City’s most vibrant night-food street in District 4, famed worldwide for sizzling shellfish, grilled seafood, and lively Saigon evening culture.",
+        "historicalEra": "Signature Saigon Night Culinary District",
+        "openingHours": "16:00 – 23:30 Daily",
+        "architecturalHighlights": [
+          "Home to legendary shellfish spots including Oc Oanh and Oc Vu",
+          "Authentic buzzing Saigon night-market dining atmosphere",
+          "Only 5 minutes from District 1 and Nha Rong Wharf"
+        ],
+        "audioScript": [
+          "Ho Chi Minh City’s most vibrant night-food street in District 4, famed worldwide for sizzling shellfish, grilled seafood, and lively Saigon evening culture.",
+          "Home to legendary shellfish spots including Oc Oanh and Oc Vu",
+          "Authentic buzzing Saigon night-market dining atmosphere",
+          "Only 5 minutes from District 1 and Nha Rong Wharf"
+        ]
+      },
+      "fr": {
+        "name": "Rue Gastronomique Vinh Khanh (District 4)",
+        "shortSummary": "Ho Chi Minh City’s most vibrant night-food street in District 4, famed worldwide for sizzling shellfish, grilled seafood, and lively Saigon evening culture.",
+        "historicalEra": "Signature Saigon Night Culinary District",
+        "openingHours": "16:00 – 23:30 Tous les jours",
+        "architecturalHighlights": [
+          "Home to legendary shellfish spots including Oc Oanh and Oc Vu",
+          "Authentic buzzing Saigon night-market dining atmosphere",
+          "Only 5 minutes from District 1 and Nha Rong Wharf"
+        ],
+        "audioScript": [
+          "Ho Chi Minh City’s most vibrant night-food street in District 4, famed worldwide for sizzling shellfish, grilled seafood, and lively Saigon evening culture."
+        ]
+      },
+      "zh": {
+        "name": "永庆美食街（第四郡海鲜夜市）",
+        "shortSummary": "Ho Chi Minh City’s most vibrant night-food street in District 4, famed worldwide for sizzling shellfish, grilled seafood, and lively Saigon evening culture.",
+        "historicalEra": "Signature Saigon Night Culinary District",
+        "openingHours": "16:00 – 23:30 每日开放",
+        "architecturalHighlights": [
+          "Home to legendary shellfish spots including Oc Oanh and Oc Vu",
+          "Authentic buzzing Saigon night-market dining atmosphere",
+          "Only 5 minutes from District 1 and Nha Rong Wharf"
+        ],
+        "audioScript": [
+          "Ho Chi Minh City’s most vibrant night-food street in District 4, famed worldwide for sizzling shellfish, grilled seafood, and lively Saigon evening culture."
+        ]
+      },
+      "ja": {
+        "name": "ビンカイン美食通り（4区ナイトフード）",
+        "shortSummary": "Ho Chi Minh City’s most vibrant night-food street in District 4, famed worldwide for sizzling shellfish, grilled seafood, and lively Saigon evening culture.",
+        "historicalEra": "Signature Saigon Night Culinary District",
+        "openingHours": "16:00 – 23:30 毎日",
+        "architecturalHighlights": [
+          "Home to legendary shellfish spots including Oc Oanh and Oc Vu",
+          "Authentic buzzing Saigon night-market dining atmosphere",
+          "Only 5 minutes from District 1 and Nha Rong Wharf"
+        ],
+        "audioScript": [
+          "Ho Chi Minh City’s most vibrant night-food street in District 4, famed worldwide for sizzling shellfish, grilled seafood, and lively Saigon evening culture."
+        ]
+      }
+    },
+    "mediaGallery": [
+      {
+        "id": "pho-am-thuc-vinh-khanh-quan-4-img-1",
+        "type": "image",
+        "url": "https://images.unsplash.com/photo-1555939594-58d7cb561ad1?auto=format&fit=crop&w=1200&q=80",
+        "caption": {
+          "vi": "Phố Ẩm thực Vĩnh Khánh (Thiên đường Ốc Sài Gòn)",
+          "en": "Vinh Khanh Culinary Street (Saigon Night Food Hub)",
+          "fr": "Rue Gastronomique Vinh Khanh (District 4)",
+          "zh": "永庆美食街（第四郡海鲜夜市）",
+          "ja": "ビンカイン美食通り（4区ナイトフード）"
+        },
+        "yearOrSource": "Smart Heritage Guide"
+      }
+    ],
+    "nearbyRestaurants": [
+      {
+        "id": "res-exp-vk-1",
+        "name": "Ốc Oanh Vĩnh Khánh",
+        "cuisine": "Ốc & Hải sản Đường phố Sài Gòn",
+        "specialtyDishes": [
+          "Ốc hương rang muối ớt",
+          "Sò điệp nướng mỡ hành",
+          "Càng ghẹ rang muối"
+        ],
+        "rating": 4.7,
+        "reviewCount": 3850,
+        "priceRange": "80.000đ – 220.000đ",
+        "lat": 10.7612,
+        "lng": 106.7034,
+        "address": "534 Vĩnh Khánh, Phường 8, Quận 4, TP.HCM",
+        "openHours": "15:30 – 23:30",
+        "mealSlots": [
+          "dinner"
+        ],
+        "imageUrl": "https://images.unsplash.com/photo-1559737558-2f5a35f4523b?auto=format&fit=crop&w=800&q=80",
+        "source": "curated"
+      },
+      {
+        "id": "res-exp-vk-2",
+        "name": "Phá Lấu Bò Cô Thảo Tôn Đản",
+        "cuisine": "Ăn vặt Sài Gòn Xưa",
+        "specialtyDishes": [
+          "Phá lấu bò nước dừa bánh mì",
+          "Mì gói phá lấu chiên"
+        ],
+        "rating": 4.6,
+        "reviewCount": 1420,
+        "priceRange": "30.000đ – 50.000đ",
+        "lat": 10.7604,
+        "lng": 106.7052,
+        "address": "243/29G Tôn Đản, Phường 15, Quận 4, TP.HCM",
+        "openHours": "14:00 – 21:30",
+        "mealSlots": [
+          "cafe",
+          "dinner"
+        ],
+        "imageUrl": "https://images.unsplash.com/photo-1504674900247-0877df9cc836?auto=format&fit=crop&w=800&q=80",
+        "source": "curated"
+      }
+    ]
+  },
+  {
+    "id": "dao-khi-lam-vien-can-gio",
+    "city": "Cần Giờ · TP.HCM",
+    "district": "Huyện Cần Giờ",
+    "lat": 10.4052,
+    "lng": 106.8904,
+    "category": "ancient_town",
+    "unescoRecognized": true,
+    "rating": 4.5,
+    "reviewCount": 3420,
+    "ticketPrice": "70.000đ / người lớn",
+    "address": "Khu du lịch Lâm Viên Cần Giờ, Xã Long Hòa, Huyện Cần Giờ, TP.HCM",
+    "coverImage": "https://images.unsplash.com/photo-1507525428034-b723cf961d3e?auto=format&fit=crop&w=1200&q=80",
+    "translations": {
+      "vi": {
+        "name": "Đảo Khỉ – Khu Du lịch Lâm Viên Cần Giờ",
+        "shortSummary": "Điểm sinh thái nổi tiếng thuộc Khu Dự trữ Sinh quyển Rừng ngập mặn Cần Giờ (UNESCO), nơi sinh sống của hơn 2.000 cá thể khỉ đuôi dài tự nhiên, khu bảo tồn cá sấu Hoa Cà và di tích Chiến khu Rừng Sác.",
+        "historicalEra": "Khu Dự trữ Sinh quyển UNESCO · Di tích Chiến khu Rừng Sác",
+        "openingHours": "07:30 – 17:00 Hàng ngày",
+        "architecturalHighlights": [
+          "Hơn 2.000 cá thể khỉ tự nhiên giữa rừng đước xanh mát quanh năm",
+          "Đi ca-nô xuyên rừng ngập mặn vào thăm Căn cứ Rừng Sác lịch sử",
+          "Khu bảo tồn cá sấu Hoa Cà & cầu gỗ ngắm rừng ngập mặn"
+        ],
+        "audioScript": [
+          "Điểm sinh thái nổi tiếng thuộc Khu Dự trữ Sinh quyển Rừng ngập mặn Cần Giờ (UNESCO), nơi sinh sống của hơn 2.000 cá thể khỉ đuôi dài tự nhiên, khu bảo tồn cá sấu Hoa Cà và di tích Chiến khu Rừng Sác.",
+          "Hơn 2.000 cá thể khỉ tự nhiên giữa rừng đước xanh mát quanh năm",
+          "Đi ca-nô xuyên rừng ngập mặn vào thăm Căn cứ Rừng Sác lịch sử",
+          "Khu bảo tồn cá sấu Hoa Cà & cầu gỗ ngắm rừng ngập mặn"
+        ]
+      },
+      "en": {
+        "name": "Can Gio Monkey Island & Mangrove Reserve",
+        "shortSummary": "Part of the UNESCO Can Gio Mangrove Biosphere Reserve, home to over 2,000 wild macaques, saltwater crocodile sanctuaries, and historic Rung Sac trails.",
+        "historicalEra": "UNESCO Biosphere Reserve · Historic Mangrove Forest",
+        "openingHours": "07:30 – 17:00 Daily",
+        "architecturalHighlights": [
+          "Over 2,000 wild macaques roaming freely in lush mangrove forests",
+          "Speedboat excursion into the historic Rung Sac guerrilla base",
+          "Crocodile conservation lagoon and elevated mangrove boardwalks"
+        ],
+        "audioScript": [
+          "Part of the UNESCO Can Gio Mangrove Biosphere Reserve, home to over 2,000 wild macaques, saltwater crocodile sanctuaries, and historic Rung Sac trails.",
+          "Over 2,000 wild macaques roaming freely in lush mangrove forests",
+          "Speedboat excursion into the historic Rung Sac guerrilla base",
+          "Crocodile conservation lagoon and elevated mangrove boardwalks"
+        ]
+      },
+      "fr": {
+        "name": "Île aux Singes de Can Gio",
+        "shortSummary": "Part of the UNESCO Can Gio Mangrove Biosphere Reserve, home to over 2,000 wild macaques, saltwater crocodile sanctuaries, and historic Rung Sac trails.",
+        "historicalEra": "UNESCO Biosphere Reserve · Historic Mangrove Forest",
+        "openingHours": "07:30 – 17:00 Tous les jours",
+        "architecturalHighlights": [
+          "Over 2,000 wild macaques roaming freely in lush mangrove forests",
+          "Speedboat excursion into the historic Rung Sac guerrilla base",
+          "Crocodile conservation lagoon and elevated mangrove boardwalks"
+        ],
+        "audioScript": [
+          "Part of the UNESCO Can Gio Mangrove Biosphere Reserve, home to over 2,000 wild macaques, saltwater crocodile sanctuaries, and historic Rung Sac trails."
+        ]
+      },
+      "zh": {
+        "name": "芹蒢猴岛红树林生态区",
+        "shortSummary": "Part of the UNESCO Can Gio Mangrove Biosphere Reserve, home to over 2,000 wild macaques, saltwater crocodile sanctuaries, and historic Rung Sac trails.",
+        "historicalEra": "UNESCO Biosphere Reserve · Historic Mangrove Forest",
+        "openingHours": "07:30 – 17:00 每日开放",
+        "architecturalHighlights": [
+          "Over 2,000 wild macaques roaming freely in lush mangrove forests",
+          "Speedboat excursion into the historic Rung Sac guerrilla base",
+          "Crocodile conservation lagoon and elevated mangrove boardwalks"
+        ],
+        "audioScript": [
+          "Part of the UNESCO Can Gio Mangrove Biosphere Reserve, home to over 2,000 wild macaques, saltwater crocodile sanctuaries, and historic Rung Sac trails."
+        ]
+      },
+      "ja": {
+        "name": "カンザー・モンキーアイランド",
+        "shortSummary": "Part of the UNESCO Can Gio Mangrove Biosphere Reserve, home to over 2,000 wild macaques, saltwater crocodile sanctuaries, and historic Rung Sac trails.",
+        "historicalEra": "UNESCO Biosphere Reserve · Historic Mangrove Forest",
+        "openingHours": "07:30 – 17:00 毎日",
+        "architecturalHighlights": [
+          "Over 2,000 wild macaques roaming freely in lush mangrove forests",
+          "Speedboat excursion into the historic Rung Sac guerrilla base",
+          "Crocodile conservation lagoon and elevated mangrove boardwalks"
+        ],
+        "audioScript": [
+          "Part of the UNESCO Can Gio Mangrove Biosphere Reserve, home to over 2,000 wild macaques, saltwater crocodile sanctuaries, and historic Rung Sac trails."
+        ]
+      }
+    },
+    "mediaGallery": [
+      {
+        "id": "dao-khi-lam-vien-can-gio-img-1",
+        "type": "image",
+        "url": "https://images.unsplash.com/photo-1507525428034-b723cf961d3e?auto=format&fit=crop&w=1200&q=80",
+        "caption": {
+          "vi": "Đảo Khỉ – Khu Du lịch Lâm Viên Cần Giờ",
+          "en": "Can Gio Monkey Island & Mangrove Reserve",
+          "fr": "Île aux Singes de Can Gio",
+          "zh": "芹蒢猴岛红树林生态区",
+          "ja": "カンザー・モンキーアイランド"
+        },
+        "yearOrSource": "Smart Heritage Guide"
+      }
+    ],
+    "nearbyRestaurants": [
+      {
+        "id": "res-exp-cg-1",
+        "name": "Chợ Hải Sản Hàng Dương Cần Giờ",
+        "cuisine": "Hải sản Tươi sống Cần Giờ",
+        "specialtyDishes": [
+          "Ghẹ hấp bia",
+          "Tôm tích nướng muối ớt",
+          "Hàu nướng mỡ hành"
+        ],
+        "rating": 4.6,
+        "reviewCount": 4120,
+        "priceRange": "120.000đ – 300.000đ",
+        "lat": 10.3918,
+        "lng": 106.9219,
+        "address": "Đường Thạnh Thới, Xã Long Hòa, Huyện Cần Giờ, TP.HCM",
+        "openHours": "07:00 – 19:00",
+        "mealSlots": [
+          "lunch",
+          "dinner"
+        ],
+        "imageUrl": "https://images.unsplash.com/photo-1559737558-2f5a35f4523b?auto=format&fit=crop&w=800&q=80",
+        "source": "curated"
+      },
+      {
+        "id": "res-exp-cg-2",
+        "name": "Nhà hàng Duyên Hải Cần Giờ",
+        "cuisine": "Đặc sản Biển Cần Giờ",
+        "specialtyDishes": [
+          "Cá dứa một nắng chiên giòn",
+          "Lẩu cá ngát nấu chua",
+          "Gỏi lá kìm"
+        ],
+        "rating": 4.5,
+        "reviewCount": 780,
+        "priceRange": "100.000đ – 250.000đ",
+        "lat": 10.3941,
+        "lng": 106.9254,
+        "address": "Bãi biển 30/4, Xã Long Hòa, Cần Giờ, TP.HCM",
+        "openHours": "08:00 – 21:00",
+        "mealSlots": [
+          "lunch",
+          "dinner"
+        ],
+        "imageUrl": "https://images.unsplash.com/photo-1559737558-2f5a35f4523b?auto=format&fit=crop&w=800&q=80",
+        "source": "curated"
+      }
+    ]
+  },
+  {
+    "id": "lang-ong-thuy-tuong-can-gio",
+    "city": "Cần Giờ · TP.HCM",
+    "district": "Huyện Cần Giờ",
+    "lat": 10.4119,
+    "lng": 106.9688,
+    "category": "temple",
+    "rating": 4.7,
+    "reviewCount": 1160,
+    "ticketPrice": "Miễn phí tham quan",
+    "address": "Thị trấn Cần Thạnh, Huyện Cần Giờ, TP.HCM",
+    "coverImage": "https://images.unsplash.com/photo-1583417319070-4a69db38a482?auto=format&fit=crop&w=1200&q=80",
+    "translations": {
+      "vi": {
+        "name": "Lăng Ông Thủy Tướng Cần Giờ (Di sản Nghinh Ông)",
+        "shortSummary": "Ngôi lăng cổ kính bên biển Cần Thạnh lưu giữ bộ xương cá Ông dài 12m và là trung tâm của Lễ hội Nghinh Ông Cần Giờ — Di sản Văn hóa Phi vật thể Quốc gia hơn 110 năm tuổi.",
+        "historicalEra": "Di sản Văn hóa Phi vật thể Quốc gia (Nghinh Ông Cần Giờ)",
+        "openingHours": "07:00 – 17:30 Hàng ngày",
+        "architecturalHighlights": [
+          "Lưu giữ bộ cốt cá Ông (cá voi) dài hơn 12 mét đầy tôn kính",
+          "Trung tâm Lễ hội Nghinh Ông Cần Giờ truyền thống của ngư dân miền biển",
+          "Nằm ngay kè biển Cần Thạnh lộng gió nhìn ra vịnh Gành Rái"
+        ],
+        "audioScript": [
+          "Ngôi lăng cổ kính bên biển Cần Thạnh lưu giữ bộ xương cá Ông dài 12m và là trung tâm của Lễ hội Nghinh Ông Cần Giờ — Di sản Văn hóa Phi vật thể Quốc gia hơn 110 năm tuổi.",
+          "Lưu giữ bộ cốt cá Ông (cá voi) dài hơn 12 mét đầy tôn kính",
+          "Trung tâm Lễ hội Nghinh Ông Cần Giờ truyền thống của ngư dân miền biển",
+          "Nằm ngay kè biển Cần Thạnh lộng gió nhìn ra vịnh Gành Rái"
+        ]
+      },
+      "en": {
+        "name": "Lang Ong Thuy Tuong Whale Temple (Can Gio)",
+        "shortSummary": "A coastal sanctuary in Can Thanh preserving a 12-meter whale skeleton and hosting the 110-year-old Nghinh Ong Festival, a National Intangible Cultural Heritage.",
+        "historicalEra": "National Intangible Cultural Heritage (Nghinh Ong Festival)",
+        "openingHours": "07:00 – 17:30 Daily",
+        "architecturalHighlights": [
+          "Enshrines a revered 12-meter whale skeleton",
+          "Ceremonial heart of Can Gio’s annual Nghinh Ong fishermen festival",
+          "Set beside the breezy Can Thanh seawall overlooking Ganh Rai Bay"
+        ],
+        "audioScript": [
+          "A coastal sanctuary in Can Thanh preserving a 12-meter whale skeleton and hosting the 110-year-old Nghinh Ong Festival, a National Intangible Cultural Heritage.",
+          "Enshrines a revered 12-meter whale skeleton",
+          "Ceremonial heart of Can Gio’s annual Nghinh Ong fishermen festival",
+          "Set beside the breezy Can Thanh seawall overlooking Ganh Rai Bay"
+        ]
+      },
+      "fr": {
+        "name": "Temple de la Baleine Lang Ong (Can Gio)",
+        "shortSummary": "A coastal sanctuary in Can Thanh preserving a 12-meter whale skeleton and hosting the 110-year-old Nghinh Ong Festival, a National Intangible Cultural Heritage.",
+        "historicalEra": "National Intangible Cultural Heritage (Nghinh Ong Festival)",
+        "openingHours": "07:00 – 17:30 Tous les jours",
+        "architecturalHighlights": [
+          "Enshrines a revered 12-meter whale skeleton",
+          "Ceremonial heart of Can Gio’s annual Nghinh Ong fishermen festival",
+          "Set beside the breezy Can Thanh seawall overlooking Ganh Rai Bay"
+        ],
+        "audioScript": [
+          "A coastal sanctuary in Can Thanh preserving a 12-meter whale skeleton and hosting the 110-year-old Nghinh Ong Festival, a National Intangible Cultural Heritage."
+        ]
+      },
+      "zh": {
+        "name": "芹蒢鲸鱼神庙（迎翁节遗产）",
+        "shortSummary": "A coastal sanctuary in Can Thanh preserving a 12-meter whale skeleton and hosting the 110-year-old Nghinh Ong Festival, a National Intangible Cultural Heritage.",
+        "historicalEra": "National Intangible Cultural Heritage (Nghinh Ong Festival)",
+        "openingHours": "07:00 – 17:30 每日开放",
+        "architecturalHighlights": [
+          "Enshrines a revered 12-meter whale skeleton",
+          "Ceremonial heart of Can Gio’s annual Nghinh Ong fishermen festival",
+          "Set beside the breezy Can Thanh seawall overlooking Ganh Rai Bay"
+        ],
+        "audioScript": [
+          "A coastal sanctuary in Can Thanh preserving a 12-meter whale skeleton and hosting the 110-year-old Nghinh Ong Festival, a National Intangible Cultural Heritage."
+        ]
+      },
+      "ja": {
+        "name": "カンザー鯨廟（ギンオン祭）",
+        "shortSummary": "A coastal sanctuary in Can Thanh preserving a 12-meter whale skeleton and hosting the 110-year-old Nghinh Ong Festival, a National Intangible Cultural Heritage.",
+        "historicalEra": "National Intangible Cultural Heritage (Nghinh Ong Festival)",
+        "openingHours": "07:00 – 17:30 毎日",
+        "architecturalHighlights": [
+          "Enshrines a revered 12-meter whale skeleton",
+          "Ceremonial heart of Can Gio’s annual Nghinh Ong fishermen festival",
+          "Set beside the breezy Can Thanh seawall overlooking Ganh Rai Bay"
+        ],
+        "audioScript": [
+          "A coastal sanctuary in Can Thanh preserving a 12-meter whale skeleton and hosting the 110-year-old Nghinh Ong Festival, a National Intangible Cultural Heritage."
+        ]
+      }
+    },
+    "mediaGallery": [
+      {
+        "id": "lang-ong-thuy-tuong-can-gio-img-1",
+        "type": "image",
+        "url": "https://images.unsplash.com/photo-1583417319070-4a69db38a482?auto=format&fit=crop&w=1200&q=80",
+        "caption": {
+          "vi": "Lăng Ông Thủy Tướng Cần Giờ (Di sản Nghinh Ông)",
+          "en": "Lang Ong Thuy Tuong Whale Temple (Can Gio)",
+          "fr": "Temple de la Baleine Lang Ong (Can Gio)",
+          "zh": "芹蒢鲸鱼神庙（迎翁节遗产）",
+          "ja": "カンザー鯨廟（ギンオン祭）"
+        },
+        "yearOrSource": "Smart Heritage Guide"
+      }
+    ],
+    "nearbyRestaurants": [
+      {
+        "id": "res-exp-lo-1",
+        "name": "Quán Hải Sản Kè Biển Cần Thạnh",
+        "cuisine": "Hải sản Địa phương",
+        "specialtyDishes": [
+          "Cơm chiên cá dứa",
+          "Mực một nắng nướng than",
+          "Nghêu hấp sả"
+        ],
+        "rating": 4.6,
+        "reviewCount": 520,
+        "priceRange": "90.000đ – 220.000đ",
+        "lat": 10.4131,
+        "lng": 106.9695,
+        "address": "Đường Duyên Hải, Thị trấn Cần Thạnh, Cần Giờ, TP.HCM",
+        "openHours": "09:00 – 21:00",
+        "mealSlots": [
+          "lunch",
+          "dinner"
+        ],
+        "imageUrl": "https://images.unsplash.com/photo-1559737558-2f5a35f4523b?auto=format&fit=crop&w=800&q=80",
+        "source": "curated"
+      },
+      {
+        "id": "res-exp-lo-2",
+        "name": "Cà Phê Gió Biển Cần Thạnh",
+        "cuisine": "Cà phê Ven biển · Nước dừa nước",
+        "specialtyDishes": [
+          "Dừa nước rim đường thốt nốt",
+          "Cà phê sữa đá"
+        ],
+        "rating": 4.5,
+        "reviewCount": 310,
+        "priceRange": "25.000đ – 45.000đ",
+        "lat": 10.4112,
+        "lng": 106.9681,
+        "address": "Bờ kè Cần Thạnh, Huyện Cần Giờ, TP.HCM",
+        "openHours": "06:30 – 20:30",
+        "mealSlots": [
+          "breakfast",
+          "cafe"
+        ],
+        "imageUrl": "https://images.unsplash.com/photo-1509042239860-f550ce710b93?auto=format&fit=crop&w=800&q=80",
+        "source": "curated"
+      }
+    ]
+  },
+  {
+    "id": "khu-du-lich-sinh-thai-vam-sat",
+    "city": "Cần Giờ · TP.HCM",
+    "district": "Huyện Cần Giờ",
+    "lat": 10.5048,
+    "lng": 106.8781,
+    "category": "ancient_town",
+    "unescoRecognized": true,
+    "rating": 4.6,
+    "reviewCount": 1650,
+    "ticketPrice": "55.000đ – 250.000đ tùy gói ca-nô",
+    "address": "Tiểu khu 15A, Xã Lý Nhơn, Huyện Cần Giờ, TP.HCM",
+    "coverImage": "https://images.unsplash.com/photo-1441974231531-c6227db76b6e?auto=format&fit=crop&w=1200&q=80",
+    "translations": {
+      "vi": {
+        "name": "Khu Du lịch Sinh thái Vàm Sát (Đầm Dơi · Tràm Chim)",
+        "shortSummary": "Khu du lịch sinh thái bền vững được Tổ chức Du lịch Thế giới (UNWTO) vinh danh, nổi bật với Đầm Dơi Nghệ tự nhiên, sân chim hoang dã, tháp Tang Bồng cao 26m ngắm toàn cảnh rừng ngập mặn.",
+        "historicalEra": "Khu Du lịch Sinh thái Bền vững UNESCO · UNWTO",
+        "openingHours": "07:30 – 17:00 Hàng ngày",
+        "architecturalHighlights": [
+          "Chèo xuồng len lỏi qua Đầm Dơi Nghệ nguyên sinh yên tĩnh",
+          "Leo Tháp Tang Bồng cao 26m ngắm toàn cảnh biển rừng xanh bạt ngàn",
+          "Trải nghiệm câu cua tự nhiên và thăm khu bảo tồn chim hoang dã"
+        ],
+        "audioScript": [
+          "Khu du lịch sinh thái bền vững được Tổ chức Du lịch Thế giới (UNWTO) vinh danh, nổi bật với Đầm Dơi Nghệ tự nhiên, sân chim hoang dã, tháp Tang Bồng cao 26m ngắm toàn cảnh rừng ngập mặn.",
+          "Chèo xuồng len lỏi qua Đầm Dơi Nghệ nguyên sinh yên tĩnh",
+          "Leo Tháp Tang Bồng cao 26m ngắm toàn cảnh biển rừng xanh bạt ngàn",
+          "Trải nghiệm câu cua tự nhiên và thăm khu bảo tồn chim hoang dã"
+        ]
+      },
+      "en": {
+        "name": "Vam Sat Mangrove Eco-Park (Can Gio)",
+        "shortSummary": "A UNWTO-recognized sustainable mangrove eco-park featuring natural Bat Lagoon, wild bird sanctuaries, and the 26m Tang Bong canopy observation tower.",
+        "historicalEra": "UNESCO & UNWTO Sustainable Eco-Park",
+        "openingHours": "07:30 – 17:00 Daily",
+        "architecturalHighlights": [
+          "Quiet rowboat rides through the pristine Bat Lagoon mangroves",
+          "26m Tang Bong observation tower with panoramic forest canopy views",
+          "Traditional crab-catching and wild bird sanctuary trails"
+        ],
+        "audioScript": [
+          "A UNWTO-recognized sustainable mangrove eco-park featuring natural Bat Lagoon, wild bird sanctuaries, and the 26m Tang Bong canopy observation tower.",
+          "Quiet rowboat rides through the pristine Bat Lagoon mangroves",
+          "26m Tang Bong observation tower with panoramic forest canopy views",
+          "Traditional crab-catching and wild bird sanctuary trails"
+        ]
+      },
+      "fr": {
+        "name": "Écoparc de la Mangrove Vam Sat",
+        "shortSummary": "A UNWTO-recognized sustainable mangrove eco-park featuring natural Bat Lagoon, wild bird sanctuaries, and the 26m Tang Bong canopy observation tower.",
+        "historicalEra": "UNESCO & UNWTO Sustainable Eco-Park",
+        "openingHours": "07:30 – 17:00 Tous les jours",
+        "architecturalHighlights": [
+          "Quiet rowboat rides through the pristine Bat Lagoon mangroves",
+          "26m Tang Bong observation tower with panoramic forest canopy views",
+          "Traditional crab-catching and wild bird sanctuary trails"
+        ],
+        "audioScript": [
+          "A UNWTO-recognized sustainable mangrove eco-park featuring natural Bat Lagoon, wild bird sanctuaries, and the 26m Tang Bong canopy observation tower."
+        ]
+      },
+      "zh": {
+        "name": "万萨红树林生态公园",
+        "shortSummary": "A UNWTO-recognized sustainable mangrove eco-park featuring natural Bat Lagoon, wild bird sanctuaries, and the 26m Tang Bong canopy observation tower.",
+        "historicalEra": "UNESCO & UNWTO Sustainable Eco-Park",
+        "openingHours": "07:30 – 17:00 每日开放",
+        "architecturalHighlights": [
+          "Quiet rowboat rides through the pristine Bat Lagoon mangroves",
+          "26m Tang Bong observation tower with panoramic forest canopy views",
+          "Traditional crab-catching and wild bird sanctuary trails"
+        ],
+        "audioScript": [
+          "A UNWTO-recognized sustainable mangrove eco-park featuring natural Bat Lagoon, wild bird sanctuaries, and the 26m Tang Bong canopy observation tower."
+        ]
+      },
+      "ja": {
+        "name": "ヴァンサット・マングローブ生態公園",
+        "shortSummary": "A UNWTO-recognized sustainable mangrove eco-park featuring natural Bat Lagoon, wild bird sanctuaries, and the 26m Tang Bong canopy observation tower.",
+        "historicalEra": "UNESCO & UNWTO Sustainable Eco-Park",
+        "openingHours": "07:30 – 17:00 毎日",
+        "architecturalHighlights": [
+          "Quiet rowboat rides through the pristine Bat Lagoon mangroves",
+          "26m Tang Bong observation tower with panoramic forest canopy views",
+          "Traditional crab-catching and wild bird sanctuary trails"
+        ],
+        "audioScript": [
+          "A UNWTO-recognized sustainable mangrove eco-park featuring natural Bat Lagoon, wild bird sanctuaries, and the 26m Tang Bong canopy observation tower."
+        ]
+      }
+    },
+    "mediaGallery": [
+      {
+        "id": "khu-du-lich-sinh-thai-vam-sat-img-1",
+        "type": "image",
+        "url": "https://images.unsplash.com/photo-1441974231531-c6227db76b6e?auto=format&fit=crop&w=1200&q=80",
+        "caption": {
+          "vi": "Khu Du lịch Sinh thái Vàm Sát (Đầm Dơi · Tràm Chim)",
+          "en": "Vam Sat Mangrove Eco-Park (Can Gio)",
+          "fr": "Écoparc de la Mangrove Vam Sat",
+          "zh": "万萨红树林生态公园",
+          "ja": "ヴァンサット・マングローブ生態公園"
+        },
+        "yearOrSource": "Smart Heritage Guide"
+      }
+    ],
+    "nearbyRestaurants": [
+      {
+        "id": "res-exp-vs-1",
+        "name": "Nhà hàng Sinh thái Vàm Sát",
+        "cuisine": "Đặc sản Rừng ngập mặn Cần Giờ",
+        "specialtyDishes": [
+          "Gỏi lá kìm tôm đất",
+          "Cá thòi lòi nướng muối ớt",
+          "Cua biển hấp"
+        ],
+        "rating": 4.5,
+        "reviewCount": 490,
+        "priceRange": "110.000đ – 260.000đ",
+        "lat": 10.5051,
+        "lng": 106.8785,
+        "address": "KDL Sinh thái Vàm Sát, Xã Lý Nhơn, Cần Giờ, TP.HCM",
+        "openHours": "09:00 – 16:30",
+        "mealSlots": [
+          "lunch"
+        ],
+        "imageUrl": "https://images.unsplash.com/photo-1559737558-2f5a35f4523b?auto=format&fit=crop&w=800&q=80",
+        "source": "curated"
+      },
+      {
+        "id": "res-exp-vs-2",
+        "name": "Quán Dừa Nước Ven Đường Rừng Sác",
+        "cuisine": "Giải khát Đặc sản Cần Giờ",
+        "specialtyDishes": [
+          "Dừa nước tươi đá lạnh",
+          "Bánh tráng dừa nướng"
+        ],
+        "rating": 4.6,
+        "reviewCount": 380,
+        "priceRange": "20.000đ – 40.000đ",
+        "lat": 10.5184,
+        "lng": 106.8672,
+        "address": "Đường Rừng Sác, Huyện Cần Giờ, TP.HCM",
+        "openHours": "07:00 – 18:00",
+        "mealSlots": [
+          "breakfast",
+          "cafe"
+        ],
+        "imageUrl": "https://images.unsplash.com/photo-1509042239860-f550ce710b93?auto=format&fit=crop&w=800&q=80",
+        "source": "curated"
+      }
+    ]
+  },
+  {
+    "id": "den-tuong-niem-ben-duoc-cu-chi",
+    "city": "Củ Chi · TP.HCM",
+    "district": "Huyện Củ Chi",
+    "lat": 11.1436,
+    "lng": 106.4631,
+    "category": "monument",
+    "nationalSpecialMonument": true,
+    "rating": 4.8,
+    "reviewCount": 2450,
+    "ticketPrice": "Miễn phí vào đền",
+    "address": "Ấp Phú Hiệp, Xã Phú Mỹ Hưng, Huyện Củ Chi, TP.HCM",
+    "coverImage": "https://images.unsplash.com/photo-1583417319070-4a69db38a482?auto=format&fit=crop&w=1200&q=80",
+    "translations": {
+      "vi": {
+        "name": "Đền Tưởng niệm Liệt sĩ Bến Dược (Củ Chi)",
+        "shortSummary": "Công trình tâm linh – lịch sử trang nghiêm rộng 7ha bên dòng sông Sài Gòn, khắc ghi tên hơn 45.000 anh hùng liệt sĩ cùng ngọn tháp 9 tầng cao 39m uy nghi giữa rừng cây xanh mát.",
+        "historicalEra": "Khánh thành 1995 · Quần thể Di tích Quốc gia Đặc biệt Củ Chi",
+        "openingHours": "07:00 – 17:00 Hàng ngày",
+        "architecturalHighlights": [
+          "Tháp 9 tầng cao 39m với phù điêu lịch sử điêu khắc công phu",
+          "Chánh điện lưu danh hơn 45.000 anh hùng liệt sĩ trên đá hoa cương",
+          "Kết hợp hoàn hảo với tuyến tham quan Địa đạo Bến Dược trong ngày"
+        ],
+        "audioScript": [
+          "Công trình tâm linh – lịch sử trang nghiêm rộng 7ha bên dòng sông Sài Gòn, khắc ghi tên hơn 45.000 anh hùng liệt sĩ cùng ngọn tháp 9 tầng cao 39m uy nghi giữa rừng cây xanh mát.",
+          "Tháp 9 tầng cao 39m với phù điêu lịch sử điêu khắc công phu",
+          "Chánh điện lưu danh hơn 45.000 anh hùng liệt sĩ trên đá hoa cương",
+          "Kết hợp hoàn hảo với tuyến tham quan Địa đạo Bến Dược trong ngày"
+        ]
+      },
+      "en": {
+        "name": "Ben Duoc Martyrs Memorial Temple (Cu Chi)",
+        "shortSummary": "A solemn 7-hectare riverside memorial complex honoring over 45,000 fallen heroes, crowned by a 9-story, 39m ceremonial tower near the Cu Chi Tunnels.",
+        "historicalEra": "Dedicated 1995 · Cu Chi National Special Monument Complex",
+        "openingHours": "07:00 – 17:00 Daily",
+        "architecturalHighlights": [
+          "39m 9-story memorial tower adorned with historic bas-reliefs",
+          "Granite hall inscribing over 45,000 names of fallen heroes",
+          "Seamless pair with Ben Duoc Cu Chi Tunnels on a full-day excursion"
+        ],
+        "audioScript": [
+          "A solemn 7-hectare riverside memorial complex honoring over 45,000 fallen heroes, crowned by a 9-story, 39m ceremonial tower near the Cu Chi Tunnels.",
+          "39m 9-story memorial tower adorned with historic bas-reliefs",
+          "Granite hall inscribing over 45,000 names of fallen heroes",
+          "Seamless pair with Ben Duoc Cu Chi Tunnels on a full-day excursion"
+        ]
+      },
+      "fr": {
+        "name": "Temple Mémorial de Ben Duoc (Cu Chi)",
+        "shortSummary": "A solemn 7-hectare riverside memorial complex honoring over 45,000 fallen heroes, crowned by a 9-story, 39m ceremonial tower near the Cu Chi Tunnels.",
+        "historicalEra": "Dedicated 1995 · Cu Chi National Special Monument Complex",
+        "openingHours": "07:00 – 17:00 Tous les jours",
+        "architecturalHighlights": [
+          "39m 9-story memorial tower adorned with historic bas-reliefs",
+          "Granite hall inscribing over 45,000 names of fallen heroes",
+          "Seamless pair with Ben Duoc Cu Chi Tunnels on a full-day excursion"
+        ],
+        "audioScript": [
+          "A solemn 7-hectare riverside memorial complex honoring over 45,000 fallen heroes, crowned by a 9-story, 39m ceremonial tower near the Cu Chi Tunnels."
+        ]
+      },
+      "zh": {
+        "name": "本药烈士纪念庙（古芝）",
+        "shortSummary": "A solemn 7-hectare riverside memorial complex honoring over 45,000 fallen heroes, crowned by a 9-story, 39m ceremonial tower near the Cu Chi Tunnels.",
+        "historicalEra": "Dedicated 1995 · Cu Chi National Special Monument Complex",
+        "openingHours": "07:00 – 17:00 每日开放",
+        "architecturalHighlights": [
+          "39m 9-story memorial tower adorned with historic bas-reliefs",
+          "Granite hall inscribing over 45,000 names of fallen heroes",
+          "Seamless pair with Ben Duoc Cu Chi Tunnels on a full-day excursion"
+        ],
+        "audioScript": [
+          "A solemn 7-hectare riverside memorial complex honoring over 45,000 fallen heroes, crowned by a 9-story, 39m ceremonial tower near the Cu Chi Tunnels."
+        ]
+      },
+      "ja": {
+        "name": "ベンズオック烈士記念堂（クチ）",
+        "shortSummary": "A solemn 7-hectare riverside memorial complex honoring over 45,000 fallen heroes, crowned by a 9-story, 39m ceremonial tower near the Cu Chi Tunnels.",
+        "historicalEra": "Dedicated 1995 · Cu Chi National Special Monument Complex",
+        "openingHours": "07:00 – 17:00 毎日",
+        "architecturalHighlights": [
+          "39m 9-story memorial tower adorned with historic bas-reliefs",
+          "Granite hall inscribing over 45,000 names of fallen heroes",
+          "Seamless pair with Ben Duoc Cu Chi Tunnels on a full-day excursion"
+        ],
+        "audioScript": [
+          "A solemn 7-hectare riverside memorial complex honoring over 45,000 fallen heroes, crowned by a 9-story, 39m ceremonial tower near the Cu Chi Tunnels."
+        ]
+      }
+    },
+    "mediaGallery": [
+      {
+        "id": "den-tuong-niem-ben-duoc-cu-chi-img-1",
+        "type": "image",
+        "url": "https://images.unsplash.com/photo-1583417319070-4a69db38a482?auto=format&fit=crop&w=1200&q=80",
+        "caption": {
+          "vi": "Đền Tưởng niệm Liệt sĩ Bến Dược (Củ Chi)",
+          "en": "Ben Duoc Martyrs Memorial Temple (Cu Chi)",
+          "fr": "Temple Mémorial de Ben Duoc (Cu Chi)",
+          "zh": "本药烈士纪念庙（古芝）",
+          "ja": "ベンズオック烈士記念堂（クチ）"
+        },
+        "yearOrSource": "Smart Heritage Guide"
+      }
+    ],
+    "nearbyRestaurants": [
+      {
+        "id": "res-exp-cc-1",
+        "name": "Bò Tơ Củ Chi Xuân Đào",
+        "cuisine": "Đặc sản Bò Tơ Củ Chi",
+        "specialtyDishes": [
+          "Bò tơ cuốn bánh tráng rau rừng",
+          "Lẩu đuôi bò thuốc bắc",
+          "Bò nướng y"
+        ],
+        "rating": 4.7,
+        "reviewCount": 2890,
+        "priceRange": "120.000đ – 260.000đ",
+        "lat": 10.9781,
+        "lng": 106.5122,
+        "address": "Quốc lộ 22, Thị trấn Củ Chi, TP.HCM",
+        "openHours": "09:00 – 21:30",
+        "mealSlots": [
+          "lunch",
+          "dinner"
+        ],
+        "imageUrl": "https://images.unsplash.com/photo-1512058564366-18510be2db19?auto=format&fit=crop&w=800&q=80",
+        "source": "curated"
+      },
+      {
+        "id": "res-exp-cc-2",
+        "name": "Nhà hàng Bến Dược Ven Sông Sài Gòn",
+        "cuisine": "Ẩm thực Miền Quê Củ Chi",
+        "specialtyDishes": [
+          "Khoai mì hấp nước cốt dừa muối mè",
+          "Gà vườn nướng lá chanh"
+        ],
+        "rating": 4.5,
+        "reviewCount": 610,
+        "priceRange": "70.000đ – 180.000đ",
+        "lat": 11.1422,
+        "lng": 106.4648,
+        "address": "Khu Di tích Bến Dược, Xã Phú Mỹ Hưng, Củ Chi, TP.HCM",
+        "openHours": "07:30 – 17:00",
+        "mealSlots": [
+          "breakfast",
+          "lunch"
+        ],
+        "imageUrl": "https://images.unsplash.com/photo-1504674900247-0877df9cc836?auto=format&fit=crop&w=800&q=80",
+        "source": "curated"
+      }
+    ]
+  },
+  {
+    "id": "ho-dau-tieng-nui-cau-binh-duong",
+    "city": "Dầu Tiếng · Bình Dương",
+    "district": "Huyện Dầu Tiếng",
+    "lat": 11.3392,
+    "lng": 106.3489,
+    "category": "ancient_town",
+    "rating": 4.7,
+    "reviewCount": 2680,
+    "ticketPrice": "Miễn phí tham quan",
+    "address": "Xã Định Thành, Huyện Dầu Tiếng, Bình Dương (TP.HCM mở rộng)",
+    "coverImage": "https://images.unsplash.com/photo-1501785888041-af3ef285b470?auto=format&fit=crop&w=1200&q=80",
+    "translations": {
+      "vi": {
+        "name": "Hồ Dầu Tiếng – Chùa Thái Sơn Núi Cậu",
+        "shortSummary": "Hồ nước ngọt nhân tạo lớn bậc nhất Đông Nam Á với mặt hồ mênh mông tựa biển, kết hợp leo bậc đá thăm Chùa Thái Sơn trên đỉnh Núi Cậu thanh tịnh và cắm trại đón hoàng hôn.",
+        "historicalEra": "Danh thắng Sinh thái & Tâm linh Bình Dương",
+        "openingHours": "06:00 – 18:30 Hàng ngày",
+        "architecturalHighlights": [
+          "Mặt hồ rộng 27.000ha ngắm bình minh và hoàng hôn tuyệt đẹp",
+          "Chùa Thái Sơn Núi Cậu cổ kính với tháp Cửu Trùng và rừng cây mát rượi",
+          "Điểm dã ngoại, cắm trại và thưởng thức cá lăng hồ Dầu Tiếng nổi tiếng"
+        ],
+        "audioScript": [
+          "Hồ nước ngọt nhân tạo lớn bậc nhất Đông Nam Á với mặt hồ mênh mông tựa biển, kết hợp leo bậc đá thăm Chùa Thái Sơn trên đỉnh Núi Cậu thanh tịnh và cắm trại đón hoàng hôn.",
+          "Mặt hồ rộng 27.000ha ngắm bình minh và hoàng hôn tuyệt đẹp",
+          "Chùa Thái Sơn Núi Cậu cổ kính với tháp Cửu Trùng và rừng cây mát rượi",
+          "Điểm dã ngoại, cắm trại và thưởng thức cá lăng hồ Dầu Tiếng nổi tiếng"
+        ]
+      },
+      "en": {
+        "name": "Dau Tieng Lake & Nui Cau Pagoda (Binh Duong)",
+        "shortSummary": "One of Southeast Asia’s largest freshwater lakes framed by mountain silhouettes, paired with the hillside Thai Son Pagoda atop Nui Cau.",
+        "historicalEra": "Binh Duong Scenic Lake & Hillside Sanctuary",
+        "openingHours": "06:00 – 18:30 Daily",
+        "architecturalHighlights": [
+          "27,000-hectare lake offering sweeping sunrise and sunset panoramas",
+          "Hillside Thai Son Pagoda with its nine-tier stupa amid cool forests",
+          "Popular picnic escape famed for freshwater catfish specialties"
+        ],
+        "audioScript": [
+          "One of Southeast Asia’s largest freshwater lakes framed by mountain silhouettes, paired with the hillside Thai Son Pagoda atop Nui Cau.",
+          "27,000-hectare lake offering sweeping sunrise and sunset panoramas",
+          "Hillside Thai Son Pagoda with its nine-tier stupa amid cool forests",
+          "Popular picnic escape famed for freshwater catfish specialties"
+        ]
+      },
+      "fr": {
+        "name": "Lac Dau Tieng et Pagode Nui Cau",
+        "shortSummary": "One of Southeast Asia’s largest freshwater lakes framed by mountain silhouettes, paired with the hillside Thai Son Pagoda atop Nui Cau.",
+        "historicalEra": "Binh Duong Scenic Lake & Hillside Sanctuary",
+        "openingHours": "06:00 – 18:30 Tous les jours",
+        "architecturalHighlights": [
+          "27,000-hectare lake offering sweeping sunrise and sunset panoramas",
+          "Hillside Thai Son Pagoda with its nine-tier stupa amid cool forests",
+          "Popular picnic escape famed for freshwater catfish specialties"
+        ],
+        "audioScript": [
+          "One of Southeast Asia’s largest freshwater lakes framed by mountain silhouettes, paired with the hillside Thai Son Pagoda atop Nui Cau."
+        ]
+      },
+      "zh": {
+        "name": "油汀湖与舅山泰山寺（平阳）",
+        "shortSummary": "One of Southeast Asia’s largest freshwater lakes framed by mountain silhouettes, paired with the hillside Thai Son Pagoda atop Nui Cau.",
+        "historicalEra": "Binh Duong Scenic Lake & Hillside Sanctuary",
+        "openingHours": "06:00 – 18:30 每日开放",
+        "architecturalHighlights": [
+          "27,000-hectare lake offering sweeping sunrise and sunset panoramas",
+          "Hillside Thai Son Pagoda with its nine-tier stupa amid cool forests",
+          "Popular picnic escape famed for freshwater catfish specialties"
+        ],
+        "audioScript": [
+          "One of Southeast Asia’s largest freshwater lakes framed by mountain silhouettes, paired with the hillside Thai Son Pagoda atop Nui Cau."
+        ]
+      },
+      "ja": {
+        "name": "ザウティエン湖・ヌイカウ寺（ビンズオン）",
+        "shortSummary": "One of Southeast Asia’s largest freshwater lakes framed by mountain silhouettes, paired with the hillside Thai Son Pagoda atop Nui Cau.",
+        "historicalEra": "Binh Duong Scenic Lake & Hillside Sanctuary",
+        "openingHours": "06:00 – 18:30 毎日",
+        "architecturalHighlights": [
+          "27,000-hectare lake offering sweeping sunrise and sunset panoramas",
+          "Hillside Thai Son Pagoda with its nine-tier stupa amid cool forests",
+          "Popular picnic escape famed for freshwater catfish specialties"
+        ],
+        "audioScript": [
+          "One of Southeast Asia’s largest freshwater lakes framed by mountain silhouettes, paired with the hillside Thai Son Pagoda atop Nui Cau."
+        ]
+      }
+    },
+    "mediaGallery": [
+      {
+        "id": "ho-dau-tieng-nui-cau-binh-duong-img-1",
+        "type": "image",
+        "url": "https://images.unsplash.com/photo-1501785888041-af3ef285b470?auto=format&fit=crop&w=1200&q=80",
+        "caption": {
+          "vi": "Hồ Dầu Tiếng – Chùa Thái Sơn Núi Cậu",
+          "en": "Dau Tieng Lake & Nui Cau Pagoda (Binh Duong)",
+          "fr": "Lac Dau Tieng et Pagode Nui Cau",
+          "zh": "油汀湖与舅山泰山寺（平阳）",
+          "ja": "ザウティエン湖・ヌイカウ寺（ビンズオン）"
+        },
+        "yearOrSource": "Smart Heritage Guide"
+      }
+    ],
+    "nearbyRestaurants": [
+      {
+        "id": "res-exp-dt-1",
+        "name": "Quán Cá Lăng Hồ Dầu Tiếng",
+        "cuisine": "Đặc sản Cá Sông Hồ Dầu Tiếng",
+        "specialtyDishes": [
+          "Lẩu măng chua cá lăng",
+          "Cá lăng nướng muối ớt",
+          "Gà thả vườn hấp lá chanh"
+        ],
+        "rating": 4.6,
+        "reviewCount": 740,
+        "priceRange": "110.000đ – 250.000đ",
+        "lat": 11.3264,
+        "lng": 106.3612,
+        "address": "Ven hồ Dầu Tiếng, Xã Định Thành, Dầu Tiếng, Bình Dương",
+        "openHours": "08:30 – 20:30",
+        "mealSlots": [
+          "lunch",
+          "dinner"
+        ],
+        "imageUrl": "https://images.unsplash.com/photo-1559737558-2f5a35f4523b?auto=format&fit=crop&w=800&q=80",
+        "source": "curated"
+      },
+      {
+        "id": "res-exp-dt-2",
+        "name": "Cà Phê View Hồ Dầu Tiếng",
+        "cuisine": "Cà phê Ngắm cảnh Hồ",
+        "specialtyDishes": [
+          "Cà phê sữa đá",
+          "Nước dừa tươi",
+          "Bánh mì ốp la"
+        ],
+        "rating": 4.5,
+        "reviewCount": 320,
+        "priceRange": "30.000đ – 55.000đ",
+        "lat": 11.3351,
+        "lng": 106.3522,
+        "address": "Đường vào Núi Cậu, Dầu Tiếng, Bình Dương",
+        "openHours": "06:30 – 19:00",
+        "mealSlots": [
+          "breakfast",
+          "cafe"
+        ],
+        "imageUrl": "https://images.unsplash.com/photo-1509042239860-f550ce710b93?auto=format&fit=crop&w=800&q=80",
+        "source": "curated"
+      }
+    ]
+  },
+  {
+    "id": "lang-son-mai-tuong-binh-hiep",
+    "city": "Thủ Dầu Một · Bình Dương",
+    "district": "TP. Thủ Dầu Một",
+    "lat": 10.9964,
+    "lng": 106.6345,
+    "category": "museum",
+    "rating": 4.6,
+    "reviewCount": 890,
+    "ticketPrice": "Miễn phí tham quan xưởng",
+    "address": "Phường Tương Bình Hiệp, TP. Thủ Dầu Một, Bình Dương",
+    "coverImage": "https://images.unsplash.com/photo-1513519245088-0e12902e5a38?auto=format&fit=crop&w=1200&q=80",
+    "translations": {
+      "vi": {
+        "name": "Làng Sơn mài Truyền thống Tương Bình Hiệp",
+        "shortSummary": "Làng nghề sơn mài hơn 300 năm tuổi được công nhận Di sản Văn hóa Phi vật thể Quốc gia, nơi du khách trực tiếp xem nghệ nhân khảm trai, cẩn trứng và mài sơn thủ công 25 công đoạn.",
+        "historicalEra": "Làng nghề hơn 300 năm · Di sản Văn hóa Phi vật thể Quốc gia",
+        "openingHours": "08:00 – 17:00 Hàng ngày",
+        "architecturalHighlights": [
+          "Xem trực tiếp quy trình sơn mài khảm vỏ trứng, ốc xà cừ tinh xảo",
+          "Trải nghiệm vẽ tranh sơn mài mini và mua quà lưu niệm thủ công tại xưởng",
+          "Kết hợp thuận tiện với Chùa Hội Khánh & Nhà cổ Trần Văn Hổ"
+        ],
+        "audioScript": [
+          "Làng nghề sơn mài hơn 300 năm tuổi được công nhận Di sản Văn hóa Phi vật thể Quốc gia, nơi du khách trực tiếp xem nghệ nhân khảm trai, cẩn trứng và mài sơn thủ công 25 công đoạn.",
+          "Xem trực tiếp quy trình sơn mài khảm vỏ trứng, ốc xà cừ tinh xảo",
+          "Trải nghiệm vẽ tranh sơn mài mini và mua quà lưu niệm thủ công tại xưởng",
+          "Kết hợp thuận tiện với Chùa Hội Khánh & Nhà cổ Trần Văn Hổ"
+        ]
+      },
+      "en": {
+        "name": "Tuong Binh Hiep Traditional Lacquerware Village",
+        "shortSummary": "A 300-year-old National Intangible Cultural Heritage craft village where visitors observe master artisans creating 25-step mother-of-pearl and eggshell lacquerware.",
+        "historicalEra": "300-Year Craft Village · National Intangible Cultural Heritage",
+        "openingHours": "08:00 – 17:00 Daily",
+        "architecturalHighlights": [
+          "Watch artisans craft intricate eggshell and mother-of-pearl inlays",
+          "Hands-on mini lacquer painting workshops and direct studio gallery",
+          "Easy half-day loop with Hoi Khanh Pagoda and Tran Van Ho Ancient House"
+        ],
+        "audioScript": [
+          "A 300-year-old National Intangible Cultural Heritage craft village where visitors observe master artisans creating 25-step mother-of-pearl and eggshell lacquerware.",
+          "Watch artisans craft intricate eggshell and mother-of-pearl inlays",
+          "Hands-on mini lacquer painting workshops and direct studio gallery",
+          "Easy half-day loop with Hoi Khanh Pagoda and Tran Van Ho Ancient House"
+        ]
+      },
+      "fr": {
+        "name": "Village de Laque Traditionnelle Tuong Binh Hiep",
+        "shortSummary": "A 300-year-old National Intangible Cultural Heritage craft village where visitors observe master artisans creating 25-step mother-of-pearl and eggshell lacquerware.",
+        "historicalEra": "300-Year Craft Village · National Intangible Cultural Heritage",
+        "openingHours": "08:00 – 17:00 Tous les jours",
+        "architecturalHighlights": [
+          "Watch artisans craft intricate eggshell and mother-of-pearl inlays",
+          "Hands-on mini lacquer painting workshops and direct studio gallery",
+          "Easy half-day loop with Hoi Khanh Pagoda and Tran Van Ho Ancient House"
+        ],
+        "audioScript": [
+          "A 300-year-old National Intangible Cultural Heritage craft village where visitors observe master artisans creating 25-step mother-of-pearl and eggshell lacquerware."
+        ]
+      },
+      "zh": {
+        "name": "相平协传统漆器村（土龙木）",
+        "shortSummary": "A 300-year-old National Intangible Cultural Heritage craft village where visitors observe master artisans creating 25-step mother-of-pearl and eggshell lacquerware.",
+        "historicalEra": "300-Year Craft Village · National Intangible Cultural Heritage",
+        "openingHours": "08:00 – 17:00 每日开放",
+        "architecturalHighlights": [
+          "Watch artisans craft intricate eggshell and mother-of-pearl inlays",
+          "Hands-on mini lacquer painting workshops and direct studio gallery",
+          "Easy half-day loop with Hoi Khanh Pagoda and Tran Van Ho Ancient House"
+        ],
+        "audioScript": [
+          "A 300-year-old National Intangible Cultural Heritage craft village where visitors observe master artisans creating 25-step mother-of-pearl and eggshell lacquerware."
+        ]
+      },
+      "ja": {
+        "name": "トゥオンビンヒエップ伝統漆器村",
+        "shortSummary": "A 300-year-old National Intangible Cultural Heritage craft village where visitors observe master artisans creating 25-step mother-of-pearl and eggshell lacquerware.",
+        "historicalEra": "300-Year Craft Village · National Intangible Cultural Heritage",
+        "openingHours": "08:00 – 17:00 毎日",
+        "architecturalHighlights": [
+          "Watch artisans craft intricate eggshell and mother-of-pearl inlays",
+          "Hands-on mini lacquer painting workshops and direct studio gallery",
+          "Easy half-day loop with Hoi Khanh Pagoda and Tran Van Ho Ancient House"
+        ],
+        "audioScript": [
+          "A 300-year-old National Intangible Cultural Heritage craft village where visitors observe master artisans creating 25-step mother-of-pearl and eggshell lacquerware."
+        ]
+      }
+    },
+    "mediaGallery": [
+      {
+        "id": "lang-son-mai-tuong-binh-hiep-img-1",
+        "type": "image",
+        "url": "https://images.unsplash.com/photo-1513519245088-0e12902e5a38?auto=format&fit=crop&w=1200&q=80",
+        "caption": {
+          "vi": "Làng Sơn mài Truyền thống Tương Bình Hiệp",
+          "en": "Tuong Binh Hiep Traditional Lacquerware Village",
+          "fr": "Village de Laque Traditionnelle Tuong Binh Hiep",
+          "zh": "相平协传统漆器村（土龙木）",
+          "ja": "トゥオンビンヒエップ伝統漆器村"
+        },
+        "yearOrSource": "Smart Heritage Guide"
+      }
+    ],
+    "nearbyRestaurants": [
+      {
+        "id": "res-exp-tbh-1",
+        "name": "Bánh Bèo Bì Mỹ Liên (Hơn 100 năm)",
+        "cuisine": "Đặc sản Truyền thống Bình Dương",
+        "specialtyDishes": [
+          "Bánh bèo bì chén đậu xanh",
+          "Chả giò tôm thịt",
+          "Nước mắm chua ngọt"
+        ],
+        "rating": 4.8,
+        "reviewCount": 1620,
+        "priceRange": "35.000đ – 65.000đ",
+        "lat": 10.9718,
+        "lng": 106.6782,
+        "address": "188A ĐT745, Phường An Thạnh, Thuận An / Thủ Dầu Một, Bình Dương",
+        "openHours": "09:00 – 19:00",
+        "mealSlots": [
+          "lunch",
+          "cafe",
+          "dinner"
+        ],
+        "imageUrl": "https://images.unsplash.com/photo-1504674900247-0877df9cc836?auto=format&fit=crop&w=800&q=80",
+        "source": "curated"
+      },
+      {
+        "id": "res-exp-tbh-2",
+        "name": "Bún Tôm Cô Ba Thủ Dầu Một",
+        "cuisine": "Đặc sản Bún Tôm Bình Dương",
+        "specialtyDishes": [
+          "Bún tôm tươi giã tay",
+          "Chả lụa lá chuối"
+        ],
+        "rating": 4.6,
+        "reviewCount": 740,
+        "priceRange": "40.000đ – 60.000đ",
+        "lat": 10.9852,
+        "lng": 106.6494,
+        "address": "Đường Cách Mạng Tháng 8, Thủ Dầu Một, Bình Dương",
+        "openHours": "06:30 – 14:00",
+        "mealSlots": [
+          "breakfast",
+          "lunch"
+        ],
+        "imageUrl": "https://images.unsplash.com/photo-1582878826629-29b7ad1cdc43?auto=format&fit=crop&w=800&q=80",
+        "source": "curated"
+      }
+    ]
+  },
+  {
+    "id": "vuon-trai-cay-lai-thieu",
+    "city": "Thuận An · Bình Dương",
+    "district": "TP. Thuận An",
+    "lat": 10.9162,
+    "lng": 106.6854,
+    "category": "ancient_town",
+    "rating": 4.6,
+    "reviewCount": 1940,
+    "ticketPrice": "Miễn phí vào vườn (tính theo món ăn)",
+    "address": "Phường Hưng Định & An Thạnh, TP. Thuận An, Bình Dương",
+    "coverImage": "https://images.unsplash.com/photo-1500382017468-9049fed747ef?auto=format&fit=crop&w=1200&q=80",
+    "translations": {
+      "vi": {
+        "name": "Vườn Cây Ăn Trái Lái Thiêu (Măng cụt trăm năm)",
+        "shortSummary": "Vùng miệt vườn ven sông Sài Gòn nổi tiếng hơn 150 năm với những gốc măng cụt cổ thụ, sầu riêng, chôm chôm và món Gỏi Gà Măng Cụt trứ danh đất Thủ.",
+        "historicalEra": "Vùng Miệt vườn Trăm năm Ven sông Sài Gòn",
+        "openingHours": "08:00 – 18:00 Hàng ngày",
+        "architecturalHighlights": [
+          "Không gian miệt vườn rợp bóng cây ăn trái mát mẻ cách Quận 1 chỉ 30 phút",
+          "Thưởng thức đặc sản Gỏi Gà Măng Cụt và trái cây hái tại vườn",
+          "Gần Làng Gốm Lái Thiêu & Đình thần An Thạnh cổ kính"
+        ],
+        "audioScript": [
+          "Vùng miệt vườn ven sông Sài Gòn nổi tiếng hơn 150 năm với những gốc măng cụt cổ thụ, sầu riêng, chôm chôm và món Gỏi Gà Măng Cụt trứ danh đất Thủ.",
+          "Không gian miệt vườn rợp bóng cây ăn trái mát mẻ cách Quận 1 chỉ 30 phút",
+          "Thưởng thức đặc sản Gỏi Gà Măng Cụt và trái cây hái tại vườn",
+          "Gần Làng Gốm Lái Thiêu & Đình thần An Thạnh cổ kính"
+        ]
+      },
+      "en": {
+        "name": "Lai Thieu Century-Old Fruit Orchards",
+        "shortSummary": "A 150-year-old riverside orchard belt along the Saigon River famed for century-old mangosteen trees, tropical fruits, and signature mangosteen chicken salad.",
+        "historicalEra": "150-Year-Old Riverside Tropical Orchards",
+        "openingHours": "08:00 – 18:00 Daily",
+        "architecturalHighlights": [
+          "Cool riverside fruit gardens just 30 minutes north of District 1",
+          "Taste famous Lai Thieu mangosteen chicken salad right under the trees",
+          "Combine with Lai Thieu Pottery Village on a relaxed half-day trip"
+        ],
+        "audioScript": [
+          "A 150-year-old riverside orchard belt along the Saigon River famed for century-old mangosteen trees, tropical fruits, and signature mangosteen chicken salad.",
+          "Cool riverside fruit gardens just 30 minutes north of District 1",
+          "Taste famous Lai Thieu mangosteen chicken salad right under the trees",
+          "Combine with Lai Thieu Pottery Village on a relaxed half-day trip"
+        ]
+      },
+      "fr": {
+        "name": "Vergers Centenaires de Lai Thieu",
+        "shortSummary": "A 150-year-old riverside orchard belt along the Saigon River famed for century-old mangosteen trees, tropical fruits, and signature mangosteen chicken salad.",
+        "historicalEra": "150-Year-Old Riverside Tropical Orchards",
+        "openingHours": "08:00 – 18:00 Tous les jours",
+        "architecturalHighlights": [
+          "Cool riverside fruit gardens just 30 minutes north of District 1",
+          "Taste famous Lai Thieu mangosteen chicken salad right under the trees",
+          "Combine with Lai Thieu Pottery Village on a relaxed half-day trip"
+        ],
+        "audioScript": [
+          "A 150-year-old riverside orchard belt along the Saigon River famed for century-old mangosteen trees, tropical fruits, and signature mangosteen chicken salad."
+        ]
+      },
+      "zh": {
+        "name": "莱眺百年果园（山竹名乡）",
+        "shortSummary": "A 150-year-old riverside orchard belt along the Saigon River famed for century-old mangosteen trees, tropical fruits, and signature mangosteen chicken salad.",
+        "historicalEra": "150-Year-Old Riverside Tropical Orchards",
+        "openingHours": "08:00 – 18:00 每日开放",
+        "architecturalHighlights": [
+          "Cool riverside fruit gardens just 30 minutes north of District 1",
+          "Taste famous Lai Thieu mangosteen chicken salad right under the trees",
+          "Combine with Lai Thieu Pottery Village on a relaxed half-day trip"
+        ],
+        "audioScript": [
+          "A 150-year-old riverside orchard belt along the Saigon River famed for century-old mangosteen trees, tropical fruits, and signature mangosteen chicken salad."
+        ]
+      },
+      "ja": {
+        "name": "ライティエウ百年果樹園",
+        "shortSummary": "A 150-year-old riverside orchard belt along the Saigon River famed for century-old mangosteen trees, tropical fruits, and signature mangosteen chicken salad.",
+        "historicalEra": "150-Year-Old Riverside Tropical Orchards",
+        "openingHours": "08:00 – 18:00 毎日",
+        "architecturalHighlights": [
+          "Cool riverside fruit gardens just 30 minutes north of District 1",
+          "Taste famous Lai Thieu mangosteen chicken salad right under the trees",
+          "Combine with Lai Thieu Pottery Village on a relaxed half-day trip"
+        ],
+        "audioScript": [
+          "A 150-year-old riverside orchard belt along the Saigon River famed for century-old mangosteen trees, tropical fruits, and signature mangosteen chicken salad."
+        ]
+      }
+    },
+    "mediaGallery": [
+      {
+        "id": "vuon-trai-cay-lai-thieu-img-1",
+        "type": "image",
+        "url": "https://images.unsplash.com/photo-1500382017468-9049fed747ef?auto=format&fit=crop&w=1200&q=80",
+        "caption": {
+          "vi": "Vườn Cây Ăn Trái Lái Thiêu (Măng cụt trăm năm)",
+          "en": "Lai Thieu Century-Old Fruit Orchards",
+          "fr": "Vergers Centenaires de Lai Thieu",
+          "zh": "莱眺百年果园（山竹名乡）",
+          "ja": "ライティエウ百年果樹園"
+        },
+        "yearOrSource": "Smart Heritage Guide"
+      }
+    ],
+    "nearbyRestaurants": [
+      {
+        "id": "res-exp-lt-1",
+        "name": "Vườn Măng Cụt Bé Hai – Gỏi Gà Măng Cụt",
+        "cuisine": "Đặc sản Miệt vườn Lái Thiêu",
+        "specialtyDishes": [
+          "Gỏi gà măng cụt xanh",
+          "Cháo gà ta đậu xanh",
+          "Gà nướng mật ong"
+        ],
+        "rating": 4.7,
+        "reviewCount": 1380,
+        "priceRange": "120.000đ – 280.000đ",
+        "lat": 10.9168,
+        "lng": 106.6849,
+        "address": "Khu phố Hưng Lộc, Phường Hưng Định, Thuận An, Bình Dương",
+        "openHours": "09:00 – 19:30",
+        "mealSlots": [
+          "lunch",
+          "dinner"
+        ],
+        "imageUrl": "https://images.unsplash.com/photo-1512058564366-18510be2db19?auto=format&fit=crop&w=800&q=80",
+        "source": "curated"
+      },
+      {
+        "id": "res-exp-lt-2",
+        "name": "Bò Nướng Ngói Lái Thiêu",
+        "cuisine": "Đặc sản Bình Dương",
+        "specialtyDishes": [
+          "Bò nướng ngói mắm nêm",
+          "Lẩu bò thập cẩm"
+        ],
+        "rating": 4.6,
+        "reviewCount": 840,
+        "priceRange": "90.000đ – 200.000đ",
+        "lat": 10.9102,
+        "lng": 106.6968,
+        "address": "Đường Cách Mạng Tháng 8, Lái Thiêu, Thuận An, Bình Dương",
+        "openHours": "11:00 – 22:00",
+        "mealSlots": [
+          "lunch",
+          "dinner"
+        ],
+        "imageUrl": "https://images.unsplash.com/photo-1504674900247-0877df9cc836?auto=format&fit=crop&w=800&q=80",
+        "source": "curated"
+      }
+    ]
+  },
+  {
+    "id": "cong-vien-thanh-le-chua-tay-tang",
+    "city": "Thủ Dầu Một · Bình Dương",
+    "district": "TP. Thủ Dầu Một",
+    "lat": 10.9854,
+    "lng": 106.6632,
+    "category": "temple",
+    "rating": 4.7,
+    "reviewCount": 1750,
+    "ticketPrice": "Miễn phí tham quan",
+    "address": "46B Thích Quảng Đức, Phường Chánh Nghĩa, Thủ Dầu Một, Bình Dương",
+    "coverImage": "https://images.unsplash.com/photo-1545569341-9eb8b30979d9?auto=format&fit=crop&w=1200&q=80",
+    "translations": {
+      "vi": {
+        "name": "Chùa Tây Tạng (Bức tượng Bồ Đề Đạt Ma bằng tóc)",
+        "shortSummary": "Ngôi chùa mang phong cách kiến trúc Mật Tông Tây Tạng độc đáo duy nhất tại Bình Dương, nổi tiếng kỷ lục Việt Nam với bức tượng Tổ Bồ Đề Đạt Ma được kết hoàn toàn bằng tóc của Phật tử.",
+        "historicalEra": "Thành lập năm 1928 · Kiến trúc Mật Tông độc đáo",
+        "openingHours": "06:30 – 19:00 Hàng ngày",
+        "architecturalHighlights": [
+          "Kiến trúc khối vuông nhiều tầng mô phỏng tự viện Tây Tạng hiếm có",
+          "Bức tượng Tổ Đạt Ma cao 2,3m làm bằng tóc đạt Kỷ lục Việt Nam",
+          "Khuôn viên cây xanh thoáng mát ngay trung tâm Thủ Dầu Một"
+        ],
+        "audioScript": [
+          "Ngôi chùa mang phong cách kiến trúc Mật Tông Tây Tạng độc đáo duy nhất tại Bình Dương, nổi tiếng kỷ lục Việt Nam với bức tượng Tổ Bồ Đề Đạt Ma được kết hoàn toàn bằng tóc của Phật tử.",
+          "Kiến trúc khối vuông nhiều tầng mô phỏng tự viện Tây Tạng hiếm có",
+          "Bức tượng Tổ Đạt Ma cao 2,3m làm bằng tóc đạt Kỷ lục Việt Nam",
+          "Khuôn viên cây xanh thoáng mát ngay trung tâm Thủ Dầu Một"
+        ]
+      },
+      "en": {
+        "name": "Tay Tang Pagoda (Binh Duong)",
+        "shortSummary": "A striking Tibetan-style Buddhist pagoda in Thu Dau Mot famous for its Vietnam-record Bodhidharma statue crafted entirely from devotees’ hair.",
+        "historicalEra": "Founded 1928 · Unique Tibetan-Style Pagoda",
+        "openingHours": "06:30 – 19:00 Daily",
+        "architecturalHighlights": [
+          "Rare tiered square sanctuary inspired by Tibetan monasteries",
+          "Record-holding 2.3m Bodhidharma statue woven from human hair",
+          "Peaceful green grounds in central Thu Dau Mot"
+        ],
+        "audioScript": [
+          "A striking Tibetan-style Buddhist pagoda in Thu Dau Mot famous for its Vietnam-record Bodhidharma statue crafted entirely from devotees’ hair.",
+          "Rare tiered square sanctuary inspired by Tibetan monasteries",
+          "Record-holding 2.3m Bodhidharma statue woven from human hair",
+          "Peaceful green grounds in central Thu Dau Mot"
+        ]
+      },
+      "fr": {
+        "name": "Pagode Tay Tang (Binh Duong)",
+        "shortSummary": "A striking Tibetan-style Buddhist pagoda in Thu Dau Mot famous for its Vietnam-record Bodhidharma statue crafted entirely from devotees’ hair.",
+        "historicalEra": "Founded 1928 · Unique Tibetan-Style Pagoda",
+        "openingHours": "06:30 – 19:00 Tous les jours",
+        "architecturalHighlights": [
+          "Rare tiered square sanctuary inspired by Tibetan monasteries",
+          "Record-holding 2.3m Bodhidharma statue woven from human hair",
+          "Peaceful green grounds in central Thu Dau Mot"
+        ],
+        "audioScript": [
+          "A striking Tibetan-style Buddhist pagoda in Thu Dau Mot famous for its Vietnam-record Bodhidharma statue crafted entirely from devotees’ hair."
+        ]
+      },
+      "zh": {
+        "name": "西藏寺（土龙木）",
+        "shortSummary": "A striking Tibetan-style Buddhist pagoda in Thu Dau Mot famous for its Vietnam-record Bodhidharma statue crafted entirely from devotees’ hair.",
+        "historicalEra": "Founded 1928 · Unique Tibetan-Style Pagoda",
+        "openingHours": "06:30 – 19:00 每日开放",
+        "architecturalHighlights": [
+          "Rare tiered square sanctuary inspired by Tibetan monasteries",
+          "Record-holding 2.3m Bodhidharma statue woven from human hair",
+          "Peaceful green grounds in central Thu Dau Mot"
+        ],
+        "audioScript": [
+          "A striking Tibetan-style Buddhist pagoda in Thu Dau Mot famous for its Vietnam-record Bodhidharma statue crafted entirely from devotees’ hair."
+        ]
+      },
+      "ja": {
+        "name": "タイタン寺（ビンズオン）",
+        "shortSummary": "A striking Tibetan-style Buddhist pagoda in Thu Dau Mot famous for its Vietnam-record Bodhidharma statue crafted entirely from devotees’ hair.",
+        "historicalEra": "Founded 1928 · Unique Tibetan-Style Pagoda",
+        "openingHours": "06:30 – 19:00 毎日",
+        "architecturalHighlights": [
+          "Rare tiered square sanctuary inspired by Tibetan monasteries",
+          "Record-holding 2.3m Bodhidharma statue woven from human hair",
+          "Peaceful green grounds in central Thu Dau Mot"
+        ],
+        "audioScript": [
+          "A striking Tibetan-style Buddhist pagoda in Thu Dau Mot famous for its Vietnam-record Bodhidharma statue crafted entirely from devotees’ hair."
+        ]
+      }
+    },
+    "mediaGallery": [
+      {
+        "id": "cong-vien-thanh-le-chua-tay-tang-img-1",
+        "type": "image",
+        "url": "https://images.unsplash.com/photo-1545569341-9eb8b30979d9?auto=format&fit=crop&w=1200&q=80",
+        "caption": {
+          "vi": "Chùa Tây Tạng (Bức tượng Bồ Đề Đạt Ma bằng tóc)",
+          "en": "Tay Tang Pagoda (Binh Duong)",
+          "fr": "Pagode Tay Tang (Binh Duong)",
+          "zh": "西藏寺（土龙木）",
+          "ja": "タイタン寺（ビンズオン）"
+        },
+        "yearOrSource": "Smart Heritage Guide"
+      }
+    ],
+    "nearbyRestaurants": [
+      {
+        "id": "res-exp-tt-1",
+        "name": "Cà Phê Gió Và Nước (Kiến trúc Tre Võ Trọng Nghĩa)",
+        "cuisine": "Cà phê Kiến trúc Tre Nổi tiếng",
+        "specialtyDishes": [
+          "Cà phê phin",
+          "Trà trái cây nhiệt đới",
+          "Bánh ngọt"
+        ],
+        "rating": 4.7,
+        "reviewCount": 2450,
+        "priceRange": "45.000đ – 85.000đ",
+        "lat": 10.9766,
+        "lng": 106.6625,
+        "address": "6/28T Khu 3, Phú Thọ, Thủ Dầu Một, Bình Dương",
+        "openHours": "07:00 – 22:00",
+        "mealSlots": [
+          "breakfast",
+          "cafe"
+        ],
+        "imageUrl": "https://images.unsplash.com/photo-1509042239860-f550ce710b93?auto=format&fit=crop&w=800&q=80",
+        "source": "curated"
+      },
+      {
+        "id": "res-exp-tt-2",
+        "name": "Gỏi Gà Măng Cụt & Bánh Khọt Chánh Nghĩa",
+        "cuisine": "Ẩm thực Thủ Dầu Một",
+        "specialtyDishes": [
+          "Bánh khọt tôm tươi",
+          "Gỏi ngó sen tôm thịt"
+        ],
+        "rating": 4.6,
+        "reviewCount": 620,
+        "priceRange": "50.000đ – 140.000đ",
+        "lat": 10.9794,
+        "lng": 106.6678,
+        "address": "Khu dân cư Chánh Nghĩa, Thủ Dầu Một, Bình Dương",
+        "openHours": "10:00 – 21:30",
+        "mealSlots": [
+          "lunch",
+          "dinner"
+        ],
+        "imageUrl": "https://images.unsplash.com/photo-1504674900247-0877df9cc836?auto=format&fit=crop&w=800&q=80",
+        "source": "curated"
+      }
+    ]
+  },
+  {
+    "id": "mui-ca-map-bai-nhat-con-dao",
+    "city": "Côn Đảo · TP.HCM",
+    "district": "Đặc khu Côn Đảo",
+    "lat": 8.6512,
+    "lng": 106.5978,
+    "category": "ancient_town",
+    "rating": 4.9,
+    "reviewCount": 2740,
+    "ticketPrice": "Miễn phí tham quan",
+    "address": "Đường Bến Đầm, Đặc khu Côn Đảo",
+    "coverImage": "https://images.unsplash.com/photo-1507525428034-b723cf961d3e?auto=format&fit=crop&w=1200&q=80",
+    "translations": {
+      "vi": {
+        "name": "Mũi Cá Mập & Bãi Nhát (Hoàng hôn Đỉnh Tình Yêu)",
+        "shortSummary": "Cung đường ven biển đẹp bậc nhất Côn Đảo với vách đá Mũi Cá Mập vươn ra đại dương và Bãi Nhát cát trắng mịn chỉ lộ diện vài giờ mỗi ngày khi thủy triều xuống — điểm ngắm hoàng hôn Đỉnh Tình Yêu ngoạn mục.",
+        "historicalEra": "Danh thắng Biển đảo Hoang sơ Côn Đảo",
+        "openingHours": "05:30 – 19:00 Hàng ngày",
+        "architecturalHighlights": [
+          "Bãi Nhát cát trắng mịn độc đáo chỉ hiện ra khi thủy triều rút",
+          "Góc chụp ảnh cung đường biển uốn lượn & Đỉnh Tình Yêu lúc hoàng hôn",
+          "Nước biển xanh ngọc bích trong vắt quanh năm"
+        ],
+        "audioScript": [
+          "Cung đường ven biển đẹp bậc nhất Côn Đảo với vách đá Mũi Cá Mập vươn ra đại dương và Bãi Nhát cát trắng mịn chỉ lộ diện vài giờ mỗi ngày khi thủy triều xuống — điểm ngắm hoàng hôn Đỉnh Tình Yêu ngoạn mục.",
+          "Bãi Nhát cát trắng mịn độc đáo chỉ hiện ra khi thủy triều rút",
+          "Góc chụp ảnh cung đường biển uốn lượn & Đỉnh Tình Yêu lúc hoàng hôn",
+          "Nước biển xanh ngọc bích trong vắt quanh năm"
+        ]
+      },
+      "en": {
+        "name": "Shark Cape & Bai Nhat Beach (Con Dao)",
+        "shortSummary": "Con Dao’s most scenic coastal road, pairing dramatic Shark Cape cliffs with Bai Nhat’s tidal white-sand beach and unforgettable sunsets behind Love Peak.",
+        "historicalEra": "Pristine Con Dao Coastal Landmark",
+        "openingHours": "05:30 – 19:00 Daily",
+        "architecturalHighlights": [
+          "Bai Nhat’s powdery sandbar reveals itself only during low tide",
+          "Iconic coastal road curves framing sunset over Love Peak",
+          "Crystal-clear emerald waters ideal for photography"
+        ],
+        "audioScript": [
+          "Con Dao’s most scenic coastal road, pairing dramatic Shark Cape cliffs with Bai Nhat’s tidal white-sand beach and unforgettable sunsets behind Love Peak.",
+          "Bai Nhat’s powdery sandbar reveals itself only during low tide",
+          "Iconic coastal road curves framing sunset over Love Peak",
+          "Crystal-clear emerald waters ideal for photography"
+        ]
+      },
+      "fr": {
+        "name": "Cap du Requin et Plage Bai Nhat (Con Dao)",
+        "shortSummary": "Con Dao’s most scenic coastal road, pairing dramatic Shark Cape cliffs with Bai Nhat’s tidal white-sand beach and unforgettable sunsets behind Love Peak.",
+        "historicalEra": "Pristine Con Dao Coastal Landmark",
+        "openingHours": "05:30 – 19:00 Tous les jours",
+        "architecturalHighlights": [
+          "Bai Nhat’s powdery sandbar reveals itself only during low tide",
+          "Iconic coastal road curves framing sunset over Love Peak",
+          "Crystal-clear emerald waters ideal for photography"
+        ],
+        "audioScript": [
+          "Con Dao’s most scenic coastal road, pairing dramatic Shark Cape cliffs with Bai Nhat’s tidal white-sand beach and unforgettable sunsets behind Love Peak."
+        ]
+      },
+      "zh": {
+        "name": "鲨鱼角与白芽海滩（昆岛）",
+        "shortSummary": "Con Dao’s most scenic coastal road, pairing dramatic Shark Cape cliffs with Bai Nhat’s tidal white-sand beach and unforgettable sunsets behind Love Peak.",
+        "historicalEra": "Pristine Con Dao Coastal Landmark",
+        "openingHours": "05:30 – 19:00 每日开放",
+        "architecturalHighlights": [
+          "Bai Nhat’s powdery sandbar reveals itself only during low tide",
+          "Iconic coastal road curves framing sunset over Love Peak",
+          "Crystal-clear emerald waters ideal for photography"
+        ],
+        "audioScript": [
+          "Con Dao’s most scenic coastal road, pairing dramatic Shark Cape cliffs with Bai Nhat’s tidal white-sand beach and unforgettable sunsets behind Love Peak."
+        ]
+      },
+      "ja": {
+        "name": "シャーク岬・バイニャットビーチ（コンダオ）",
+        "shortSummary": "Con Dao’s most scenic coastal road, pairing dramatic Shark Cape cliffs with Bai Nhat’s tidal white-sand beach and unforgettable sunsets behind Love Peak.",
+        "historicalEra": "Pristine Con Dao Coastal Landmark",
+        "openingHours": "05:30 – 19:00 毎日",
+        "architecturalHighlights": [
+          "Bai Nhat’s powdery sandbar reveals itself only during low tide",
+          "Iconic coastal road curves framing sunset over Love Peak",
+          "Crystal-clear emerald waters ideal for photography"
+        ],
+        "audioScript": [
+          "Con Dao’s most scenic coastal road, pairing dramatic Shark Cape cliffs with Bai Nhat’s tidal white-sand beach and unforgettable sunsets behind Love Peak."
+        ]
+      }
+    },
+    "mediaGallery": [
+      {
+        "id": "mui-ca-map-bai-nhat-con-dao-img-1",
+        "type": "image",
+        "url": "https://images.unsplash.com/photo-1507525428034-b723cf961d3e?auto=format&fit=crop&w=1200&q=80",
+        "caption": {
+          "vi": "Mũi Cá Mập & Bãi Nhát (Hoàng hôn Đỉnh Tình Yêu)",
+          "en": "Shark Cape & Bai Nhat Beach (Con Dao)",
+          "fr": "Cap du Requin et Plage Bai Nhat (Con Dao)",
+          "zh": "鲨鱼角与白芽海滩（昆岛）",
+          "ja": "シャーク岬・バイニャットビーチ（コンダオ）"
+        },
+        "yearOrSource": "Smart Heritage Guide"
+      }
+    ],
+    "nearbyRestaurants": [
+      {
+        "id": "res-exp-cd-1",
+        "name": "Nhà hàng Hải sản Nổi Bến Đầm (Bè Hải sản Côn Đảo)",
+        "cuisine": "Hải sản Biển Côn Đảo Tươi sống",
+        "specialtyDishes": [
+          "Ốc vú nàng nướng mỡ hành",
+          "Cá mú đỏ hấp Hồng Kông",
+          "Cua mặt trăng hấp"
+        ],
+        "rating": 4.7,
+        "reviewCount": 920,
+        "priceRange": "180.000đ – 420.000đ",
+        "lat": 8.6501,
+        "lng": 106.5642,
+        "address": "Cảng Bến Đầm, Đặc khu Côn Đảo",
+        "openHours": "09:30 – 21:00",
+        "mealSlots": [
+          "lunch",
+          "dinner"
+        ],
+        "imageUrl": "https://images.unsplash.com/photo-1559737558-2f5a35f4523b?auto=format&fit=crop&w=800&q=80",
+        "source": "curated"
+      },
+      {
+        "id": "res-exp-cd-2",
+        "name": "Infiniti Cafe & Resto Côn Đảo",
+        "cuisine": "Cà phê & Ẩm thực Đảo",
+        "specialtyDishes": [
+          "Cà phê dừa Côn Đảo",
+          "Kem hạt bàng rang",
+          "Bánh mì nướng bơ"
+        ],
+        "rating": 4.7,
+        "reviewCount": 840,
+        "priceRange": "55.000đ – 150.000đ",
+        "lat": 8.6851,
+        "lng": 106.6095,
+        "address": "Khu 8 Phạm Văn Đồng, Trung tâm Côn Đảo",
+        "openHours": "07:00 – 22:00",
+        "mealSlots": [
+          "breakfast",
+          "cafe",
+          "dinner"
+        ],
+        "imageUrl": "https://images.unsplash.com/photo-1509042239860-f550ce710b93?auto=format&fit=crop&w=800&q=80",
+        "source": "curated"
+      }
+    ]
+  },
+  {
+    "id": "mieu-ba-phi-yen-an-son-con-dao",
+    "city": "Côn Đảo · TP.HCM",
+    "district": "Đặc khu Côn Đảo",
+    "lat": 8.6819,
+    "lng": 106.6022,
+    "category": "temple",
+    "rating": 4.8,
+    "reviewCount": 2150,
+    "ticketPrice": "Miễn phí tham quan",
+    "address": "Đường Hoàng Phi Yến, Khu dân cư số 3, Đặc khu Côn Đảo",
+    "coverImage": "https://images.unsplash.com/photo-1583417319070-4a69db38a482?auto=format&fit=crop&w=1200&q=80",
+    "translations": {
+      "vi": {
+        "name": "Miếu Bà Phi Yến (An Sơn Miếu · 1785)",
+        "shortSummary": "Ngôi miếu linh thiêng có từ năm 1785 thờ thứ phi Hoàng Phi Yến, gắn liền với câu chuyện lịch sử đầy xúc động và Lễ giỗ Bà Phi Yến — Di sản Văn hóa Phi vật thể Quốc gia của Côn Đảo.",
+        "historicalEra": "Khởi lập năm 1785 · Di sản Văn hóa Phi vật thể Quốc gia",
+        "openingHours": "06:30 – 18:30 Hàng ngày",
+        "architecturalHighlights": [
+          "Khuôn viên rợp bóng cây thị cổ thụ trăm năm tỏa hương dịu mát",
+          "Gắn liền câu hát ru dân gian nổi tiếng về Côn Đảo",
+          "Điểm tâm linh không thể bỏ qua cùng Nghĩa trang Hàng Dương & Chùa Núi Một"
+        ],
+        "audioScript": [
+          "Ngôi miếu linh thiêng có từ năm 1785 thờ thứ phi Hoàng Phi Yến, gắn liền với câu chuyện lịch sử đầy xúc động và Lễ giỗ Bà Phi Yến — Di sản Văn hóa Phi vật thể Quốc gia của Côn Đảo.",
+          "Khuôn viên rợp bóng cây thị cổ thụ trăm năm tỏa hương dịu mát",
+          "Gắn liền câu hát ru dân gian nổi tiếng về Côn Đảo",
+          "Điểm tâm linh không thể bỏ qua cùng Nghĩa trang Hàng Dương & Chùa Núi Một"
+        ]
+      },
+      "en": {
+        "name": "An Son Temple (Lady Phi Yen Shrine · 1785)",
+        "shortSummary": "A revered 1785 temple dedicated to Lady Phi Yen, surrounded by ancient banyan trees and home to Con Dao’s National Intangible Cultural Heritage festival.",
+        "historicalEra": "Established 1785 · National Intangible Cultural Heritage",
+        "openingHours": "06:30 – 18:30 Daily",
+        "architecturalHighlights": [
+          "Shaded by fragrant century-old persimmon and banyan trees",
+          "Linked to beloved Southern Vietnamese lullabies and island folklore",
+          "Essential spiritual stop alongside Hang Duong Cemetery and Nui Mot Pagoda"
+        ],
+        "audioScript": [
+          "A revered 1785 temple dedicated to Lady Phi Yen, surrounded by ancient banyan trees and home to Con Dao’s National Intangible Cultural Heritage festival.",
+          "Shaded by fragrant century-old persimmon and banyan trees",
+          "Linked to beloved Southern Vietnamese lullabies and island folklore",
+          "Essential spiritual stop alongside Hang Duong Cemetery and Nui Mot Pagoda"
+        ]
+      },
+      "fr": {
+        "name": "Temple An Son de Dame Phi Yen (Con Dao)",
+        "shortSummary": "A revered 1785 temple dedicated to Lady Phi Yen, surrounded by ancient banyan trees and home to Con Dao’s National Intangible Cultural Heritage festival.",
+        "historicalEra": "Established 1785 · National Intangible Cultural Heritage",
+        "openingHours": "06:30 – 18:30 Tous les jours",
+        "architecturalHighlights": [
+          "Shaded by fragrant century-old persimmon and banyan trees",
+          "Linked to beloved Southern Vietnamese lullabies and island folklore",
+          "Essential spiritual stop alongside Hang Duong Cemetery and Nui Mot Pagoda"
+        ],
+        "audioScript": [
+          "A revered 1785 temple dedicated to Lady Phi Yen, surrounded by ancient banyan trees and home to Con Dao’s National Intangible Cultural Heritage festival."
+        ]
+      },
+      "zh": {
+        "name": "安山庙（飞燕夫人庙 · 1785）",
+        "shortSummary": "A revered 1785 temple dedicated to Lady Phi Yen, surrounded by ancient banyan trees and home to Con Dao’s National Intangible Cultural Heritage festival.",
+        "historicalEra": "Established 1785 · National Intangible Cultural Heritage",
+        "openingHours": "06:30 – 18:30 每日开放",
+        "architecturalHighlights": [
+          "Shaded by fragrant century-old persimmon and banyan trees",
+          "Linked to beloved Southern Vietnamese lullabies and island folklore",
+          "Essential spiritual stop alongside Hang Duong Cemetery and Nui Mot Pagoda"
+        ],
+        "audioScript": [
+          "A revered 1785 temple dedicated to Lady Phi Yen, surrounded by ancient banyan trees and home to Con Dao’s National Intangible Cultural Heritage festival."
+        ]
+      },
+      "ja": {
+        "name": "アンソン廟（フィーイェン妃廟）",
+        "shortSummary": "A revered 1785 temple dedicated to Lady Phi Yen, surrounded by ancient banyan trees and home to Con Dao’s National Intangible Cultural Heritage festival.",
+        "historicalEra": "Established 1785 · National Intangible Cultural Heritage",
+        "openingHours": "06:30 – 18:30 毎日",
+        "architecturalHighlights": [
+          "Shaded by fragrant century-old persimmon and banyan trees",
+          "Linked to beloved Southern Vietnamese lullabies and island folklore",
+          "Essential spiritual stop alongside Hang Duong Cemetery and Nui Mot Pagoda"
+        ],
+        "audioScript": [
+          "A revered 1785 temple dedicated to Lady Phi Yen, surrounded by ancient banyan trees and home to Con Dao’s National Intangible Cultural Heritage festival."
+        ]
+      }
+    },
+    "mediaGallery": [
+      {
+        "id": "mieu-ba-phi-yen-an-son-con-dao-img-1",
+        "type": "image",
+        "url": "https://images.unsplash.com/photo-1583417319070-4a69db38a482?auto=format&fit=crop&w=1200&q=80",
+        "caption": {
+          "vi": "Miếu Bà Phi Yến (An Sơn Miếu · 1785)",
+          "en": "An Son Temple (Lady Phi Yen Shrine · 1785)",
+          "fr": "Temple An Son de Dame Phi Yen (Con Dao)",
+          "zh": "安山庙（飞燕夫人庙 · 1785）",
+          "ja": "アンソン廟（フィーイェン妃廟）"
+        },
+        "yearOrSource": "Smart Heritage Guide"
+      }
+    ],
+    "nearbyRestaurants": [
+      {
+        "id": "res-exp-py-1",
+        "name": "Quán Ăn Gia Đình Thu Ba Côn Đảo",
+        "cuisine": "Cơm Niêu & Hải sản Côn Đảo",
+        "specialtyDishes": [
+          "Cá thu một nắng sốt cà",
+          "Mực ống hấp gừng",
+          "Canh chua cá bớp"
+        ],
+        "rating": 4.7,
+        "reviewCount": 1540,
+        "priceRange": "120.000đ – 280.000đ",
+        "lat": 8.6857,
+        "lng": 106.6079,
+        "address": "Khu 7 Võ Thị Sáu, Đặc khu Côn Đảo",
+        "openHours": "09:00 – 22:00",
+        "mealSlots": [
+          "lunch",
+          "dinner"
+        ],
+        "imageUrl": "https://images.unsplash.com/photo-1512058564366-18510be2db19?auto=format&fit=crop&w=800&q=80",
+        "source": "curated"
+      },
+      {
+        "id": "res-exp-py-2",
+        "name": "Bún Riêu Hai Khiêm Côn Đảo",
+        "cuisine": "Điểm tâm Địa phương Côn Đảo",
+        "specialtyDishes": [
+          "Bún riêu cua chả cá thu",
+          "Sữa đậu nành nhà nấu"
+        ],
+        "rating": 4.6,
+        "reviewCount": 980,
+        "priceRange": "40.000đ – 55.000đ",
+        "lat": 8.6844,
+        "lng": 106.6063,
+        "address": "22 Nguyễn Huệ, Đặc khu Côn Đảo",
+        "openHours": "06:00 – 11:30",
+        "mealSlots": [
+          "breakfast"
+        ],
+        "imageUrl": "https://images.unsplash.com/photo-1582878826629-29b7ad1cdc43?auto=format&fit=crop&w=800&q=80",
+        "source": "curated"
+      }
+    ]
+  },
+  {
+    "id": "bao-tang-con-dao",
+    "city": "Côn Đảo · TP.HCM",
+    "district": "Đặc khu Côn Đảo",
+    "lat": 8.6869,
+    "lng": 106.6114,
+    "category": "museum",
+    "nationalSpecialMonument": true,
+    "rating": 4.8,
+    "reviewCount": 1890,
+    "ticketPrice": "50.000đ / người lớn (vé liên tuyến)",
+    "address": "10 Nguyễn Huệ, Đặc khu Côn Đảo",
+    "coverImage": "https://images.unsplash.com/photo-1518998053901-5348d3961a04?auto=format&fit=crop&w=1200&q=80",
+    "translations": {
+      "vi": {
+        "name": "Bảo tàng Côn Đảo (Lịch sử & Di sản Hải đảo)",
+        "shortSummary": "Không gian trưng bày trong nhà hiện đại lưu giữ hơn 2.000 hiện vật, tư liệu gốc về địa chất biển đảo, hệ sinh thái Vườn Quốc gia và lịch sử 113 năm đấu tranh kiên trung tại Côn Đảo.",
+        "historicalEra": "Khánh thành 2013 · Quần thể Di tích Quốc gia Đặc biệt Côn Đảo",
+        "openingHours": "07:30 – 11:30 & 13:30 – 17:00 Hàng ngày",
+        "architecturalHighlights": [
+          "4 chủ đề trưng bày mạch lạc: Thiên nhiên – Địa ngục trần gian – Trường học cách mạng – Côn Đảo ngày nay",
+          "Không gian máy lạnh rộng rãi, rất phù hợp tham quan giữa trưa nắng",
+          "Ngay đối diện bờ biển Tôn Đức Thắng và Cầu tàu 914 lịch sử"
+        ],
+        "audioScript": [
+          "Không gian trưng bày trong nhà hiện đại lưu giữ hơn 2.000 hiện vật, tư liệu gốc về địa chất biển đảo, hệ sinh thái Vườn Quốc gia và lịch sử 113 năm đấu tranh kiên trung tại Côn Đảo.",
+          "4 chủ đề trưng bày mạch lạc: Thiên nhiên – Địa ngục trần gian – Trường học cách mạng – Côn Đảo ngày nay",
+          "Không gian máy lạnh rộng rãi, rất phù hợp tham quan giữa trưa nắng",
+          "Ngay đối diện bờ biển Tôn Đức Thắng và Cầu tàu 914 lịch sử"
+        ]
+      },
+      "en": {
+        "name": "Con Dao Museum (Island History & Heritage)",
+        "shortSummary": "A modern indoor museum preserving over 2,000 original artifacts chronicling Con Dao’s maritime geology, biodiversity, and 113 years of resilient history.",
+        "historicalEra": "Opened 2013 · National Special Monument Complex",
+        "openingHours": "07:30 – 11:30 & 13:30 – 17:00 Daily",
+        "architecturalHighlights": [
+          "Four curated galleries from island nature to modern Con Dao",
+          "Air-conditioned indoor galleries ideal for midday visits",
+          "Right across from Ton Duc Thang promenade and Historic Pier 914"
+        ],
+        "audioScript": [
+          "A modern indoor museum preserving over 2,000 original artifacts chronicling Con Dao’s maritime geology, biodiversity, and 113 years of resilient history.",
+          "Four curated galleries from island nature to modern Con Dao",
+          "Air-conditioned indoor galleries ideal for midday visits",
+          "Right across from Ton Duc Thang promenade and Historic Pier 914"
+        ]
+      },
+      "fr": {
+        "name": "Musée de Con Dao",
+        "shortSummary": "A modern indoor museum preserving over 2,000 original artifacts chronicling Con Dao’s maritime geology, biodiversity, and 113 years of resilient history.",
+        "historicalEra": "Opened 2013 · National Special Monument Complex",
+        "openingHours": "07:30 – 11:30 & 13:30 – 17:00 Tous les jours",
+        "architecturalHighlights": [
+          "Four curated galleries from island nature to modern Con Dao",
+          "Air-conditioned indoor galleries ideal for midday visits",
+          "Right across from Ton Duc Thang promenade and Historic Pier 914"
+        ],
+        "audioScript": [
+          "A modern indoor museum preserving over 2,000 original artifacts chronicling Con Dao’s maritime geology, biodiversity, and 113 years of resilient history."
+        ]
+      },
+      "zh": {
+        "name": "昆岛博物馆",
+        "shortSummary": "A modern indoor museum preserving over 2,000 original artifacts chronicling Con Dao’s maritime geology, biodiversity, and 113 years of resilient history.",
+        "historicalEra": "Opened 2013 · National Special Monument Complex",
+        "openingHours": "07:30 – 11:30 & 13:30 – 17:00 每日开放",
+        "architecturalHighlights": [
+          "Four curated galleries from island nature to modern Con Dao",
+          "Air-conditioned indoor galleries ideal for midday visits",
+          "Right across from Ton Duc Thang promenade and Historic Pier 914"
+        ],
+        "audioScript": [
+          "A modern indoor museum preserving over 2,000 original artifacts chronicling Con Dao’s maritime geology, biodiversity, and 113 years of resilient history."
+        ]
+      },
+      "ja": {
+        "name": "コンダオ博物館",
+        "shortSummary": "A modern indoor museum preserving over 2,000 original artifacts chronicling Con Dao’s maritime geology, biodiversity, and 113 years of resilient history.",
+        "historicalEra": "Opened 2013 · National Special Monument Complex",
+        "openingHours": "07:30 – 11:30 & 13:30 – 17:00 毎日",
+        "architecturalHighlights": [
+          "Four curated galleries from island nature to modern Con Dao",
+          "Air-conditioned indoor galleries ideal for midday visits",
+          "Right across from Ton Duc Thang promenade and Historic Pier 914"
+        ],
+        "audioScript": [
+          "A modern indoor museum preserving over 2,000 original artifacts chronicling Con Dao’s maritime geology, biodiversity, and 113 years of resilient history."
+        ]
+      }
+    },
+    "mediaGallery": [
+      {
+        "id": "bao-tang-con-dao-img-1",
+        "type": "image",
+        "url": "https://images.unsplash.com/photo-1518998053901-5348d3961a04?auto=format&fit=crop&w=1200&q=80",
+        "caption": {
+          "vi": "Bảo tàng Côn Đảo (Lịch sử & Di sản Hải đảo)",
+          "en": "Con Dao Museum (Island History & Heritage)",
+          "fr": "Musée de Con Dao",
+          "zh": "昆岛博物馆",
+          "ja": "コンダオ博物館"
+        },
+        "yearOrSource": "Smart Heritage Guide"
+      }
+    ],
+    "nearbyRestaurants": [
+      {
+        "id": "res-exp-btcd-1",
+        "name": "Cơm Tấm Sườn Nướng Cô Ba Côn Đảo",
+        "cuisine": "Cơm Tấm & Ẩm thực Đảo",
+        "specialtyDishes": [
+          "Cơm tấm sườn bì chả",
+          "Canh khổ qua nhồi thịt"
+        ],
+        "rating": 4.6,
+        "reviewCount": 620,
+        "priceRange": "45.000đ – 70.000đ",
+        "lat": 8.6862,
+        "lng": 106.6104,
+        "address": "Đường Nguyễn Huệ, Đặc khu Côn Đảo",
+        "openHours": "06:30 – 14:00",
+        "mealSlots": [
+          "breakfast",
+          "lunch"
+        ],
+        "imageUrl": "https://images.unsplash.com/photo-1512058564366-18510be2db19?auto=format&fit=crop&w=800&q=80",
+        "source": "curated"
+      },
+      {
+        "id": "res-exp-btcd-2",
+        "name": "Cà Phê Côn Sơn Ven Biển",
+        "cuisine": "Cà phê View Biển",
+        "specialtyDishes": [
+          "Cà phê muối",
+          "Mứt hạt bàng Côn Đảo",
+          "Trà đào"
+        ],
+        "rating": 4.7,
+        "reviewCount": 710,
+        "priceRange": "40.000đ – 75.000đ",
+        "lat": 8.6873,
+        "lng": 106.6121,
+        "address": "Đường Tôn Đức Thắng, Đặc khu Côn Đảo",
+        "openHours": "07:00 – 22:00",
+        "mealSlots": [
+          "breakfast",
+          "cafe"
+        ],
+        "imageUrl": "https://images.unsplash.com/photo-1509042239860-f550ce710b93?auto=format&fit=crop&w=800&q=80",
+        "source": "curated"
+      }
+    ]
+  },
+  {
+    "id": "bai-ong-dung-rung-nguyen-sinh-con-dao",
+    "city": "Côn Đảo · TP.HCM",
+    "district": "Đặc khu Côn Đảo",
+    "lat": 8.6988,
+    "lng": 106.5824,
+    "category": "ancient_town",
+    "rating": 4.8,
+    "reviewCount": 1480,
+    "ticketPrice": "60.000đ / người lớn (vé Vườn Quốc gia)",
+    "address": "Vườn Quốc gia Côn Đảo, Đặc khu Côn Đảo",
+    "coverImage": "https://images.unsplash.com/photo-1507525428034-b723cf961d3e?auto=format&fit=crop&w=1200&q=80",
+    "translations": {
+      "vi": {
+        "name": "Bãi Ông Đụng & Rừng Nguyên sinh Côn Đảo",
+        "shortSummary": "Cung đường trekking nhẹ 20 phút xuyên rừng nguyên sinh rợp bóng cây cổ thụ dẫn ra Bãi Ông Đụng đầy đá cuội tròn và rạn san hô nguyên sơ sát bờ — thiên đường lặn ngắm san hô tại Côn Đảo.",
+        "historicalEra": "Vườn Quốc gia Côn Đảo · Khu Ramsar Quốc tế",
+        "openingHours": "07:30 – 16:30 Hàng ngày",
+        "architecturalHighlights": [
+          "Đi bộ xuyên rừng nguyên sinh gặp sóc đen Côn Đảo và khỉ đuôi dài",
+          "Lặn ngắm rạn san hô nhiều màu sắc ngay sát bờ nước trong vắt",
+          "Bãi đá cuội hoang sơ cực kỳ yên bình, ít đông đúc"
+        ],
+        "audioScript": [
+          "Cung đường trekking nhẹ 20 phút xuyên rừng nguyên sinh rợp bóng cây cổ thụ dẫn ra Bãi Ông Đụng đầy đá cuội tròn và rạn san hô nguyên sơ sát bờ — thiên đường lặn ngắm san hô tại Côn Đảo.",
+          "Đi bộ xuyên rừng nguyên sinh gặp sóc đen Côn Đảo và khỉ đuôi dài",
+          "Lặn ngắm rạn san hô nhiều màu sắc ngay sát bờ nước trong vắt",
+          "Bãi đá cuội hoang sơ cực kỳ yên bình, ít đông đúc"
+        ]
+      },
+      "en": {
+        "name": "Ong Dung Beach & Con Dao National Park Trail",
+        "shortSummary": "A gentle 20-minute rainforest walk leading to Ong Dung’s pebble cove and vibrant shallow coral reefs — Con Dao’s premier snorkeling spot.",
+        "historicalEra": "Con Dao National Park · International Ramsar Site",
+        "openingHours": "07:30 – 16:30 Daily",
+        "architecturalHighlights": [
+          "Easy shaded rainforest walk spotting endemic Con Dao black squirrels",
+          "Vibrant coral reef snorkeling right off the pebble shoreline",
+          "Secluded, tranquil cove inside the National Park"
+        ],
+        "audioScript": [
+          "A gentle 20-minute rainforest walk leading to Ong Dung’s pebble cove and vibrant shallow coral reefs — Con Dao’s premier snorkeling spot.",
+          "Easy shaded rainforest walk spotting endemic Con Dao black squirrels",
+          "Vibrant coral reef snorkeling right off the pebble shoreline",
+          "Secluded, tranquil cove inside the National Park"
+        ]
+      },
+      "fr": {
+        "name": "Plage Ong Dung et Forêt Primaire de Con Dao",
+        "shortSummary": "A gentle 20-minute rainforest walk leading to Ong Dung’s pebble cove and vibrant shallow coral reefs — Con Dao’s premier snorkeling spot.",
+        "historicalEra": "Con Dao National Park · International Ramsar Site",
+        "openingHours": "07:30 – 16:30 Tous les jours",
+        "architecturalHighlights": [
+          "Easy shaded rainforest walk spotting endemic Con Dao black squirrels",
+          "Vibrant coral reef snorkeling right off the pebble shoreline",
+          "Secluded, tranquil cove inside the National Park"
+        ],
+        "audioScript": [
+          "A gentle 20-minute rainforest walk leading to Ong Dung’s pebble cove and vibrant shallow coral reefs — Con Dao’s premier snorkeling spot."
+        ]
+      },
+      "zh": {
+        "name": "翁勇海滩与昆岛国家公园原始森林",
+        "shortSummary": "A gentle 20-minute rainforest walk leading to Ong Dung’s pebble cove and vibrant shallow coral reefs — Con Dao’s premier snorkeling spot.",
+        "historicalEra": "Con Dao National Park · International Ramsar Site",
+        "openingHours": "07:30 – 16:30 每日开放",
+        "architecturalHighlights": [
+          "Easy shaded rainforest walk spotting endemic Con Dao black squirrels",
+          "Vibrant coral reef snorkeling right off the pebble shoreline",
+          "Secluded, tranquil cove inside the National Park"
+        ],
+        "audioScript": [
+          "A gentle 20-minute rainforest walk leading to Ong Dung’s pebble cove and vibrant shallow coral reefs — Con Dao’s premier snorkeling spot."
+        ]
+      },
+      "ja": {
+        "name": "オンドゥンビーチ・コンダオ国立公園",
+        "shortSummary": "A gentle 20-minute rainforest walk leading to Ong Dung’s pebble cove and vibrant shallow coral reefs — Con Dao’s premier snorkeling spot.",
+        "historicalEra": "Con Dao National Park · International Ramsar Site",
+        "openingHours": "07:30 – 16:30 毎日",
+        "architecturalHighlights": [
+          "Easy shaded rainforest walk spotting endemic Con Dao black squirrels",
+          "Vibrant coral reef snorkeling right off the pebble shoreline",
+          "Secluded, tranquil cove inside the National Park"
+        ],
+        "audioScript": [
+          "A gentle 20-minute rainforest walk leading to Ong Dung’s pebble cove and vibrant shallow coral reefs — Con Dao’s premier snorkeling spot."
+        ]
+      }
+    },
+    "mediaGallery": [
+      {
+        "id": "bai-ong-dung-rung-nguyen-sinh-con-dao-img-1",
+        "type": "image",
+        "url": "https://images.unsplash.com/photo-1507525428034-b723cf961d3e?auto=format&fit=crop&w=1200&q=80",
+        "caption": {
+          "vi": "Bãi Ông Đụng & Rừng Nguyên sinh Côn Đảo",
+          "en": "Ong Dung Beach & Con Dao National Park Trail",
+          "fr": "Plage Ong Dung et Forêt Primaire de Con Dao",
+          "zh": "翁勇海滩与昆岛国家公园原始森林",
+          "ja": "オンドゥンビーチ・コンダオ国立公園"
+        },
+        "yearOrSource": "Smart Heritage Guide"
+      }
+    ],
+    "nearbyRestaurants": [
+      {
+        "id": "res-exp-od-1",
+        "name": "Nhà hàng Tri Kỷ Côn Đảo",
+        "cuisine": "Hải sản & Đặc sản Biển đảo",
+        "specialtyDishes": [
+          "Gỏi cá nhám Côn Đảo",
+          "Tôm hùm đỏ nướng bơ tỏi",
+          "Cháo hàu"
+        ],
+        "rating": 4.6,
+        "reviewCount": 830,
+        "priceRange": "140.000đ – 350.000đ",
+        "lat": 8.6879,
+        "lng": 106.6088,
+        "address": "Đường Nguyễn Đức Thuận, Đặc khu Côn Đảo",
+        "openHours": "10:00 – 22:00",
+        "mealSlots": [
+          "lunch",
+          "dinner"
+        ],
+        "imageUrl": "https://images.unsplash.com/photo-1559737558-2f5a35f4523b?auto=format&fit=crop&w=800&q=80",
+        "source": "curated"
+      },
+      {
+        "id": "res-exp-od-2",
+        "name": "Chợ Đêm Ẩm thực Côn Đảo",
+        "cuisine": "Hải sản Nướng & Ăn vặt Đảo",
+        "specialtyDishes": [
+          "Ốc vú nàng nướng",
+          "Bánh tráng nướng hải sản",
+          "Sinh tố bơ"
+        ],
+        "rating": 4.6,
+        "reviewCount": 1120,
+        "priceRange": "50.000đ – 180.000đ",
+        "lat": 8.6866,
+        "lng": 106.6071,
+        "address": "Đường Phạm Văn Đồng, Trung tâm Côn Đảo",
+        "openHours": "17:00 – 23:00",
+        "mealSlots": [
+          "dinner"
+        ],
+        "imageUrl": "https://images.unsplash.com/photo-1504674900247-0877df9cc836?auto=format&fit=crop&w=800&q=80",
+        "source": "curated"
+      }
+    ]
   }
 ]

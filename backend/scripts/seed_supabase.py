@@ -50,11 +50,15 @@ from app.services.tour_taxonomy import (
 )
 
 EXTENDED_CATALOG_PATH = Path(__file__).resolve().parent / "catalog_extended_sites.json"
+EXTRA_RESTAURANTS_PATH = Path(__file__).resolve().parent / "catalog_extra_restaurants.json"
 
 
 def load_all_seed_sites() -> list[dict[str, Any]]:
-    """Combine core 50 HCMC sites with extended Bình Dương / Vũng Tàu / Côn Đảo catalog (97 total)."""
-    merged: list[dict[str, Any]] = list(SEED_SITES_DATA)
+    """Combine core 50 HCMC sites with extended catalog & extra curated restaurants (115+ total)."""
+    merged: list[dict[str, Any]] = [
+        {**s, "nearbyRestaurants": list(s.get("nearbyRestaurants", []))}
+        for s in SEED_SITES_DATA
+    ]
     seen_ids = {s["id"] for s in merged}
     if EXTENDED_CATALOG_PATH.exists():
         try:
@@ -62,10 +66,29 @@ def load_all_seed_sites() -> list[dict[str, Any]]:
             if isinstance(extra_rows, list):
                 for row in extra_rows:
                     if isinstance(row, dict) and row.get("id") and row["id"] not in seen_ids:
-                        merged.append(row)
+                        merged.append(
+                            {**row, "nearbyRestaurants": list(row.get("nearbyRestaurants", []))}
+                        )
                         seen_ids.add(row["id"])
         except Exception as exc:  # pragma: no cover - defensive fallback
             print(f"[seed_supabase] Could not load {EXTENDED_CATALOG_PATH.name}: {exc}")
+
+    if EXTRA_RESTAURANTS_PATH.exists():
+        try:
+            extra_rest_map = json.loads(EXTRA_RESTAURANTS_PATH.read_text(encoding="utf-8"))
+            if isinstance(extra_rest_map, dict):
+                by_id = {s["id"]: s for s in merged}
+                for sid, r_list in extra_rest_map.items():
+                    target = by_id.get(sid)
+                    if target is None or not isinstance(r_list, list):
+                        continue
+                    have = {str(r.get("id")) for r in target["nearbyRestaurants"]}
+                    for r in r_list:
+                        if isinstance(r, dict) and r.get("id") and str(r["id"]) not in have:
+                            target["nearbyRestaurants"].append(r)
+                            have.add(str(r["id"]))
+        except Exception as exc:  # pragma: no cover - defensive fallback
+            print(f"[seed_supabase] Could not load {EXTRA_RESTAURANTS_PATH.name}: {exc}")
     return merged
 
 # ---------------------------------------------------------------------------

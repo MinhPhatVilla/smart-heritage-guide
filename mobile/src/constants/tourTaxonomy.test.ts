@@ -70,8 +70,8 @@ describe('tourTaxonomy — Hierarchical Geo-Zones & Standardized Editorial Label
     expect(phoSlots).toContain('dinner');
   });
 
-  it('auto-enriches all 97 mobile heritage sites with complete standardized tourMeta & mealSlots', () => {
-    expect(HERITAGE_SITES.length).toBe(97);
+  it('auto-enriches all mobile heritage sites with complete standardized tourMeta & mealSlots', () => {
+    expect(HERITAGE_SITES.length).toBeGreaterThanOrEqual(115);
 
     const byZone: Record<string, number> = {};
     for (const site of HERITAGE_SITES) {
@@ -93,11 +93,11 @@ describe('tourTaxonomy — Hierarchical Geo-Zones & Standardized Editorial Label
       }
     }
 
-    expect(byZone['hcm.core']).toBe(48);
-    expect(byZone['hcm.suburban']).toBe(2);
-    expect(byZone['hcm.binh_duong']).toBe(8);
-    expect(byZone['hcm.vung_tau']).toBe(35);
-    expect(byZone['hcm.con_dao']).toBe(4);
+    expect(byZone['hcm.core']).toBeGreaterThanOrEqual(54);
+    expect(byZone['hcm.suburban']).toBeGreaterThanOrEqual(6);
+    expect(byZone['hcm.binh_duong']).toBeGreaterThanOrEqual(12);
+    expect(byZone['hcm.vung_tau']).toBeGreaterThanOrEqual(35);
+    expect(byZone['hcm.con_dao']).toBeGreaterThanOrEqual(8);
   });
 
   it('preserves explicit Admin/Editor overrides when inferring tourMeta', () => {

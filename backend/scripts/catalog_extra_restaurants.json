@@ -1,0 +1,498 @@
+{
+  "dinh-doc-lap": [
+    {
+      "id": "res-extra-com-nieu-sg",
+      "name": "Cơm Niêu Sài Gòn (Hồ Xuân Hương)",
+      "cuisine": "Cơm Niêu Việt Nam Truyền thống",
+      "specialtyDishes": [
+        "Cơm đập cháy giòn",
+        "Cá kho tộ",
+        "Canh chua cá lóc"
+      ],
+      "rating": 4.7,
+      "reviewCount": 4120,
+      "priceRange": "120.000đ – 280.000đ",
+      "lat": 10.7779,
+      "lng": 106.6914,
+      "address": "59 Hồ Xuân Hương, Quận 3, TP.HCM",
+      "openHours": "09:00 – 22:00",
+      "imageUrl": "https://images.unsplash.com/photo-1512058564366-18510be2db19?auto=format&fit=crop&w=800&q=80",
+      "source": "curated",
+      "mealSlots": [
+        "lunch",
+        "dinner"
+      ]
+    },
+    {
+      "id": "res-extra-cafe-trung-3t",
+      "name": "Cà Phê Trứng 3T (Tôn Đức Thắng)",
+      "cuisine": "Cà phê Trứng & Kiến trúc Cổ",
+      "specialtyDishes": [
+        "Cà phê trứng đánh tay",
+        "Cacao trứng nóng",
+        "Trà sen vàng"
+      ],
+      "rating": 4.7,
+      "reviewCount": 2340,
+      "priceRange": "45.000đ – 75.000đ",
+      "lat": 10.7769,
+      "lng": 106.7042,
+      "address": "2B Ngô Văn Năm, Phường Bến Nghé, Quận 1, TP.HCM",
+      "openHours": "07:00 – 23:00",
+      "imageUrl": "https://images.unsplash.com/photo-1509042239860-f550ce710b93?auto=format&fit=crop&w=800&q=80",
+      "source": "curated",
+      "mealSlots": [
+        "breakfast",
+        "cafe"
+      ]
+    }
+  ],
+  "cho-ben-thanh": [
+    {
+      "id": "res-extra-banh-mi-huynh-hoa",
+      "name": "Bánh Mì Huỳnh Hoa (Lê Thị Riêng)",
+      "cuisine": "Bánh Mì Sài Gòn Huyền thoại",
+      "specialtyDishes": [
+        "Bánh mì đặc biệt đầy ắp pate chả lụa thịt nguội"
+      ],
+      "rating": 4.7,
+      "reviewCount": 8950,
+      "priceRange": "65.000đ – 75.000đ",
+      "lat": 10.7712,
+      "lng": 106.6921,
+      "address": "26 Lê Thị Riêng, Phường Bến Thành, Quận 1, TP.HCM",
+      "openHours": "06:00 – 22:00",
+      "imageUrl": "https://images.unsplash.com/photo-1600454309261-3dc9b7597637?auto=format&fit=crop&w=800&q=80",
+      "source": "curated",
+      "mealSlots": [
+        "breakfast",
+        "lunch",
+        "dinner"
+      ]
+    },
+    {
+      "id": "res-extra-bun-thit-nuong-chi-tuyen",
+      "name": "Bún Thịt Nướng Chị Tuyền (Cô Giang)",
+      "cuisine": "Bún Thịt Nướng Sài Gòn",
+      "specialtyDishes": [
+        "Bún thịt nướng chả giò đầy đủ",
+        "Nem nướng"
+      ],
+      "rating": 4.6,
+      "reviewCount": 3180,
+      "priceRange": "55.000đ – 75.000đ",
+      "lat": 10.7646,
+      "lng": 106.6953,
+      "address": "175C Cô Giang, Quận 1, TP.HCM",
+      "openHours": "07:00 – 20:30",
+      "imageUrl": "https://images.unsplash.com/photo-1512058564366-18510be2db19?auto=format&fit=crop&w=800&q=80",
+      "source": "curated",
+      "mealSlots": [
+        "breakfast",
+        "lunch",
+        "dinner"
+      ]
+    },
+    {
+      "id": "res-extra-pho-phu-vuong",
+      "name": "Phở Phú Vương (Nguyễn Thái Bình)",
+      "cuisine": "Phở Nam Truyền thống",
+      "specialtyDishes": [
+        "Phở thập cẩm tái nạm gầu gân",
+        "Bò viên gân"
+      ],
+      "rating": 4.6,
+      "reviewCount": 2840,
+      "priceRange": "65.000đ – 90.000đ",
+      "lat": 10.7689,
+      "lng": 106.6984,
+      "address": "120 Nguyễn Thái Bình, Quận 1, TP.HCM",
+      "openHours": "07:00 – 21:30",
+      "imageUrl": "https://images.unsplash.com/photo-1582878826629-29b7ad1cdc43?auto=format&fit=crop&w=800&q=80",
+      "source": "curated",
+      "mealSlots": [
+        "breakfast",
+        "lunch",
+        "dinner"
+      ]
+    }
+  ],
+  "nha-tho-duc-ba-sai-gon": [
+    {
+      "id": "res-extra-banh-cuon-tay-ho",
+      "name": "Bánh Cuốn Tây Hồ (Đinh Tiên Hoàng)",
+      "cuisine": "Bánh Cuốn Truyền thống Sài Gòn",
+      "specialtyDishes": [
+        "Bánh cuốn nhân thịt mộc nhĩ",
+        "Bánh tôm đậu xanh",
+        "Chả lụa"
+      ],
+      "rating": 4.6,
+      "reviewCount": 2910,
+      "priceRange": "50.000đ – 80.000đ",
+      "lat": 10.7891,
+      "lng": 106.6989,
+      "address": "127 Đinh Tiên Hoàng, Quận 1, TP.HCM",
+      "openHours": "07:00 – 21:00",
+      "imageUrl": "https://images.unsplash.com/photo-1504674900247-0877df9cc836?auto=format&fit=crop&w=800&q=80",
+      "source": "curated",
+      "mealSlots": [
+        "breakfast",
+        "lunch",
+        "dinner"
+      ]
+    },
+    {
+      "id": "res-extra-bun-bo-dong-ba",
+      "name": "Bún Bò Huế Đông Ba (Nguyễn Du)",
+      "cuisine": "Bún Bò Huế Xưa",
+      "specialtyDishes": [
+        "Bún bò giò heo nạm",
+        "Chả cua Huế"
+      ],
+      "rating": 4.6,
+      "reviewCount": 2420,
+      "priceRange": "65.000đ – 90.000đ",
+      "lat": 10.7774,
+      "lng": 106.6976,
+      "address": "207B Nguyễn Văn Thủ / Nguyễn Du, Quận 1, TP.HCM",
+      "openHours": "06:30 – 21:00",
+      "imageUrl": "https://images.unsplash.com/photo-1582878826629-29b7ad1cdc43?auto=format&fit=crop&w=800&q=80",
+      "source": "curated",
+      "mealSlots": [
+        "breakfast",
+        "lunch",
+        "dinner"
+      ]
+    }
+  ],
+  "nha-tho-tan-dinh": [
+    {
+      "id": "res-extra-banh-xeo-46a",
+      "name": "Bánh Xèo 46A Đinh Công Tráng (Michelin Bib Gourmand)",
+      "cuisine": "Bánh Xèo Miền Nam Trứ danh",
+      "specialtyDishes": [
+        "Bánh xèo đặc biệt tôm thịt giá đỗ",
+        "Gỏi cuốn tôm thịt"
+      ],
+      "rating": 4.6,
+      "reviewCount": 5120,
+      "priceRange": "110.000đ – 180.000đ",
+      "lat": 10.7903,
+      "lng": 106.6901,
+      "address": "46A Đinh Công Tráng, Phường Tân Định, Quận 1, TP.HCM",
+      "openHours": "10:00 – 14:00 & 16:00 – 21:00",
+      "imageUrl": "https://images.unsplash.com/photo-1504674900247-0877df9cc836?auto=format&fit=crop&w=800&q=80",
+      "source": "curated",
+      "mealSlots": [
+        "lunch",
+        "dinner"
+      ]
+    },
+    {
+      "id": "res-extra-che-hien-khanh",
+      "name": "Chè Hiển Khánh (Từ năm 1959)",
+      "cuisine": "Chè Thạch Truyền thống",
+      "specialtyDishes": [
+        "Chè thạch trắng hoa lài",
+        "Chè đậu xanh đánh",
+        "Bánh xu xê"
+      ],
+      "rating": 4.6,
+      "reviewCount": 2680,
+      "priceRange": "25.000đ – 45.000đ",
+      "lat": 10.7851,
+      "lng": 106.6889,
+      "address": "718 Nguyễn Đình Chiểu, Quận 3, TP.HCM",
+      "openHours": "09:00 – 22:00",
+      "imageUrl": "https://images.unsplash.com/photo-1509042239860-f550ce710b93?auto=format&fit=crop&w=800&q=80",
+      "source": "curated",
+      "mealSlots": [
+        "cafe",
+        "dinner"
+      ]
+    }
+  ],
+  "bao-tang-chung-tich-chien-tranh": [
+    {
+      "id": "res-extra-cheo-leo-cafe",
+      "name": "Cà Phê Vợt Cheo Leo (Hơn 85 năm tuổi)",
+      "cuisine": "Cà phê Vợt Di sản Sài Gòn",
+      "specialtyDishes": [
+        "Cà phê vợt sữa đá",
+        "Bạc xỉu nóng",
+        "Cà phê đen đá pha siêu đất"
+      ],
+      "rating": 4.8,
+      "reviewCount": 2490,
+      "priceRange": "20.000đ – 35.000đ",
+      "lat": 10.7716,
+      "lng": 106.6836,
+      "address": "109/36 Nguyễn Thiện Thuật, Phường 2, Quận 3, TP.HCM",
+      "openHours": "05:15 – 18:45",
+      "imageUrl": "https://images.unsplash.com/photo-1509042239860-f550ce710b93?auto=format&fit=crop&w=800&q=80",
+      "source": "curated",
+      "mealSlots": [
+        "breakfast",
+        "cafe"
+      ]
+    },
+    {
+      "id": "res-extra-com-tam-ba-ghien",
+      "name": "Cơm Tấm Ba Ghiền (Michelin Bib Gourmand)",
+      "cuisine": "Cơm Tấm Sài Gòn Huyền thoại",
+      "specialtyDishes": [
+        "Cơm tấm sườn cốt lết khổng lồ bì chả ốp la"
+      ],
+      "rating": 4.6,
+      "reviewCount": 6420,
+      "priceRange": "75.000đ – 115.000đ",
+      "lat": 10.7959,
+      "lng": 106.6709,
+      "address": "84 Đặng Văn Ngữ, Quận Phú Nhuận, TP.HCM",
+      "openHours": "07:30 – 20:30",
+      "imageUrl": "https://images.unsplash.com/photo-1512058564366-18510be2db19?auto=format&fit=crop&w=800&q=80",
+      "source": "curated",
+      "mealSlots": [
+        "breakfast",
+        "lunch",
+        "dinner"
+      ]
+    }
+  ],
+  "chua-ba-thien-hau-cho-lon": [
+    {
+      "id": "res-extra-pho-le",
+      "name": "Phở Lệ (Nguyễn Trãi · Michelin Bib Gourmand)",
+      "cuisine": "Phở Nam Chợ Lớn",
+      "specialtyDishes": [
+        "Phở tái bò viên",
+        "Phở nạm gầu béo ngọt"
+      ],
+      "rating": 4.6,
+      "reviewCount": 7340,
+      "priceRange": "75.000đ – 105.000đ",
+      "lat": 10.7549,
+      "lng": 106.6712,
+      "address": "413 – 415 Nguyễn Trãi, Phường 7, Quận 5, TP.HCM",
+      "openHours": "06:00 – 00:00",
+      "imageUrl": "https://images.unsplash.com/photo-1582878826629-29b7ad1cdc43?auto=format&fit=crop&w=800&q=80",
+      "source": "curated",
+      "mealSlots": [
+        "breakfast",
+        "lunch",
+        "dinner"
+      ]
+    },
+    {
+      "id": "res-extra-hu-tieu-nhan-quan",
+      "name": "Hủ Tiếu Nam Vang Nhân Quán",
+      "cuisine": "Hủ Tiếu Nam Vang Sài Gòn",
+      "specialtyDishes": [
+        "Hủ tiếu khô Nam Vang tôm thịt gan",
+        "Xí quách hầm"
+      ],
+      "rating": 4.6,
+      "reviewCount": 3890,
+      "priceRange": "65.000đ – 95.000đ",
+      "lat": 10.7618,
+      "lng": 106.6669,
+      "address": "A68 Nguyễn Trãi / Hồng Bàng, Quận 5, TP.HCM",
+      "openHours": "06:00 – 22:30",
+      "imageUrl": "https://images.unsplash.com/photo-1582878826629-29b7ad1cdc43?auto=format&fit=crop&w=800&q=80",
+      "source": "curated",
+      "mealSlots": [
+        "breakfast",
+        "lunch",
+        "dinner"
+      ]
+    }
+  ],
+  "lang-ong-ba-chieu-le-van-duyet": [
+    {
+      "id": "res-extra-bun-mam-444",
+      "name": "Bún Mắm 444 Phan Bội Châu / Lê Quang Định",
+      "cuisine": "Đặc sản Bún Mắm Miền Tây",
+      "specialtyDishes": [
+        "Bún mắm heo quay tôm mực cà tím",
+        "Chả ớt nhồi thịt"
+      ],
+      "rating": 4.6,
+      "reviewCount": 2150,
+      "priceRange": "65.000đ – 85.000đ",
+      "lat": 10.8034,
+      "lng": 106.6956,
+      "address": "375 Lê Quang Định, Quận Bình Thạnh, TP.HCM",
+      "openHours": "09:00 – 21:00",
+      "imageUrl": "https://images.unsplash.com/photo-1582878826629-29b7ad1cdc43?auto=format&fit=crop&w=800&q=80",
+      "source": "curated",
+      "mealSlots": [
+        "lunch",
+        "dinner"
+      ]
+    }
+  ],
+  "hai-dang-vung-tau": [
+    {
+      "id": "res-extra-banh-khot-goc-vu-sua",
+      "name": "Bánh Khọt Gốc Vú Sữa (Nguyễn Trường Tộ)",
+      "cuisine": "Đặc sản Bánh Khọt Vũng Tàu",
+      "specialtyDishes": [
+        "Bánh khọt tôm tươi giòn rụm",
+        "Rau sống đu đủ chua"
+      ],
+      "rating": 4.5,
+      "reviewCount": 6820,
+      "priceRange": "60.000đ – 110.000đ",
+      "lat": 10.3408,
+      "lng": 107.0794,
+      "address": "14 Nguyễn Trường Tộ, Phường 2, TP. Vũng Tàu",
+      "openHours": "07:00 – 15:30",
+      "imageUrl": "https://images.unsplash.com/photo-1504674900247-0877df9cc836?auto=format&fit=crop&w=800&q=80",
+      "source": "curated",
+      "mealSlots": [
+        "breakfast",
+        "lunch"
+      ]
+    },
+    {
+      "id": "res-extra-lau-ca-duoi-hoang-minh",
+      "name": "Lẩu Cá Đuối Hoàng Minh (Trương Công Định)",
+      "cuisine": "Đặc sản Lẩu Cá Đuối Vũng Tàu",
+      "specialtyDishes": [
+        "Lẩu cá đuối măng chua",
+        "Mực sữa chiên nước mắm"
+      ],
+      "rating": 4.6,
+      "reviewCount": 5940,
+      "priceRange": "160.000đ – 320.000đ",
+      "lat": 10.3462,
+      "lng": 107.0772,
+      "address": "44 Trương Công Định, Phường 3, TP. Vũng Tàu",
+      "openHours": "09:30 – 22:30",
+      "imageUrl": "https://images.unsplash.com/photo-1559737558-2f5a35f4523b?auto=format&fit=crop&w=800&q=80",
+      "source": "curated",
+      "mealSlots": [
+        "lunch",
+        "dinner"
+      ]
+    }
+  ],
+  "bai-sau-thuy-van-vung-tau": [
+    {
+      "id": "res-extra-ganh-hao-vt",
+      "name": "Nhà hàng Hải sản Gành Hào (Trần Phú)",
+      "cuisine": "Hải sản Cao cấp View Biển",
+      "specialtyDishes": [
+        "Hàu sống mù tạt",
+        "Tôm hùm nướng phô mai",
+        "Cua sốt me"
+      ],
+      "rating": 4.7,
+      "reviewCount": 7210,
+      "priceRange": "200.000đ – 550.000đ",
+      "lat": 10.3541,
+      "lng": 107.0652,
+      "address": "03 Trần Phú, Phường 5, TP. Vũng Tàu",
+      "openHours": "10:00 – 22:30",
+      "imageUrl": "https://images.unsplash.com/photo-1559737558-2f5a35f4523b?auto=format&fit=crop&w=800&q=80",
+      "source": "curated",
+      "mealSlots": [
+        "lunch",
+        "dinner"
+      ]
+    },
+    {
+      "id": "res-extra-banh-canh-ghe-anh-vy",
+      "name": "Bánh Canh Ghẹ Anh Vy (Võ Thị Sáu)",
+      "cuisine": "Đặc sản Biển Vũng Tàu",
+      "specialtyDishes": [
+        "Bánh canh ghẹ nguyên con",
+        "Chả cá thu chiên"
+      ],
+      "rating": 4.6,
+      "reviewCount": 2310,
+      "priceRange": "55.000đ – 90.000đ",
+      "lat": 10.3372,
+      "lng": 107.0869,
+      "address": "109 Võ Thị Sáu, Phường 2, TP. Vũng Tàu",
+      "openHours": "06:30 – 21:00",
+      "imageUrl": "https://images.unsplash.com/photo-1582878826629-29b7ad1cdc43?auto=format&fit=crop&w=800&q=80",
+      "source": "curated",
+      "mealSlots": [
+        "breakfast",
+        "lunch",
+        "dinner"
+      ]
+    }
+  ],
+  "chua-ba-thien-hau-thu-dau-mot": [
+    {
+      "id": "res-extra-banh-khot-co-ba-bd",
+      "name": "Lẩu Bò Nhúng Mắm Ruốc 8 Còn (Thủ Dầu Một)",
+      "cuisine": "Đặc sản Bình Dương Trứ danh",
+      "specialtyDishes": [
+        "Lẩu bò nhúng mắm ruốc rau đắng",
+        "Bò nướng lá lốt"
+      ],
+      "rating": 4.7,
+      "reviewCount": 1920,
+      "priceRange": "120.000đ – 260.000đ",
+      "lat": 10.9788,
+      "lng": 106.6645,
+      "address": "720 Nguyễn Tri Phương, Thủ Dầu Một, Bình Dương",
+      "openHours": "11:00 – 22:30",
+      "imageUrl": "https://images.unsplash.com/photo-1512058564366-18510be2db19?auto=format&fit=crop&w=800&q=80",
+      "source": "curated",
+      "mealSlots": [
+        "lunch",
+        "dinner"
+      ]
+    }
+  ],
+  "nha-tu-con-dao": [
+    {
+      "id": "res-extra-banh-canh-cua-co-ba-cd",
+      "name": "Bánh Xèo Kiều Tâm Côn Đảo",
+      "cuisine": "Ẩm thực Đảo Côn Đảo",
+      "specialtyDishes": [
+        "Bánh xèo mực sữa tươi",
+        "Gỏi cuốn tôm"
+      ],
+      "rating": 4.6,
+      "reviewCount": 680,
+      "priceRange": "45.000đ – 90.000đ",
+      "lat": 8.6859,
+      "lng": 106.6098,
+      "address": "Đường Lê Duẩn, Đặc khu Côn Đảo",
+      "openHours": "14:00 – 21:30",
+      "imageUrl": "https://images.unsplash.com/photo-1504674900247-0877df9cc836?auto=format&fit=crop&w=800&q=80",
+      "source": "curated",
+      "mealSlots": [
+        "cafe",
+        "dinner"
+      ]
+    },
+    {
+      "id": "res-extra-kem-hat-bang-cd",
+      "name": "Quán Chè & Kem Hạt Bàng Côn Đảo",
+      "cuisine": "Đặc sản Ngọt Côn Đảo",
+      "specialtyDishes": [
+        "Kem hạt bàng rang muối",
+        "Mứt hạt bàng làm quà"
+      ],
+      "rating": 4.7,
+      "reviewCount": 540,
+      "priceRange": "30.000đ – 65.000đ",
+      "lat": 8.6864,
+      "lng": 106.6085,
+      "address": "Chợ Côn Đảo, Đường Phạm Văn Đồng, Côn Đảo",
+      "openHours": "08:00 – 21:30",
+      "imageUrl": "https://images.unsplash.com/photo-1509042239860-f550ce710b93?auto=format&fit=crop&w=800&q=80",
+      "source": "curated",
+      "mealSlots": [
+        "cafe"
+      ]
+    }
+  ]
+}

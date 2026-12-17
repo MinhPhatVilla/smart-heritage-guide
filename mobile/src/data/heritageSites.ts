@@ -10,6 +10,10 @@ import { HCM_CULTURE_AND_SUBURBAN_SITES } from './hcmCultureAndSuburbanSites';
 import { HCM_MERGED_BD_VT_SITES } from './hcmMergedBinhDuongVungTauSites';
 import { HCM_VUNG_TAU_DETAILED_SITES } from './hcmVungTauDetailedSites';
 import { HCM_VUNG_TAU_TOURISM_SITES } from './hcmVungTauTourismSites';
+import {
+  EXTRA_CURATED_RESTAURANTS_BY_SITE,
+  HCM_EXPANSION_SITES,
+} from './hcmExpansionSitesAndDining';
 import { OVERTURE_RESTAURANTS_BY_SITE } from './overtureRestaurants';
 import { WIKIPEDIA_ENRICHMENT_BY_SITE } from './wikipediaEnrichment';
 
@@ -26,7 +30,7 @@ export const CITY_PRESETS: CityPreset[] = [
   {
     id: 'ALL_HCM',
     label: 'Toàn TP. Hồ Chí Minh (Mở rộng)',
-    subtitle: 'Tất cả 97 di sản, di tích & điểm du lịch TP.HCM (gồm Bình Dương, Bà Rịa – Vũng Tàu & Côn Đảo)',
+    subtitle: 'Tất cả 115 di sản, di tích & điểm du lịch TP.HCM (gồm Bình Dương, Bà Rịa – Vũng Tàu & Côn Đảo)',
     lat: 10.7775,
     lng: 106.699,
     defaultRadius: 0,
@@ -518,10 +522,12 @@ export const BASE_HERITAGE_SITES: HeritageSite[] = [
   ...HCM_MERGED_BD_VT_SITES,
   ...HCM_VUNG_TAU_DETAILED_SITES,
   ...HCM_VUNG_TAU_TOURISM_SITES,
+  ...HCM_EXPANSION_SITES,
 ];
 
 export const HERITAGE_SITES: HeritageSite[] = BASE_HERITAGE_SITES.map((site) => {
-  const curated = site.nearbyRestaurants.map((res) => ({
+  const extraCurated = EXTRA_CURATED_RESTAURANTS_BY_SITE[site.id] ?? [];
+  const curated = [...site.nearbyRestaurants, ...extraCurated].map((res) => ({
     ...res,
     source: res.source ?? ('curated' as const),
     mealSlots:
