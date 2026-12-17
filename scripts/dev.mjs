@@ -102,18 +102,30 @@ function killTree(child) {
   }
 }
 
-function shutdown(exitCode = 0) {
+async function shutdown(exitCode = 0) {
   if (shuttingDown) return;
   shuttingDown = true;
   console.log(`\n${COLORS.yellow}Đang dừng toàn bộ tiến trình Smart Heritage Guide...${COLORS.reset}`);
   for (const child of children) {
     killTree(child);
   }
-  setTimeout(() => process.exit(exitCode), 400);
+  await new Promise(resolve => setTimeout(resolve, 400));
+  process.exit(exitCode);
 }
 
 process.on('SIGINT', () => shutdown(0));
 process.on('SIGTERM', () => shutdown(0));
+
+if (args.has('--ai')) {
+  try {
+    const { prepareOllama } = await import('./ollama.mjs');
+    process.env.OLLAMA_CHAT_MODEL = await prepareOllama(resolveBackendPython(), backendDir, children);
+    process.env.OLLAMA_ENABLED = 'true';
+  } catch (error) {
+    console.error('[AI] ' + error.message);
+    await shutdown(1);
+  }
+}
 
 const lanIp = detectLanIp();
 

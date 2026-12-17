@@ -5,6 +5,7 @@
   "description": "Smart Heritage Guide monorepo — run both FastAPI Backend and Expo Mobile (QR + Web) with a single `npm run dev` command.",
   "scripts": {
     "dev": "node scripts/dev.mjs",
+    "dev:ai": "node scripts/dev.mjs --ai",
     "dev:backend": "node scripts/dev.mjs --backend-only",
     "dev:web": "node scripts/dev.mjs --web-only"
   }

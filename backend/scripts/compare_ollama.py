@@ -15,7 +15,7 @@ from scripts.seed_supabase import seed_database
 MODELS = ("qwen3.5:2b-q4_K_M", "qwen3.5:0.8b")
 QUESTIONS = (
     "Dinh Độc Lập do ai thiết kế?",
-    "Giờ mở cửa và giá vé Dinh Độc Lập?",
+    "Dinh Độc Lập mở cửa từ mấy giờ?",
     "Quanh Chợ Bến Thành có quán ăn nào?",
     "Dinh Độc Lập đón chính xác bao nhiêu khách hôm qua?",
 )
