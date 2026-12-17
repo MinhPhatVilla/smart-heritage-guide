@@ -24,7 +24,7 @@ import {
 } from 'lucide-react-native';
 import { Text } from './Typography';
 import { AudioGuidePlayer } from './AudioGuidePlayer';
-import { SiteWithMetrics } from './MapSearchOverlay';
+import type { SiteWithMetrics } from '../utils/mapSearch';
 import { useSheetDragGesture } from '../hooks/useSheetDragGesture';
 import {
   HeritageSite,
@@ -39,6 +39,7 @@ export interface MapHeritageSheetProps {
   bottomInset: number;
   isWideWeb: boolean;
   site: HeritageSite | null;
+  noResults: boolean;
   siteDistanceMeters?: number;
   siteWalkingSeconds?: number;
   isVisited?: boolean;
@@ -63,6 +64,7 @@ interface HeritageSheetCopy {
   nearestToYou: string;
   exploreHeritage: string;
   tapPinPrompt: string;
+  noResults: string;
   nearbyHeading: string;
   visitedShort: string;
   checkedInBadge: string;
@@ -77,6 +79,7 @@ interface HeritageSheetCopy {
 
 const HERITAGE_SHEET_COPY: Record<SupportedLanguage, HeritageSheetCopy> = {
   vi: {
+    noResults: 'Không có kết quả phù hợp',
     rightHere: 'Ngay cạnh bạn',
     nearestToYou: 'Gần bạn nhất',
     exploreHeritage: 'Khám phá di sản',
@@ -94,6 +97,7 @@ const HERITAGE_SHEET_COPY: Record<SupportedLanguage, HeritageSheetCopy> = {
     formatMinutes: (sec) => `${Math.max(1, Math.round(sec / 60))} phút`,
   },
   en: {
+    noResults: 'No matches found',
     rightHere: 'Right next to you',
     nearestToYou: 'Nearest to you',
     exploreHeritage: 'Explore heritage',
@@ -111,6 +115,7 @@ const HERITAGE_SHEET_COPY: Record<SupportedLanguage, HeritageSheetCopy> = {
     formatMinutes: (sec) => `${Math.max(1, Math.round(sec / 60))} min`,
   },
   fr: {
+    noResults: 'Aucun résultat',
     rightHere: 'Juste à côté',
     nearestToYou: 'Le plus proche',
     exploreHeritage: 'Explorer le patrimoine',
@@ -128,6 +133,7 @@ const HERITAGE_SHEET_COPY: Record<SupportedLanguage, HeritageSheetCopy> = {
     formatMinutes: (sec) => `${Math.max(1, Math.round(sec / 60))} min`,
   },
   zh: {
+    noResults: '没有匹配结果',
     rightHere: '就在您身旁',
     nearestToYou: '距离最近',
     exploreHeritage: '探索文化遗产',
@@ -144,6 +150,7 @@ const HERITAGE_SHEET_COPY: Record<SupportedLanguage, HeritageSheetCopy> = {
     formatMinutes: (sec) => `${Math.max(1, Math.round(sec / 60))} 分钟`,
   },
   ja: {
+    noResults: '該当する場所がありません',
     rightHere: 'すぐ近く',
     nearestToYou: '最寄りスポット',
     exploreHeritage: '遺産を探索',
@@ -171,6 +178,7 @@ export const MapHeritageSheet: React.FC<MapHeritageSheetProps> = ({
   isVisited = false,
   isProximityTriggered = false,
   nearbySites,
+  noResults,
   visitedMap,
   selectedLanguage,
   onLanguageChange,
@@ -307,7 +315,7 @@ export const MapHeritageSheet: React.FC<MapHeritageSheetProps> = ({
             ) : (
               <View style={styles.peekInfoCol}>
                 <Text style={styles.peekEyebrow}>{copy.exploreHeritage}</Text>
-                <Text style={styles.peekTitle}>{copy.tapPinPrompt}</Text>
+                <Text style={styles.peekTitle}>{noResults ? copy.noResults : copy.tapPinPrompt}</Text>
               </View>
             )}
 

@@ -79,6 +79,7 @@ export interface HeritageDetailModalProps {
   onLanguageChange: (lang: SupportedLanguage) => void;
   onClose: () => void;
   onStartNavigation: (site: HeritageSite) => void;
+  onPreviewRestaurant: (restaurant: NearbyRestaurant, parentSite: HeritageSite) => void;
   onNavigateToRestaurant: (
     restaurant: NearbyRestaurant,
     parentSite: HeritageSite
@@ -423,6 +424,7 @@ export const HeritageDetailModal: React.FC<HeritageDetailModalProps> = ({
   onLanguageChange,
   onClose,
   onStartNavigation,
+  onPreviewRestaurant,
   onNavigateToRestaurant,
   onOpenPhotoCheckIn,
   onAskAiAboutSite,
@@ -954,7 +956,7 @@ export const HeritageDetailModal: React.FC<HeritageDetailModalProps> = ({
                   userLocation={userLocation}
                   restaurants={topRestaurants}
                   onSelectRestaurant={(res) =>
-                    onNavigateToRestaurant(res, site)
+                    onPreviewRestaurant(res, site)
                   }
                   height={190}
                 />

@@ -29,25 +29,7 @@ import { AuthSessionState } from '../services/authService';
 import { formatDistance } from '../utils/geoUtils';
 import { COLORS, RADII, SHADOWS, SPACING } from '../theme';
 
-export interface SiteWithMetrics {
-  site: HeritageSite;
-  distanceMeters: number;
-  estimatedWalkingSeconds: number;
-}
-
-export interface MatchedRestaurantSuggestion {
-  restaurant: NearbyRestaurant;
-  parentSite: HeritageSite;
-  parentName: string;
-  distanceMeters: number;
-  walkingSeconds: number;
-}
-
-export interface SmartSearchSuggestionsResult {
-  mode: 'nearby' | 'query';
-  sites: SiteWithMetrics[];
-  restaurants: MatchedRestaurantSuggestion[];
-}
+import type { MapSuggestion } from '../utils/mapSearch';
 
 export interface MapSearchOverlayProps {
   topInset: number;
@@ -56,11 +38,12 @@ export interface MapSearchOverlayProps {
   searchFocused: boolean;
   onChangeSearchQuery: (q: string) => void;
   onFocusChange: (focused: boolean) => void;
-  suggestions: SmartSearchSuggestionsResult;
+  suggestions: MapSuggestion[];
   selectedLanguage: SupportedLanguage;
   selectedCategory: 'all' | HeritageCategory;
   onSelectCategory: (cat: 'all' | HeritageCategory) => void;
-  nearbyOnlyActive: boolean;
+  radiusMeters: number;
+  onClearFilters: () => void;
   onToggleNearbyOnly: () => void;
   showRestaurantsOnMap: boolean;
   onToggleRestaurantsOnMap: () => void;
@@ -82,6 +65,8 @@ interface SearchOverlayCopy {
   nearbyHeader: string;
   resultsHeader: string;
   closeLabel: string;
+  reset: string;
+  noMatches: string;
   emptyResult: (q: string) => string;
   nearPrefix: string;
   aiTourChip: string;
@@ -93,6 +78,8 @@ interface SearchOverlayCopy {
 
 const SEARCH_OVERLAY_COPY: Record<SupportedLanguage, SearchOverlayCopy> = {
   vi: {
+    reset: 'Xóa bộ lọc',
+    noMatches: 'Không có địa điểm phù hợp.',
     placeholder: 'Tìm di sản, bảo tàng, quán ngon...',
     nearbyHeader: 'Gần bạn',
     resultsHeader: 'Gợi ý',
@@ -112,6 +99,8 @@ const SEARCH_OVERLAY_COPY: Record<SupportedLanguage, SearchOverlayCopy> = {
     formatMinutes: (sec) => `${Math.max(1, Math.round(sec / 60))} phút`,
   },
   en: {
+    reset: 'Clear filters',
+    noMatches: 'No matching places.',
     placeholder: 'Search landmarks, museums, food...',
     nearbyHeader: 'Nearby',
     resultsHeader: 'Suggestions',
@@ -131,6 +120,8 @@ const SEARCH_OVERLAY_COPY: Record<SupportedLanguage, SearchOverlayCopy> = {
     formatMinutes: (sec) => `${Math.max(1, Math.round(sec / 60))} min`,
   },
   fr: {
+    reset: 'Effacer les filtres',
+    noMatches: 'Aucun lieu trouvé.',
     placeholder: 'Rechercher un site, musée, resto...',
     nearbyHeader: 'À proximité',
     resultsHeader: 'Suggestions',
@@ -150,6 +141,8 @@ const SEARCH_OVERLAY_COPY: Record<SupportedLanguage, SearchOverlayCopy> = {
     formatMinutes: (sec) => `${Math.max(1, Math.round(sec / 60))} min`,
   },
   zh: {
+    reset: '清除筛选',
+    noMatches: '没有符合条件的地点。',
     placeholder: '搜索遗迹、博物馆、地道美食...',
     nearbyHeader: '附近遗迹',
     resultsHeader: '快速建议',
@@ -169,6 +162,8 @@ const SEARCH_OVERLAY_COPY: Record<SupportedLanguage, SearchOverlayCopy> = {
     formatMinutes: (sec) => `${Math.max(1, Math.round(sec / 60))} 分钟`,
   },
   ja: {
+    reset: '絞り込みを解除',
+    noMatches: '該当する場所がありません。',
     placeholder: '遺産・博物館・グルメを検索...',
     nearbyHeader: '周辺スポット',
     resultsHeader: '候補',
@@ -208,7 +203,8 @@ export const MapSearchOverlay: React.FC<MapSearchOverlayProps> = ({
   selectedLanguage,
   selectedCategory,
   onSelectCategory,
-  nearbyOnlyActive,
+  radiusMeters,
+  onClearFilters,
   onToggleNearbyOnly,
   showRestaurantsOnMap,
   onToggleRestaurantsOnMap,
@@ -228,12 +224,22 @@ export const MapSearchOverlay: React.FC<MapSearchOverlayProps> = ({
         .toUpperCase()
     : null;
 
-  const hasSuggestions =
-    suggestions.sites.length > 0 || suggestions.restaurants.length > 0;
+  const nearbyOnlyActive = radiusMeters > 0;
+  const filters = [
+    selectedCategory !== 'all' && copy.categories[selectedCategory],
+    nearbyOnlyActive && formatDistance(radiusMeters),
+    selectedCategory === 'all' && !showRestaurantsOnMap && '− ' + copy.foodChip,
+  ].filter(Boolean).join(' · ');
 
   const dismissSearch = () => {
     onFocusChange(false);
     Keyboard.dismiss();
+  };
+
+  const selectSuggestion = (item: MapSuggestion) => {
+    if ('site' in item) onSelectSite(item.site);
+    else onSelectRestaurant(item.restaurant, item.parentSite);
+    dismissSearch();
   };
 
   return (
@@ -272,11 +278,10 @@ export const MapSearchOverlay: React.FC<MapSearchOverlayProps> = ({
             placeholder={copy.placeholder}
             placeholderTextColor={COLORS.inkMuted}
             returnKeyType="search"
+            blurOnSubmit={false}
+            submitBehavior="submit"
             onSubmitEditing={() => {
-              if (suggestions.sites.length > 0) {
-                onSelectSite(suggestions.sites[0].site);
-                dismissSearch();
-              }
+              if (suggestions[0]) selectSuggestion(suggestions[0]);
             }}
             style={[
               styles.searchInput,
@@ -320,12 +325,21 @@ export const MapSearchOverlay: React.FC<MapSearchOverlayProps> = ({
           </TouchableOpacity>
         </View>
 
+        {!!filters && (
+          <View style={styles.filterSummary}>
+            <Text style={[styles.chipText, { flex: 1 }]} numberOfLines={1}>{filters}</Text>
+            <TouchableOpacity onPress={onClearFilters} accessibilityRole="button" hitSlop={6}>
+              <Text style={styles.dropdownCloseText}>{copy.reset}</Text>
+            </TouchableOpacity>
+          </View>
+        )}
+
         {/* Flat Apple-Style Autocomplete Dropdown (Real Photo Thumbnails · No Gray Header Strip · No Distance Pills) */}
         {searchFocused && (
           <View style={styles.dropdownCard}>
             <View style={styles.dropdownHeader}>
               <Text style={styles.dropdownHeaderText}>
-                {suggestions.mode === 'nearby'
+                {!searchQuery.trim()
                   ? copy.nearbyHeader
                   : copy.resultsHeader}
               </Text>
@@ -338,103 +352,46 @@ export const MapSearchOverlay: React.FC<MapSearchOverlayProps> = ({
               </TouchableOpacity>
             </View>
 
-            {hasSuggestions ? (
+            {suggestions.length > 0 ? (
               <ScrollView
                 keyboardShouldPersistTaps="handled"
                 style={styles.dropdownScroll}
                 showsVerticalScrollIndicator={false}
               >
-                {suggestions.sites.map((item, idx) => {
-                  const localized =
-                    item.site.translations[selectedLanguage] ||
-                    item.site.translations.vi;
-                  const shortArea =
-                    item.site.district ||
-                    item.site.city.split('·')[0].trim();
-                  const showDivider =
-                    idx < suggestions.sites.length - 1 ||
-                    suggestions.restaurants.length > 0;
-
+                {suggestions.map((item, idx) => {
+                  const site = 'site' in item ? item.site : null;
+                  const food = 'restaurant' in item ? item.restaurant : null;
+                  const image = site?.coverImage || food?.imageUrl;
+                  const name = site
+                    ? (site.translations[selectedLanguage] || site.translations.vi).name
+                    : food?.name;
+                  const subtitle = 'site' in item
+                    ? (item.site.district || item.site.city.split('·')[0].trim()) +
+                      ' · ' + copy.formatMinutes(item.estimatedWalkingSeconds)
+                    : item.restaurant.cuisine + ' · ' + copy.nearPrefix + ' ' + item.parentName;
                   return (
-                    <View key={item.site.id}>
+                    <View key={'site' in item ? item.site.id : item.parentSite.id + '-' + item.restaurant.id}>
                       <TouchableOpacity
                         activeOpacity={0.75}
-                        onPress={() => {
-                          onSelectSite(item.site);
-                          dismissSearch();
-                        }}
+                        onPress={() => selectSuggestion(item)}
                         style={styles.suggestionRow}
+                        accessibilityRole="button"
                       >
-                        <Image
-                          source={{ uri: item.site.coverImage }}
-                          style={styles.suggestionThumb}
-                          resizeMode="cover"
-                        />
-                        <View style={styles.suggestionBody}>
-                          <Text
-                            style={styles.suggestionTitle}
-                            numberOfLines={1}
-                          >
-                            {localized.name}
-                          </Text>
-                          <Text style={styles.suggestionSub} numberOfLines={1}>
-                            {shortArea} ·{' '}
-                            {copy.formatMinutes(item.estimatedWalkingSeconds)}
-                          </Text>
-                        </View>
-                        <Text style={styles.distanceText}>
-                          {formatDistance(item.distanceMeters)}
-                        </Text>
-                      </TouchableOpacity>
-                      {showDivider && <View style={styles.insetHairline} />}
-                    </View>
-                  );
-                })}
-
-                {suggestions.restaurants.map((food, idx) => {
-                  const showDivider = idx < suggestions.restaurants.length - 1;
-                  return (
-                    <View key={`${food.parentSite.id}-${food.restaurant.id}`}>
-                      <TouchableOpacity
-                        activeOpacity={0.75}
-                        onPress={() => {
-                          onSelectRestaurant(food.restaurant, food.parentSite);
-                          dismissSearch();
-                        }}
-                        style={styles.suggestionRow}
-                      >
-                        {food.restaurant.imageUrl ? (
-                          <Image
-                            source={{ uri: food.restaurant.imageUrl }}
-                            style={styles.suggestionThumb}
-                            resizeMode="cover"
-                          />
+                        {image ? (
+                          <Image source={{ uri: image }} style={styles.suggestionThumb} resizeMode="cover" />
                         ) : (
                           <View style={styles.suggestionThumbFoodFallback}>
-                            <Utensils
-                              size={16}
-                              color={COLORS.amber}
-                              strokeWidth={1.85}
-                            />
+                            {site ? <MapPin size={16} color={COLORS.accent} /> :
+                              <Utensils size={16} color={COLORS.amber} />}
                           </View>
                         )}
                         <View style={styles.suggestionBody}>
-                          <Text
-                            style={styles.suggestionTitle}
-                            numberOfLines={1}
-                          >
-                            {food.restaurant.name}
-                          </Text>
-                          <Text style={styles.suggestionSub} numberOfLines={1}>
-                            {food.restaurant.cuisine} · {copy.nearPrefix}{' '}
-                            {food.parentName}
-                          </Text>
+                          <Text style={styles.suggestionTitle} numberOfLines={1}>{name}</Text>
+                          <Text style={styles.suggestionSub} numberOfLines={1}>{subtitle}</Text>
                         </View>
-                        <Text style={styles.distanceText}>
-                          {formatDistance(food.distanceMeters)}
-                        </Text>
+                        <Text style={styles.distanceText}>{formatDistance(item.distanceMeters)}</Text>
                       </TouchableOpacity>
-                      {showDivider && <View style={styles.insetHairline} />}
+                      {idx < suggestions.length - 1 && <View style={styles.insetHairline} />}
                     </View>
                   );
                 })}
@@ -443,7 +400,7 @@ export const MapSearchOverlay: React.FC<MapSearchOverlayProps> = ({
               <View style={styles.emptyBox}>
                 <MapPin size={15} color={COLORS.inkMuted} strokeWidth={1.9} />
                 <Text style={styles.emptyText}>
-                  {copy.emptyResult(searchQuery.trim())}
+                  {searchQuery.trim() ? copy.emptyResult(searchQuery.trim()) : copy.noMatches}
                 </Text>
               </View>
             )}
@@ -493,7 +450,7 @@ export const MapSearchOverlay: React.FC<MapSearchOverlayProps> = ({
                   nearbyOnlyActive && styles.chipTextActive,
                 ]}
               >
-                {copy.nearbyChip}
+                {copy.nearbyChip} · {nearbyOnlyActive ? formatDistance(radiusMeters) : '3 km'}
               </Text>
             </TouchableOpacity>
 
@@ -633,6 +590,16 @@ const styles = StyleSheet.create({
     fontSize: 13.5,
     fontWeight: '700',
     color: COLORS.onAccent,
+  },
+  filterSummary: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    paddingHorizontal: 14,
+    minHeight: 36,
+    backgroundColor: COLORS.surface,
+    borderRadius: 18,
+    ...SHADOWS.card,
   },
   dropdownCard: {
     backgroundColor: COLORS.surface,
