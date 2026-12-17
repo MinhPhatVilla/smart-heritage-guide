@@ -20,6 +20,7 @@ import {
   Bookmark,
   BookmarkCheck,
   Calendar,
+  Camera,
   Car,
   Check,
   CheckCircle2,
@@ -103,6 +104,11 @@ import {
   parseHhmmToMinutes,
   toLocalDateIso,
 } from './ItinerarySchedulePickers';
+import {
+  evaluateTodayTimeWarning,
+  reorderDayTimeline,
+  resolveSmartDefaultSchedule,
+} from '../utils/itineraryScheduleUtils';
 import { ADMIN_SANS_FONT, COLORS, RADII, SHADOWS, SPACING } from '../theme';
 
 export interface ItineraryTabViewProps {
@@ -114,6 +120,7 @@ export interface ItineraryTabViewProps {
   initialTravelMode?: TravelMode;
   initialSubTab?: 'create' | 'saved' | 'suggestions';
   onStartNavigateStop: (site: HeritageSite, travelMode?: TravelMode) => void;
+  onCheckInStop?: (site: HeritageSite) => void;
   onSelectSite: (site: HeritageSite) => void;
   onSavedCountChange?: (count: number) => void;
 }
@@ -185,6 +192,7 @@ export const ItineraryTabView: React.FC<ItineraryTabViewProps> = ({
   initialTravelMode = 'motorbike',
   initialSubTab = 'create',
   onStartNavigateStop,
+  onCheckInStop,
   onSelectSite,
   onSavedCountChange,
 }) => {
@@ -219,12 +227,20 @@ export const ItineraryTabView: React.FC<ItineraryTabViewProps> = ({
   ]);
   const [includeMeals, setIncludeMeals] = useState<boolean>(true);
   const [excludeVisited, setExcludeVisited] = useState<boolean>(false);
-  const [startDateIso, setStartDateIso] = useState<string>(() =>
-    toLocalDateIso(new Date())
+  const initialSchedule = useMemo(() => resolveSmartDefaultSchedule(), []);
+  const [startDateIso, setStartDateIso] = useState<string>(
+    () => initialSchedule.startDateIso
   );
   const [calendarModalOpen, setCalendarModalOpen] = useState<boolean>(false);
-  const [dayStartTime, setDayStartTime] = useState<string>('08:00');
-  const [dayEndTime, setDayEndTime] = useState<string>('19:30');
+  const [dayStartTime, setDayStartTime] = useState<string>(
+    () => initialSchedule.dayStartTime
+  );
+  const [dayEndTime, setDayEndTime] = useState<string>(
+    () => initialSchedule.dayEndTime
+  );
+  const [smartScheduleNote, setSmartScheduleNote] = useState<string | null>(
+    () => initialSchedule.note
+  );
   const [timePickerTarget, setTimePickerTarget] = useState<
     'start' | 'end' | null
   >(null);
@@ -261,6 +277,16 @@ export const ItineraryTabView: React.FC<ItineraryTabViewProps> = ({
     allSites.forEach((s) => m.set(s.id, s));
     return m;
   }, [allSites]);
+
+  const verifiedVisitedSet = useMemo(
+    () => new Set(visitedSiteIds),
+    [visitedSiteIds]
+  );
+
+  const todayTimeWarning = useMemo(
+    () => evaluateTodayTimeWarning(startDateIso, dayStartTime, dayEndTime),
+    [startDateIso, dayStartTime, dayEndTime]
+  );
 
   const liveWeatherCondition = useMemo<ItineraryWeather>(() => {
     const ctx = extractWeatherHazardContext(weather);
@@ -335,20 +361,77 @@ export const ItineraryTabView: React.FC<ItineraryTabViewProps> = ({
   );
 
   const openSavedRecord = (rec: SavedItineraryRecord) => {
+    const rawPlan = rec.plan as Partial<MultiDayItineraryResponse> | undefined;
+    const safeDays = Array.isArray(rawPlan?.days)
+      ? rawPlan.days.map((d, idx) => ({
+          ...d,
+          dayIndex: typeof d?.dayIndex === 'number' ? d.dayIndex : idx + 1,
+          themeTitle: d?.themeTitle || `Ngày ${idx + 1}`,
+          primaryZonePath: d?.primaryZonePath || rec.zonePath || 'hcm',
+          weatherCondition: d?.weatherCondition || 'clear',
+          totalDistanceKm: Number(d?.totalDistanceKm || 0),
+          totalTravelMinutes: Number(d?.totalTravelMinutes || 0),
+          totalVisitMinutes: Number(d?.totalVisitMinutes || 0),
+          timeline: Array.isArray(d?.timeline)
+            ? d.timeline.map((it) => ({
+                ...it,
+                reasons: Array.isArray(it?.reasons) ? it.reasons : [],
+              }))
+            : [],
+        }))
+      : [];
+    const totalSitesFallback = safeDays.reduce(
+      (acc, d) =>
+        acc + d.timeline.filter((it) => it.itemType === 'site').length,
+      0
+    );
+    const totalMealsFallback = safeDays.reduce(
+      (acc, d) =>
+        acc + d.timeline.filter((it) => it.itemType === 'meal').length,
+      0
+    );
+    const safePlan: MultiDayItineraryResponse = {
+      itineraryId: rawPlan?.itineraryId || rec.id,
+      zonePath: rawPlan?.zonePath || rec.zonePath || 'hcm',
+      numDays: rawPlan?.numDays || rec.numDays || Math.max(1, safeDays.length),
+      transportMode: rawPlan?.transportMode || rec.transportMode || 'motorbike',
+      pace: rawPlan?.pace || rec.pace || 'balanced',
+      summary: {
+        totalSites: rawPlan?.summary?.totalSites ?? totalSitesFallback,
+        totalMeals: rawPlan?.summary?.totalMeals ?? totalMealsFallback,
+        totalDistanceKm: rawPlan?.summary?.totalDistanceKm ?? 0,
+        estimatedTicketVnd: rawPlan?.summary?.estimatedTicketVnd ?? 0,
+        estimatedFoodVnd: rawPlan?.summary?.estimatedFoodVnd ?? 0,
+        estimatedTotalVnd: rawPlan?.summary?.estimatedTotalVnd ?? 0,
+        solverRuntimeMs: rawPlan?.summary?.solverRuntimeMs ?? 0,
+        algorithm: rawPlan?.summary?.algorithm || 'saved-itinerary',
+      },
+      warnings: Array.isArray(rawPlan?.warnings) ? rawPlan.warnings : [],
+      days: safeDays,
+    };
+
+    const safeWeatherByDay = Array.isArray(rec.plannedWeatherByDay)
+      ? rec.plannedWeatherByDay
+      : [];
+
     setActiveRecordId(rec.id);
     setActivePresetId(rec.presetId ?? null);
-    setActiveTitle(rec.title);
-    setActiveStatus(rec.status);
-    setActivePlan(rec.plan);
+    setActiveTitle(rec.title || `Lịch trình ${safePlan.numDays} ngày`);
+    setActiveStatus(rec.status || 'in_progress');
+    setActivePlan(safePlan);
     setPlannedWeatherByDay(
-      rec.plannedWeatherByDay.length > 0
-        ? rec.plannedWeatherByDay
-        : rec.plan.days.map((d) => d.weatherCondition)
+      safeWeatherByDay.length > 0
+        ? safeWeatherByDay
+        : safeDays.map((d) => d.weatherCondition)
     );
-    setCompletedSiteIds(rec.completedSiteIds);
-    setLockedSiteIds(rec.lockedSiteIds);
-    setDroppedSiteIds(rec.droppedSiteIds);
-    setActiveDayIndex(1);
+    setCompletedSiteIds(
+      Array.isArray(rec.completedSiteIds) ? rec.completedSiteIds : []
+    );
+    setLockedSiteIds(Array.isArray(rec.lockedSiteIds) ? rec.lockedSiteIds : []);
+    setDroppedSiteIds(
+      Array.isArray(rec.droppedSiteIds) ? rec.droppedSiteIds : []
+    );
+    setActiveDayIndex(safeDays[0]?.dayIndex ?? 1);
     setReplanProposal(null);
     setNextTripSuggestion(null);
   };
@@ -723,7 +806,18 @@ export const ItineraryTabView: React.FC<ItineraryTabViewProps> = ({
   };
 
   const handleGenerateCustom = async () => {
-    const windowSpec = { start: dayStartTime, end: dayEndTime };
+    const liveCheck = evaluateTodayTimeWarning(
+      startDateIso,
+      dayStartTime,
+      dayEndTime
+    );
+    const windowSpec = {
+      start: liveCheck.effectiveStartTime,
+      end: liveCheck.effectiveEndTime,
+    };
+    if (liveCheck.isStartInPast && !liveCheck.isTooLateForToday) {
+      setDayStartTime(liveCheck.effectiveStartTime);
+    }
     const wVec = resolveWeatherVectorForTrip(startDateIso, numDays);
     const zoneLabel =
       ZONE_PICKER_OPTIONS.find((z) => z.path === zonePath)?.label || 'TP.HCM';
@@ -741,6 +835,9 @@ export const ItineraryTabView: React.FC<ItineraryTabViewProps> = ({
         return;
       }
       const plan = buildManualCustomPlan(chosen, windowSpec, wVec);
+      if (liveCheck.message) {
+        plan.warnings = [liveCheck.message, ...(plan.warnings || [])];
+      }
       setActiveRecordId(null);
       setActivePresetId(null);
       setActiveTitle(
@@ -750,7 +847,9 @@ export const ItineraryTabView: React.FC<ItineraryTabViewProps> = ({
       setActiveStatus('planned');
       setActivePlan(plan);
       setPlannedWeatherByDay(wVec);
-      setCompletedSiteIds([]);
+      setCompletedSiteIds(
+        chosen.map((s) => s.id).filter((id) => verifiedVisitedSet.has(id))
+      );
       setLockedSiteIds(pickedSiteIds);
       setDroppedSiteIds([]);
       setActiveDayIndex(1);
@@ -789,15 +888,25 @@ export const ItineraryTabView: React.FC<ItineraryTabViewProps> = ({
         allSites,
         hazardsNow
       );
+      const finalPlan: MultiDayItineraryResponse = liveCheck.message
+        ? {
+            ...plan,
+            warnings: [liveCheck.message, ...(plan.warnings || [])],
+          }
+        : plan;
+      const verifiedInPlan = (finalPlan.days || [])
+        .flatMap((d) => d.timeline || [])
+        .filter((it) => it.itemType === 'site' && it.siteId && verifiedVisitedSet.has(it.siteId))
+        .map((it) => it.siteId!);
       setActiveRecordId(null);
       setActivePresetId(null);
       setActiveTitle(
         customTitle.trim() || `Lịch trình ${zoneLabel} · ${dateSuffix}`
       );
       setActiveStatus('planned');
-      setActivePlan(plan);
+      setActivePlan(finalPlan);
       setPlannedWeatherByDay(wVec);
-      setCompletedSiteIds([]);
+      setCompletedSiteIds(Array.from(new Set(verifiedInPlan)));
       setLockedSiteIds(pickedSiteIds);
       setDroppedSiteIds([]);
       setActiveDayIndex(1);
@@ -848,10 +957,21 @@ export const ItineraryTabView: React.FC<ItineraryTabViewProps> = ({
 
   const handleMarkJourneyCompleted = async () => {
     if (!activePlan) return;
-    const allStopIds = activePlan.days
-      .flatMap((d) => d.timeline)
-      .filter((it) => it.itemType === 'site' && it.siteId)
-      .map((it) => it.siteId!);
+    const allStopIds = Array.from(
+      new Set(
+        (activePlan.days || [])
+          .flatMap((d) => d.timeline || [])
+          .filter((it) => it.itemType === 'site' && it.siteId)
+          .map((it) => it.siteId!)
+      )
+    );
+    const missingPhotoIds = allStopIds.filter((id) => !verifiedVisitedSet.has(id));
+    if (missingPhotoIds.length > 0) {
+      setToastMsg(
+        `Còn ${missingPhotoIds.length}/${allStopIds.length} điểm chưa chụp ảnh minh chứng check-in. Vui lòng chụp ảnh từng điểm trước khi hoàn thành chuyến đi!`
+      );
+      return;
+    }
     const mergedCompleted = Array.from(
       new Set([...completedSiteIds, ...allStopIds])
     );
@@ -1097,40 +1217,48 @@ export const ItineraryTabView: React.FC<ItineraryTabViewProps> = ({
     }
   };
 
-  const handleToggleCompleted = (siteId: string) => {
-    const next = completedSiteIds.includes(siteId)
-      ? completedSiteIds.filter((id) => id !== siteId)
-      : [...completedSiteIds, siteId];
-    setCompletedSiteIds(next);
-
-    // Auto-transition itinerary to `completed` once ALL heritage stops are checked off!
-    const allStopIds = (activePlan?.days || [])
-      .flatMap((d) => d.timeline)
-      .filter((it) => it.itemType === 'site' && it.siteId)
-      .map((it) => it.siteId!);
-    const justFinishedAll =
-      allStopIds.length > 0 && allStopIds.every((id) => next.includes(id));
-
-    if (justFinishedAll) {
-      setActiveStatus('completed');
-      void persistProgressIfSaved({
-        completedSiteIds: next,
-        status: 'completed',
-        isActive: false,
-      });
-      triggerNextTripSuggestion(activePresetId ? [activePresetId] : []);
-      setToastMsg(
-        'Tuyệt vời! Hành trình đã chuyển sang Hoàn thành · Đã gợi ý chuyến tiếp theo!'
-      );
-    } else {
-      const nextSt: SavedItineraryStatus =
-        activeStatus === 'completed' ? 'in_progress' : activeStatus;
-      setActiveStatus(nextSt);
-      void persistProgressIfSaved({
-        completedSiteIds: next,
-        status: nextSt,
-      });
+  const handleCheckInStop = (item: ItineraryTimelineItem) => {
+    if (!item.siteId) return;
+    const site = siteById.get(item.siteId);
+    if (!site) return;
+    if (verifiedVisitedSet.has(site.id)) {
+      setToastMsg('Điểm này đã có ảnh minh chứng check-in rồi!');
+      return;
     }
+    if (onCheckInStop) {
+      onCheckInStop(site);
+    } else {
+      onSelectSite(site);
+    }
+  };
+
+  const handleMoveTimelineItem = (fromIndex: number, direction: -1 | 1) => {
+    if (!activePlan || !currentDay) return;
+    const toIndex = fromIndex + direction;
+    if (toIndex < 0 || toIndex >= currentDay.timeline.length) return;
+    const reorderedDay = reorderDayTimeline(
+      currentDay,
+      fromIndex,
+      toIndex,
+      activePlan.transportMode
+    );
+    const nextDays = (activePlan.days || []).map((d) =>
+      d.dayIndex === currentDay.dayIndex ? reorderedDay : d
+    );
+    const nextTotalKm = Number(
+      nextDays.reduce((acc, d) => acc + (d.totalDistanceKm || 0), 0).toFixed(2)
+    );
+    const updatedPlan: MultiDayItineraryResponse = {
+      ...activePlan,
+      days: nextDays,
+      summary: {
+        ...activePlan.summary,
+        totalDistanceKm: nextTotalKm,
+      },
+    };
+    setActivePlan(updatedPlan);
+    void persistProgressIfSaved({ plan: updatedPlan });
+    setToastMsg('Đã đổi thứ tự điểm đến & tự cập nhật lại khung giờ di chuyển.');
   };
 
   const handleToggleLocked = (siteId: string) => {
@@ -1167,13 +1295,10 @@ export const ItineraryTabView: React.FC<ItineraryTabViewProps> = ({
     return '';
   };
 
-  const currentDay = useMemo(
-    () =>
-      activePlan?.days.find((d) => d.dayIndex === activeDayIndex) ||
-      activePlan?.days[0] ||
-      null,
-    [activePlan, activeDayIndex]
-  );
+  const currentDay = useMemo(() => {
+    const days = Array.isArray(activePlan?.days) ? activePlan.days : [];
+    return days.find((d) => d.dayIndex === activeDayIndex) || days[0] || null;
+  }, [activePlan, activeDayIndex]);
 
   const filteredSavedList = useMemo(() => {
     if (savedFilter === 'completed') {
@@ -1195,7 +1320,23 @@ export const ItineraryTabView: React.FC<ItineraryTabViewProps> = ({
   // =========================================================================
   if (activePlan) {
     const isCompletedTrip = activeStatus === 'completed';
-    const totalStopsAll = activePlan.summary.totalSites || 0;
+    const planDays = Array.isArray(activePlan.days) ? activePlan.days : [];
+    const planWarnings = Array.isArray(activePlan.warnings)
+      ? activePlan.warnings
+      : [];
+    const planSiteIds = Array.from(
+      new Set(
+        planDays
+          .flatMap((d) => d.timeline || [])
+          .filter((it) => it.itemType === 'site' && it.siteId)
+          .map((it) => it.siteId!)
+      )
+    );
+    const verifiedStopsCount = isCompletedTrip
+      ? planSiteIds.length
+      : planSiteIds.filter((id) => verifiedVisitedSet.has(id)).length;
+    const missingPhotoCount = Math.max(0, planSiteIds.length - verifiedStopsCount);
+    const totalStopsAll = planSiteIds.length || activePlan.summary?.totalSites || 0;
     return (
       <View style={styles.root}>
         <View style={styles.detailTopBar}>
@@ -1335,7 +1476,7 @@ export const ItineraryTabView: React.FC<ItineraryTabViewProps> = ({
                   {isCompletedTrip
                     ? 'Đã hoàn thành ✓'
                     : activeRecordId
-                      ? `Đang đi (${completedSiteIds.length}/${totalStopsAll})`
+                      ? `Check-in ảnh (${verifiedStopsCount}/${totalStopsAll})`
                       : 'Chưa lưu'}
                 </Text>
               </View>
@@ -1352,35 +1493,35 @@ export const ItineraryTabView: React.FC<ItineraryTabViewProps> = ({
           <View style={styles.summaryStrip}>
             <View style={styles.metricBox}>
               <Text style={styles.metricVal}>
-                {activePlan.summary.totalSites}
+                {activePlan.summary?.totalSites ?? 0}
               </Text>
               <Text style={styles.metricLbl}>Di tích</Text>
             </View>
             <View style={styles.metricBox}>
               <Text style={styles.metricVal}>
-                {activePlan.summary.totalMeals}
+                {activePlan.summary?.totalMeals ?? 0}
               </Text>
               <Text style={styles.metricLbl}>Bữa ăn</Text>
             </View>
             <View style={styles.metricBox}>
               <Text style={styles.metricVal}>
-                {activePlan.summary.totalDistanceKm}km
+                {activePlan.summary?.totalDistanceKm ?? 0}km
               </Text>
               <Text style={styles.metricLbl}>Quãng đường</Text>
             </View>
             <View style={styles.metricBox}>
               <Text style={styles.metricVal}>
-                {formatVnd(activePlan.summary.estimatedTotalVnd)}
+                {formatVnd(activePlan.summary?.estimatedTotalVnd ?? 0)}
               </Text>
               <Text style={styles.metricLbl}>Ước tính</Text>
             </View>
           </View>
 
-          {activePlan.warnings.length > 0 && (
+          {planWarnings.length > 0 && (
             <View style={styles.warningBox}>
               <AlertTriangle size={14} color="#B45309" />
               <View style={{ flex: 1, gap: 3 }}>
-                {activePlan.warnings.map((w, i) => (
+                {planWarnings.map((w, i) => (
                   <Text key={i} style={styles.warningText}>
                     {w}
                   </Text>
@@ -1394,11 +1535,12 @@ export const ItineraryTabView: React.FC<ItineraryTabViewProps> = ({
             showsHorizontalScrollIndicator={false}
             contentContainerStyle={styles.dayTabsRow}
           >
-            {activePlan.days.map((d) => {
+            {planDays.map((d) => {
               const active = d.dayIndex === activeDayIndex;
               const dateTag = formatTripDateLabel(
                 addDaysIso(startDateIso, d.dayIndex - 1)
               );
+              const dayTimeline = Array.isArray(d.timeline) ? d.timeline : [];
               return (
                 <TouchableOpacity
                   key={d.dayIndex}
@@ -1419,7 +1561,7 @@ export const ItineraryTabView: React.FC<ItineraryTabViewProps> = ({
                       active && styles.dayTabSubActive,
                     ]}
                   >
-                    {d.timeline.filter((t) => t.itemType === 'site').length}{' '}
+                    {dayTimeline.filter((t) => t.itemType === 'site').length}{' '}
                     điểm
                   </Text>
                 </TouchableOpacity>
@@ -1546,16 +1688,25 @@ export const ItineraryTabView: React.FC<ItineraryTabViewProps> = ({
 
           {currentDay && (
             <View style={{ gap: 10 }}>
-              <Text style={styles.dayThemeTitle}>{currentDay.themeTitle}</Text>
-              {currentDay.timeline.map((item) => {
+              <View style={styles.dayThemeHeaderRow}>
+                <Text style={styles.dayThemeTitle}>{currentDay.themeTitle}</Text>
+                {!isCompletedTrip && (currentDay.timeline?.length || 0) > 1 && (
+                  <Text style={styles.reorderHintText}>↑↓ Đảo thứ tự</Text>
+                )}
+              </View>
+              {(currentDay.timeline || []).map((item, itemIdx, dayArr) => {
                 const isMeal = item.itemType === 'meal';
                 const isDone = Boolean(
-                  item.siteId && completedSiteIds.includes(item.siteId)
+                  item.siteId &&
+                    (isCompletedTrip || verifiedVisitedSet.has(item.siteId))
                 );
                 const isLocked = Boolean(
                   item.siteId && lockedSiteIds.includes(item.siteId)
                 );
                 const thumb = resolveItemThumb(item);
+                const canMoveUp = !isCompletedTrip && itemIdx > 0;
+                const canMoveDown =
+                  !isCompletedTrip && itemIdx < dayArr.length - 1;
                 return (
                   <View
                     key={`${currentDay.dayIndex}-${item.order}-${item.siteId || item.restaurantId}`}
@@ -1589,17 +1740,61 @@ export const ItineraryTabView: React.FC<ItineraryTabViewProps> = ({
                               {item.arrivalTime} – {item.departureTime}
                             </Text>
                           </View>
-                          <Text style={styles.costPill} numberOfLines={1}>
-                            {isMeal
-                              ? MEAL_SLOT_LABELS[item.mealSlot || 'lunch'] ||
-                                'Ẩm thực'
-                              : item.spaceType === 'indoor'
-                                ? 'Trong nhà'
-                                : item.spaceType === 'semi_indoor'
-                                  ? 'Bán ngoài trời'
-                                  : 'Ngoài trời'}{' '}
-                            · {formatVnd(item.estimatedCostVnd)}
-                          </Text>
+                          <View style={styles.timelineTopRight}>
+                            <Text style={styles.costPill} numberOfLines={1}>
+                              {isMeal
+                                ? MEAL_SLOT_LABELS[item.mealSlot || 'lunch'] ||
+                                  'Ẩm thực'
+                                : item.spaceType === 'indoor'
+                                  ? 'Trong nhà'
+                                  : item.spaceType === 'semi_indoor'
+                                    ? 'Bán ngoài trời'
+                                    : 'Ngoài trời'}{' '}
+                              · {formatVnd(item.estimatedCostVnd)}
+                            </Text>
+                            {!isCompletedTrip && dayArr.length > 1 && (
+                              <View style={styles.reorderControls}>
+                                <TouchableOpacity
+                                  activeOpacity={0.75}
+                                  disabled={!canMoveUp}
+                                  onPress={() =>
+                                    handleMoveTimelineItem(itemIdx, -1)
+                                  }
+                                  style={[
+                                    styles.reorderBtn,
+                                    !canMoveUp && styles.reorderBtnDisabled,
+                                  ]}
+                                  accessibilityLabel="Đưa điểm này lên trước"
+                                >
+                                  <ArrowUp
+                                    size={12}
+                                    color={
+                                      canMoveUp ? COLORS.ink : COLORS.inkMuted
+                                    }
+                                  />
+                                </TouchableOpacity>
+                                <TouchableOpacity
+                                  activeOpacity={0.75}
+                                  disabled={!canMoveDown}
+                                  onPress={() =>
+                                    handleMoveTimelineItem(itemIdx, 1)
+                                  }
+                                  style={[
+                                    styles.reorderBtn,
+                                    !canMoveDown && styles.reorderBtnDisabled,
+                                  ]}
+                                  accessibilityLabel="Đưa điểm này xuống sau"
+                                >
+                                  <ArrowDown
+                                    size={12}
+                                    color={
+                                      canMoveDown ? COLORS.ink : COLORS.inkMuted
+                                    }
+                                  />
+                                </TouchableOpacity>
+                              </View>
+                            )}
+                          </View>
                         </View>
 
                         <TouchableOpacity
@@ -1628,7 +1823,7 @@ export const ItineraryTabView: React.FC<ItineraryTabViewProps> = ({
                       </View>
                     </View>
 
-                    {item.reasons.map((r, ri) => (
+                    {(item.reasons || []).map((r, ri) => (
                       <Text key={ri} style={styles.reasonLine}>
                         · {r}
                       </Text>
@@ -1637,23 +1832,24 @@ export const ItineraryTabView: React.FC<ItineraryTabViewProps> = ({
                     {!isMeal && item.siteId && (
                       <View style={styles.itemActionsRow}>
                         <TouchableOpacity
-                          onPress={() => handleToggleCompleted(item.siteId!)}
+                          onPress={() => handleCheckInStop(item)}
                           style={[
                             styles.itemActionBtn,
                             isDone && styles.itemActionBtnDone,
                           ]}
                         >
-                          <CheckCircle2
-                            size={12}
-                            color={isDone ? COLORS.white : COLORS.visited}
-                          />
+                          {isDone ? (
+                            <CheckCircle2 size={12} color={COLORS.white} />
+                          ) : (
+                            <Camera size={12} color={COLORS.visited} />
+                          )}
                           <Text
                             style={[
                               styles.itemActionText,
                               isDone && styles.itemActionTextActive,
                             ]}
                           >
-                            {isDone ? 'Đã đi ✓' : 'Đánh dấu đã đi'}
+                            {isDone ? 'Đã check-in ảnh ✓' : 'Chụp ảnh check-in'}
                           </Text>
                         </TouchableOpacity>
                         {!isCompletedTrip && (
@@ -1701,16 +1897,30 @@ export const ItineraryTabView: React.FC<ItineraryTabViewProps> = ({
                 );
               })}
 
-              {/* Explicit Complete Journey CTA */}
+              {/* Explicit Complete Journey CTA (Locked until 100% stops have photo proof) */}
               {!isCompletedTrip && (
                 <TouchableOpacity
                   activeOpacity={0.86}
                   onPress={() => void handleMarkJourneyCompleted()}
-                  style={styles.completeTripBtn}
+                  style={[
+                    styles.completeTripBtn,
+                    missingPhotoCount > 0 && styles.completeTripBtnLocked,
+                  ]}
                 >
-                  <Award size={16} color={COLORS.white} />
-                  <Text style={styles.completeTripBtnText}>
-                    Hoàn thành hành trình này &amp; Nhận đề xuất mới
+                  {missingPhotoCount > 0 ? (
+                    <Camera size={16} color="#92400E" />
+                  ) : (
+                    <Award size={16} color={COLORS.white} />
+                  )}
+                  <Text
+                    style={[
+                      styles.completeTripBtnText,
+                      missingPhotoCount > 0 && styles.completeTripBtnTextLocked,
+                    ]}
+                  >
+                    {missingPhotoCount > 0
+                      ? `Cần chụp ảnh check-in đủ ${verifiedStopsCount}/${planSiteIds.length} điểm để hoàn thành`
+                      : 'Hoàn thành hành trình này & Nhận đề xuất mới'}
                   </Text>
                 </TouchableOpacity>
               )}
@@ -1876,8 +2086,10 @@ export const ItineraryTabView: React.FC<ItineraryTabViewProps> = ({
               </View>
             ) : (
               filteredSavedList.map((rec) => {
-                const totalStops = rec.plan.summary?.totalSites || 0;
-                const doneCount = rec.completedSiteIds.length;
+                const totalStops = rec.plan?.summary?.totalSites || 0;
+                const doneCount = Array.isArray(rec.completedSiteIds)
+                  ? rec.completedSiteIds.length
+                  : 0;
                 const pct =
                   rec.status === 'completed'
                     ? 100
@@ -1897,7 +2109,11 @@ export const ItineraryTabView: React.FC<ItineraryTabViewProps> = ({
                       isDone && styles.savedCardCompleted,
                     ]}
                   >
-                    <View style={styles.savedCardTop}>
+                    <TouchableOpacity
+                      activeOpacity={0.78}
+                      onPress={() => openSavedRecord(rec)}
+                      style={styles.savedCardTop}
+                    >
                       {Boolean(cover) && (
                         <Image
                           source={{ uri: cover }}
@@ -1929,8 +2145,8 @@ export const ItineraryTabView: React.FC<ItineraryTabViewProps> = ({
                         </View>
                         <Text style={styles.savedMeta}>
                           {rec.numDays} ngày · {totalStops} di tích ·{' '}
-                          {rec.plan.summary?.totalMeals || 0} bữa ăn ·{' '}
-                          {formatVnd(rec.plan.summary?.estimatedTotalVnd || 0)}
+                          {rec.plan?.summary?.totalMeals || 0} bữa ăn ·{' '}
+                          {formatVnd(rec.plan?.summary?.estimatedTotalVnd || 0)}
                         </Text>
                         <View style={styles.progressTrack}>
                           <View
@@ -1947,7 +2163,7 @@ export const ItineraryTabView: React.FC<ItineraryTabViewProps> = ({
                             : `Tiến độ: ${doneCount}/${totalStops} điểm (${pct}%)`}
                         </Text>
                       </View>
-                    </View>
+                    </TouchableOpacity>
 
                     <View style={styles.savedActionsRow}>
                       <TouchableOpacity
@@ -2230,6 +2446,42 @@ export const ItineraryTabView: React.FC<ItineraryTabViewProps> = ({
                   </TouchableOpacity>
                 </View>
               </View>
+
+              {(todayTimeWarning.message || smartScheduleNote) && (
+                <View style={styles.todayWarnBox}>
+                  <AlertTriangle
+                    size={14}
+                    color={
+                      todayTimeWarning.isTooLateForToday
+                        ? '#B45309'
+                        : COLORS.accentDeep
+                    }
+                  />
+                  <View style={{ flex: 1, gap: 6 }}>
+                    <Text style={styles.todayWarnText}>
+                      {todayTimeWarning.message || smartScheduleNote}
+                    </Text>
+                    {todayTimeWarning.isTooLateForToday && (
+                      <TouchableOpacity
+                        activeOpacity={0.82}
+                        onPress={() => {
+                          setStartDateIso(addDaysIso(toLocalDateIso(new Date()), 1));
+                          setDayStartTime('08:00');
+                          setDayEndTime('19:30');
+                          setSmartScheduleNote(
+                            'Đã chuyển sang ngày mai (08:00–19:30).'
+                          );
+                        }}
+                        style={styles.todayWarnBtn}
+                      >
+                        <Text style={styles.todayWarnBtnText}>
+                          Chuyển sang ngày mai (08:00)
+                        </Text>
+                      </TouchableOpacity>
+                    )}
+                  </View>
+                </View>
+              )}
 
               <View style={styles.appleDivider} />
 
@@ -2803,7 +3055,14 @@ export const ItineraryTabView: React.FC<ItineraryTabViewProps> = ({
         visible={calendarModalOpen}
         selectedDateIso={startDateIso}
         numDays={numDays}
-        onSelectDate={(iso) => setStartDateIso(iso)}
+        onSelectDate={(iso) => {
+          setStartDateIso(iso);
+          setSmartScheduleNote(null);
+          const check = evaluateTodayTimeWarning(iso, dayStartTime, dayEndTime);
+          if (check.isStartInPast && !check.isTooLateForToday) {
+            setDayStartTime(check.effectiveStartTime);
+          }
+        }}
         onClose={() => setCalendarModalOpen(false)}
       />
 
@@ -4231,6 +4490,83 @@ const styles = StyleSheet.create({
     backgroundColor: COLORS.surface,
     borderTopWidth: 1,
     borderTopColor: COLORS.border,
+  },
+  dayThemeHeaderRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+  },
+  reorderHintText: {
+    fontFamily: ADMIN_SANS_FONT,
+    fontSize: 11,
+    fontWeight: '600',
+    color: COLORS.inkMuted,
+  },
+  timelineTopRight: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    flexShrink: 1,
+  },
+  reorderControls: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+  },
+  reorderBtn: {
+    width: 24,
+    height: 24,
+    borderRadius: 7,
+    backgroundColor: COLORS.surfaceMuted,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  reorderBtnDisabled: {
+    opacity: 0.35,
+  },
+  completeTripBtnLocked: {
+    backgroundColor: '#FEF3C7',
+    borderWidth: 1,
+    borderColor: '#F59E0B',
+  },
+  completeTripBtnTextLocked: {
+    color: '#92400E',
+  },
+  todayWarnBox: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 8,
+    marginHorizontal: 14,
+    marginBottom: 12,
+    paddingHorizontal: 11,
+    paddingVertical: 9,
+    borderRadius: 11,
+    backgroundColor: '#FFFBEB',
+    borderWidth: 1,
+    borderColor: '#FDE68A',
+  },
+  todayWarnText: {
+    fontFamily: ADMIN_SANS_FONT,
+    fontSize: 11.5,
+    lineHeight: 16,
+    color: '#92400E',
+    fontWeight: '500',
+  },
+  todayWarnBtn: {
+    alignSelf: 'flex-start',
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 8,
+    backgroundColor: COLORS.accent,
+  },
+  todayWarnBtnText: {
+    fontFamily: ADMIN_SANS_FONT,
+    fontSize: 11.5,
+    fontWeight: '700',
+    color: COLORS.white,
   },
 });
 

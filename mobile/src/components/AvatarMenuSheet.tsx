@@ -188,6 +188,16 @@ export const AvatarMenuSheet: React.FC<AvatarMenuSheetProps> = ({
         .toUpperCase()
     : null;
 
+  const closeAndOpen = (action: () => void) => {
+    onClose();
+    if (Platform.OS === 'web') {
+      action();
+    } else {
+      // Avoid native iOS/Android Modal-to-Modal dismissal race
+      setTimeout(action, 180);
+    }
+  };
+
   const sheetContent = (
     <ScrollView
       showsVerticalScrollIndicator={false}
@@ -201,10 +211,7 @@ export const AvatarMenuSheet: React.FC<AvatarMenuSheetProps> = ({
       <View style={styles.accountHeaderRow}>
         <TouchableOpacity
           activeOpacity={0.75}
-          onPress={() => {
-            onClose();
-            onOpenAuthModal();
-          }}
+          onPress={() => closeAndOpen(onOpenAuthModal)}
           style={styles.accountTapArea}
         >
           <View
@@ -269,10 +276,7 @@ export const AvatarMenuSheet: React.FC<AvatarMenuSheetProps> = ({
         <>
           <TouchableOpacity
             activeOpacity={0.72}
-            onPress={() => {
-              onClose();
-              onOpenItineraryModal();
-            }}
+            onPress={() => closeAndOpen(onOpenItineraryModal)}
             style={styles.flatRow}
           >
             <CalendarDays size={18} color={COLORS.accent} strokeWidth={1.9} />
@@ -290,10 +294,7 @@ export const AvatarMenuSheet: React.FC<AvatarMenuSheetProps> = ({
 
       <TouchableOpacity
         activeOpacity={0.72}
-        onPress={() => {
-          onClose();
-          onOpenJourneyModal();
-        }}
+        onPress={() => closeAndOpen(onOpenJourneyModal)}
         style={styles.flatRow}
       >
         <Footprints size={18} color={COLORS.ink} strokeWidth={1.85} />
@@ -310,10 +311,7 @@ export const AvatarMenuSheet: React.FC<AvatarMenuSheetProps> = ({
 
       <TouchableOpacity
         activeOpacity={0.72}
-        onPress={() => {
-          onClose();
-          onOpenRankingModal();
-        }}
+        onPress={() => closeAndOpen(onOpenRankingModal)}
         style={styles.flatRow}
       >
         <Trophy size={18} color={COLORS.ink} strokeWidth={1.85} />
@@ -379,10 +377,7 @@ export const AvatarMenuSheet: React.FC<AvatarMenuSheetProps> = ({
       {/* Live Weather Row */}
       <TouchableOpacity
         activeOpacity={0.72}
-        onPress={() => {
-          onClose();
-          onOpenWeatherSheet();
-        }}
+        onPress={() => closeAndOpen(onOpenWeatherSheet)}
         style={styles.flatRow}
       >
         <CloudSun size={18} color={COLORS.ink} strokeWidth={1.85} />

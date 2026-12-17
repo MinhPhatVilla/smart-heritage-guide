@@ -2448,6 +2448,14 @@ function SmartHeritageAppContent() {
                         if (mode) setTravelMode(mode);
                         void handleStartNavigationToSite(site);
                       }}
+                      onCheckInStop={(site) => {
+                        setAvatarSubModal(null);
+                        if (Platform.OS === 'web') {
+                          handleRequestPhotoCheckIn(site);
+                        } else {
+                          setTimeout(() => handleRequestPhotoCheckIn(site), 180);
+                        }
+                      }}
                       onSelectSite={(site) => {
                         setAvatarSubModal(null);
                         handleFocusSiteOnMap(site, false);

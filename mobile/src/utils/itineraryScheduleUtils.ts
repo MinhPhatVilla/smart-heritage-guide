@@ -1,4 +1,9 @@
 import { ExperienceTag } from '../types/heritage';
+import {
+  ItineraryDay,
+  ItineraryTransport,
+} from '../types/itinerary';
+import { calculateDistanceMeters } from './geoUtils';
 
 // ---------------------------------------------------------------------------
 // 1. Zone <-> Experience Tag Compatibility Rules (Geographic Sanity)
@@ -135,4 +140,210 @@ export function formatVndInputDisplay(rawDigits: string): string {
   const digits = rawDigits.replace(/\D/g, '');
   if (!digits) return '';
   return Number(digits).toLocaleString('vi-VN');
+}
+
+// ---------------------------------------------------------------------------
+// 3. Smart Current-Time Awareness (Avoid 08:00 schedules when today is late!)
+// ---------------------------------------------------------------------------
+export interface SmartDefaultSchedule {
+  startDateIso: string;
+  dayStartTime: string;
+  dayEndTime: string;
+  autoShiftedToTomorrow: boolean;
+  note: string | null;
+}
+
+export function resolveSmartDefaultSchedule(
+  now: Date = new Date()
+): SmartDefaultSchedule {
+  const todayIso = toLocalDateIso(now);
+  const nowMinutes = now.getHours() * 60 + now.getMinutes();
+
+  // After 19:00, daytime heritage sites are closing -> default to tomorrow 08:00
+  if (nowMinutes >= 19 * 60) {
+    return {
+      startDateIso: addDaysIso(todayIso, 1),
+      dayStartTime: '08:00',
+      dayEndTime: '19:30',
+      autoShiftedToTomorrow: true,
+      note: `Bây giờ đã là ${formatMinutesToHhmm(nowMinutes)}, tự động gợi ý khởi hành từ ngày mai (08:00).`,
+    };
+  }
+
+  // Between 08:00 and 18:59 -> start from next rounded 30-min slot today
+  if (nowMinutes > 8 * 60) {
+    const nextSlot = Math.min(19 * 60, Math.ceil((nowMinutes + 10) / 30) * 30);
+    const endMinutes = Math.min(22 * 60, Math.max(19 * 60 + 30, nextSlot + 180));
+    return {
+      startDateIso: todayIso,
+      dayStartTime: formatMinutesToHhmm(nextSlot),
+      dayEndTime: formatMinutesToHhmm(endMinutes),
+      autoShiftedToTomorrow: false,
+      note: `Đi hôm nay: tự chỉnh giờ bắt đầu từ ${formatMinutesToHhmm(nextSlot)} theo giờ hiện tại.`,
+    };
+  }
+
+  return {
+    startDateIso: todayIso,
+    dayStartTime: '08:00',
+    dayEndTime: '19:30',
+    autoShiftedToTomorrow: false,
+    note: null,
+  };
+}
+
+export interface TodayTimeWarning {
+  isToday: boolean;
+  isTooLateForToday: boolean;
+  isStartInPast: boolean;
+  effectiveStartTime: string;
+  effectiveEndTime: string;
+  message: string | null;
+}
+
+export function evaluateTodayTimeWarning(
+  startDateIso: string,
+  dayStartTime: string,
+  dayEndTime: string,
+  now: Date = new Date()
+): TodayTimeWarning {
+  const todayIso = toLocalDateIso(now);
+  if (startDateIso !== todayIso) {
+    return {
+      isToday: false,
+      isTooLateForToday: false,
+      isStartInPast: false,
+      effectiveStartTime: dayStartTime,
+      effectiveEndTime: dayEndTime,
+      message: null,
+    };
+  }
+
+  const nowMinutes = now.getHours() * 60 + now.getMinutes();
+  const nowLabel = formatMinutesToHhmm(nowMinutes);
+  const startMins = parseHhmmToMinutes(dayStartTime);
+  const endMins = parseHhmmToMinutes(dayEndTime);
+
+  // Too late if current time is >= 20:30 or within 60 mins of dayEndTime
+  if (nowMinutes >= 20 * 60 + 30 || nowMinutes >= endMins - 60) {
+    const clampedStart = Math.min(22 * 60, Math.ceil((nowMinutes + 5) / 15) * 15);
+    const clampedEnd = Math.min(23 * 60 + 30, Math.max(endMins, clampedStart + 90));
+    return {
+      isToday: true,
+      isTooLateForToday: true,
+      isStartInPast: true,
+      effectiveStartTime: formatMinutesToHhmm(clampedStart),
+      effectiveEndTime: formatMinutesToHhmm(clampedEnd),
+      message: `Hiện đã là ${nowLabel}, đã quá muộn cho khung giờ hôm nay (${dayStartTime}–${dayEndTime}). Nên chuyển sang ngày mai lúc 08:00.`,
+    };
+  }
+
+  if (startMins < nowMinutes) {
+    const nextSlot = Math.min(endMins - 60, Math.ceil((nowMinutes + 10) / 30) * 30);
+    const effectiveStart = formatMinutesToHhmm(Math.max(startMins, nextSlot));
+    return {
+      isToday: true,
+      isTooLateForToday: false,
+      isStartInPast: true,
+      effectiveStartTime: effectiveStart,
+      effectiveEndTime: dayEndTime,
+      message: `Giờ bắt đầu ${dayStartTime} đã qua (hiện tại ${nowLabel}). Ngày 1 sẽ tự động bắt đầu từ ${effectiveStart}.`,
+    };
+  }
+
+  return {
+    isToday: true,
+    isTooLateForToday: false,
+    isStartInPast: false,
+    effectiveStartTime: dayStartTime,
+    effectiveEndTime: dayEndTime,
+    message: null,
+  };
+}
+
+// ---------------------------------------------------------------------------
+// 4. Reorder Stops in a Day's Timeline & Recalculate Arrival / Travel Times
+// ---------------------------------------------------------------------------
+function estimateTravelMinutesByMode(
+  meters: number,
+  transportMode: ItineraryTransport
+): number {
+  if (meters <= 0) return 0;
+  const speedKmh =
+    transportMode === 'walking' ? 4.5 : transportMode === 'car' ? 22 : 24;
+  const roadMeters = meters * 1.28;
+  return Math.max(2, Math.round((roadMeters / 1000 / speedKmh) * 60));
+}
+
+export function reorderDayTimeline(
+  day: ItineraryDay,
+  fromIndex: number,
+  toIndex: number,
+  transportMode: ItineraryTransport
+): ItineraryDay {
+  const list = Array.isArray(day.timeline) ? [...day.timeline] : [];
+  if (
+    fromIndex < 0 ||
+    toIndex < 0 ||
+    fromIndex >= list.length ||
+    toIndex >= list.length ||
+    fromIndex === toIndex
+  ) {
+    return day;
+  }
+
+  const [moved] = list.splice(fromIndex, 1);
+  list.splice(toIndex, 0, moved);
+
+  const firstOriginalStart = day.timeline[0]?.arrivalTime || '08:00';
+  let cursorMins = parseHhmmToMinutes(firstOriginalStart);
+  let totalDistMeters = 0;
+  let totalTravelMins = 0;
+  let totalVisitMins = 0;
+
+  const rebuilt = list.map((item, idx) => {
+    let travelMeters = 0;
+    let travelMins = 0;
+    if (idx > 0) {
+      const prev = list[idx - 1];
+      if (
+        Number.isFinite(prev.lat) &&
+        Number.isFinite(prev.lng) &&
+        Number.isFinite(item.lat) &&
+        Number.isFinite(item.lng)
+      ) {
+        travelMeters = Math.round(
+          calculateDistanceMeters(prev.lat, prev.lng, item.lat, item.lng)
+        );
+        travelMins = estimateTravelMinutesByMode(travelMeters, transportMode);
+      }
+      cursorMins += travelMins;
+    }
+
+    const duration = Math.max(15, Number(item.durationMinutes || 45));
+    const arrivalTime = formatMinutesToHhmm(cursorMins);
+    const departureTime = formatMinutesToHhmm(cursorMins + duration);
+    cursorMins += duration;
+
+    totalDistMeters += travelMeters;
+    totalTravelMins += travelMins;
+    totalVisitMins += duration;
+
+    return {
+      ...item,
+      order: idx + 1,
+      travelFromPrevMeters: travelMeters,
+      travelFromPrevMinutes: travelMins,
+      arrivalTime,
+      departureTime,
+    };
+  });
+
+  return {
+    ...day,
+    totalDistanceKm: Number((totalDistMeters / 1000).toFixed(2)),
+    totalTravelMinutes: totalTravelMins,
+    totalVisitMinutes: totalVisitMins,
+    timeline: rebuilt,
+  };
 }

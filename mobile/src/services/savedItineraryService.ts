@@ -450,11 +450,11 @@ export const CURATED_ITINERARY_PRESETS: CuratedItineraryPreset[] =
   }));
 
 export function resolvePlanCoverImage(
-  plan: MultiDayItineraryResponse,
+  plan: MultiDayItineraryResponse | null | undefined,
   allSites: HeritageSite[]
 ): string {
-  for (const d of plan.days || []) {
-    for (const it of d.timeline || []) {
+  for (const d of plan?.days || []) {
+    for (const it of d?.timeline || []) {
       if (it.itemType === 'site') {
         if (it.imageUrl) return it.imageUrl;
         if (it.siteId) {
