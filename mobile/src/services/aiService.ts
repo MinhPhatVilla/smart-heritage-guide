@@ -172,7 +172,7 @@ export interface AiChatResponse {
   language: SupportedLanguage;
   citations: ChatCitation[];
   suggested_questions: string[];
-  mode: 'gemini' | 'fallback';
+  mode: 'ollama' | 'gemini' | 'fallback';
 }
 
 // ---------------------------------------------------------------------------
