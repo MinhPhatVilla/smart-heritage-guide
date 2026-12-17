@@ -15,6 +15,7 @@ import {
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { WebView, type WebViewMessageEvent } from 'react-native-webview';
 import {
+  AlertTriangle,
   ArrowUp,
   Bike,
   Box,
@@ -22,6 +23,7 @@ import {
   Check,
   ChevronDown,
   ChevronUp,
+  CloudRain,
   Compass,
   CornerUpLeft,
   CornerUpRight,
@@ -37,14 +39,30 @@ import {
   Moon,
   Navigation,
   Play,
+  Plus,
+  ShieldAlert,
   Star,
   Sun,
   Sunrise,
   Sunset,
   Utensils,
   Volume2,
+  Waves,
   X,
 } from 'lucide-react-native';
+import {
+  HAZARD_SEVERITY_META,
+  HAZARD_SOURCE_LABELS,
+  HAZARD_TYPE_META,
+  HazardSeverity,
+  HazardType,
+  MapHazardItem,
+} from '../types/hazards';
+import {
+  fetchActiveHazards,
+  findHazardsOnRoute,
+} from '../services/hazardsService';
+import { WeatherSnapshot } from '../services/weatherService';
 import {
   HeritageSite,
   NearbyRestaurant,
@@ -62,6 +80,7 @@ import {
   formatTravelDuration,
   formatWalkingDuration,
 } from '../utils/geoUtils';
+import { getOptimizedThumbUrl } from '../utils/imageUtils';
 import {
   BaseMapStyle,
   MAPBOX_TOKEN_STORAGE_KEY,
@@ -88,7 +107,12 @@ import {
 } from '../data/vietnamMapBounds';
 import { COLORS, RADII, SERIF_FONT, SHADOWS, SPACING } from '../theme';
 
+import type { RestaurantSelection } from '../utils/mapSearch';
+
 export interface MapExplorerProps {
+  restaurants?: RestaurantSelection[];
+  focusedRestaurant?: RestaurantSelection | null;
+  setFocusedRestaurant?: (selection: RestaurantSelection | null) => void;
   userLocation: [number, number];
   userHeading?: number | null;
   sites: HeritageSite[];
@@ -130,6 +154,22 @@ export interface MapExplorerProps {
   bottomRightOverlayOffset?: number;
   showRestaurantsOverride?: boolean;
   onToggleRestaurantsOverride?: (next: boolean) => void;
+  weather?: WeatherSnapshot | null;
+  hazardRefreshNonce?: number;
+}
+
+interface SerializedHazardPayload {
+  id: string;
+  hazardType: HazardType;
+  severity: HazardSeverity;
+  title: string;
+  centerLat: number;
+  centerLng: number;
+  radiusMeters: number;
+  polygonCoords: [number, number][];
+  verified: boolean;
+  reportCount: number;
+  source: string;
 }
 
 interface SerializedSiteMarker {
@@ -141,14 +181,15 @@ interface SerializedSiteMarker {
   index: number;
   isVisited: boolean;
   isSelected: boolean;
-  restaurants: Array<{
-    id: string;
-    lat: number;
-    lng: number;
-    rating: number;
-    name: string;
-    source?: 'curated' | 'overture';
-  }>;
+}
+
+interface RestaurantMarker {
+  siteId: string;
+  id: string;
+  lat: number;
+  lng: number;
+  rating: number;
+  source?: NearbyRestaurant['source'];
 }
 
 interface MapStatePayload {
@@ -163,7 +204,11 @@ interface MapStatePayload {
   searchRadiusMeters: number;
   focusHcmcOnly: boolean;
   sites: SerializedSiteMarker[];
+  restaurants: RestaurantMarker[];
   showRestaurants: boolean;
+  showTraffic: boolean;
+  showHazards: boolean;
+  hazards: SerializedHazardPayload[];
   route: {
     key: string;
     coordinates: [number, number][];
@@ -194,6 +239,7 @@ type MapCommand =
 
 type MapBridgeIncomingMessage =
   | { source: 'shg-map'; mapId: string; type: 'MAP_READY'; engine?: string }
+  | { source: 'shg-map'; mapId: string; type: 'HAZARD_CLICK'; hazardId: string }
   | { source: 'shg-map'; mapId: string; type: 'MAPBOX_AUTH_ERROR'; message?: string }
   | { source: 'shg-map'; mapId: string; type: 'NAV_FOLLOW_CHANGED'; following: boolean }
   | { source: 'shg-map'; mapId: string; type: 'SITE_CLICK'; siteId: string }
@@ -1730,6 +1776,140 @@ function buildExplorerMapHtml(
           }
 
           // =========================================================================
+          // Live Mapbox Traffic Layer (mapbox-traffic-v1) & 3-Tier Flood/Hazard Layers
+          // =========================================================================
+          if (USE_MAPBOX && currentTile.renderMode === 'mapbox' && !map.getSource('shg-mapbox-traffic')) {
+            try {
+              map.addSource('shg-mapbox-traffic', {
+                type: 'vector',
+                url: 'mapbox://mapbox.mapbox-traffic-v1'
+              });
+              map.addLayer(Object.assign({
+                id: 'shg-mapbox-traffic-line',
+                type: 'line',
+                source: 'shg-mapbox-traffic',
+                'source-layer': 'traffic',
+                layout: {
+                  'visibility': lastShowTraffic ? 'visible' : 'none',
+                  'line-join': 'round',
+                  'line-cap': 'round'
+                },
+                paint: {
+                  'line-color': [
+                    'match',
+                    ['get', 'congestion'],
+                    'low', '#22C55E',
+                    'moderate', '#F59E0B',
+                    'heavy', '#EF4444',
+                    'severe', '#991B1B',
+                    '#22C55E'
+                  ],
+                  'line-width': ['interpolate', ['linear'], ['zoom'], 10, 1.4, 14, 3.2, 17, 5.4],
+                  'line-opacity': 0.86
+                }
+              }, slotProps));
+            } catch (e) {}
+          }
+
+          if (!map.getSource('shg-hazards-poly-src')) {
+            map.addSource('shg-hazards-poly-src', {
+              type: 'geojson',
+              data: { type: 'FeatureCollection', features: [] }
+            });
+            map.addLayer(Object.assign({
+              id: 'shg-hazards-fill',
+              type: 'fill',
+              source: 'shg-hazards-poly-src',
+              paint: {
+                'fill-color': [
+                  'match',
+                  ['get', 'hazardType'],
+                  'flood', '#0EA5E9',
+                  'heavy_traffic', '#EF4444',
+                  'storm', '#8B5CF6',
+                  'road_closure', '#F59E0B',
+                  '#0EA5E9'
+                ],
+                'fill-opacity': [
+                  'match',
+                  ['get', 'severity'],
+                  'critical', 0.34,
+                  'high', 0.28,
+                  'medium', 0.22,
+                  0.15
+                ]
+              }
+            }, slotProps));
+            map.addLayer(Object.assign({
+              id: 'shg-hazards-outline',
+              type: 'line',
+              source: 'shg-hazards-poly-src',
+              paint: {
+                'line-color': [
+                  'match',
+                  ['get', 'hazardType'],
+                  'flood', '#0284C7',
+                  'heavy_traffic', '#DC2626',
+                  'storm', '#7C3AED',
+                  'road_closure', '#D97706',
+                  '#0284C7'
+                ],
+                'line-width': 2.2,
+                'line-dasharray': [3, 2],
+                'line-opacity': 0.9
+              }
+            }, slotProps));
+          }
+
+          if (!map.getSource('shg-hazards-pts-src')) {
+            map.addSource('shg-hazards-pts-src', {
+              type: 'geojson',
+              data: { type: 'FeatureCollection', features: [] }
+            });
+            var hazFontProps = (USE_MAPBOX && currentTile.renderMode === 'mapbox')
+              ? (currentTile.id === 'mapbox_standard' ? {} : { 'text-font': ['DIN Pro Bold', 'Arial Unicode MS Bold'] })
+              : { 'text-font': ['Noto Sans Bold'] };
+            map.addLayer(Object.assign({
+              id: 'shg-hazards-badge-circle',
+              type: 'circle',
+              source: 'shg-hazards-pts-src',
+              paint: {
+                'circle-radius': 13,
+                'circle-color': [
+                  'match',
+                  ['get', 'hazardType'],
+                  'flood', '#0284C7',
+                  'heavy_traffic', '#DC2626',
+                  'storm', '#7C3AED',
+                  'road_closure', '#D97706',
+                  '#0284C7'
+                ],
+                'circle-stroke-width': 2.2,
+                'circle-stroke-color': '#FFFFFF',
+                'circle-opacity': 0.95
+              }
+            }, topSlotProps));
+            map.addLayer(Object.assign({
+              id: 'shg-hazards-badge-label',
+              type: 'symbol',
+              source: 'shg-hazards-pts-src',
+              layout: Object.assign({
+                'text-field': ['get', 'badgeLabel'],
+                'text-size': 11,
+                'text-offset': [0, 1.55],
+                'text-anchor': 'top',
+                'text-allow-overlap': false,
+                'text-optional': true
+              }, hazFontProps),
+              paint: {
+                'text-color': '#0F172A',
+                'text-halo-color': '#FFFFFF',
+                'text-halo-width': 1.8
+              }
+            }, topSlotProps));
+          }
+
+          // =========================================================================
           // GPU-Accelerated Native WebGL Layers for Restaurants (250+) & Heritage Sites
           // =========================================================================
           ensureMarkerSprites();
@@ -1929,6 +2109,87 @@ function buildExplorerMapHtml(
               }
             } catch (e) {}
           }
+        }
+
+        var lastShowTraffic = false;
+        var lastShowHazards = true;
+        var lastHazardsList = [];
+
+        function syncTrafficAndHazardLayers(showTraffic, showHazards, hazardsList) {
+          lastShowTraffic = Boolean(showTraffic);
+          lastShowHazards = showHazards !== false;
+          lastHazardsList = Array.isArray(hazardsList) ? hazardsList : [];
+          if (!styleReady) return;
+
+          if (map.getLayer('shg-mapbox-traffic-line')) {
+            try {
+              map.setLayoutProperty(
+                'shg-mapbox-traffic-line',
+                'visibility',
+                lastShowTraffic ? 'visible' : 'none'
+              );
+            } catch (e) {}
+          }
+
+          var polySrc = map.getSource('shg-hazards-poly-src');
+          var ptsSrc = map.getSource('shg-hazards-pts-src');
+          if (!polySrc || !ptsSrc) return;
+
+          if (!lastShowHazards || lastHazardsList.length === 0) {
+            polySrc.setData({ type: 'FeatureCollection', features: [] });
+            ptsSrc.setData({ type: 'FeatureCollection', features: [] });
+            return;
+          }
+
+          var shortMap = {
+            flood: 'Ngập lụt',
+            heavy_traffic: 'Kẹt xe',
+            storm: 'Bão / Gió lớn',
+            road_closure: 'Cấm đường'
+          };
+          var polyFeats = [];
+          var ptFeats = [];
+
+          for (var i = 0; i < lastHazardsList.length; i++) {
+            var h = lastHazardsList[i];
+            if (!h || typeof h.centerLat !== 'number' || typeof h.centerLng !== 'number') continue;
+            var ring = Array.isArray(h.polygonCoords) && h.polygonCoords.length >= 4
+              ? h.polygonCoords
+              : createCircleGeoJson([h.centerLng, h.centerLat], h.radiusMeters || 350, 24).features[0].geometry.coordinates[0];
+            var shortTxt = shortMap[h.hazardType] || 'Cảnh báo';
+            var badgeLabel = (h.reportCount && h.reportCount >= 2)
+              ? (shortTxt + ' (' + h.reportCount + ')')
+              : shortTxt;
+            polyFeats.push({
+              type: 'Feature',
+              properties: {
+                id: h.id,
+                hazardType: h.hazardType,
+                severity: h.severity,
+                title: h.title
+              },
+              geometry: {
+                type: 'Polygon',
+                coordinates: [ring]
+              }
+            });
+            ptFeats.push({
+              type: 'Feature',
+              properties: {
+                id: h.id,
+                hazardType: h.hazardType,
+                severity: h.severity,
+                badgeLabel: badgeLabel
+              },
+              geometry: {
+                type: 'Point',
+                coordinates: [h.centerLng, h.centerLat]
+              }
+            });
+          }
+
+          polySrc.setData({ type: 'FeatureCollection', features: polyFeats });
+          ptsSrc.setData({ type: 'FeatureCollection', features: ptFeats });
         }
 
         function syncRadiusLayer(coords, radiusMeters, force) {
@@ -2228,6 +2489,7 @@ function buildExplorerMapHtml(
         }
 
         var lastShowRestaurants = true;
+        var lastRestaurants = [];
 
         function syncSitesSourceOnly(sites) {
           if (!styleReady || !map.getSource('shg-sites-src')) return;
@@ -2271,32 +2533,26 @@ function buildExplorerMapHtml(
           syncSitesSourceOnly(sites);
 
           // Chỉ cập nhật GeoJSON 250+ quán ăn khi danh sách/bộ lọc/điểm chọn thực sự thay đổi (không chạy lại khi tải ảnh!)
-          var resSig = (showRestaurants ? '1' : '0') + '|' + (selectedSiteObj ? selectedSiteObj.id : '') + '|' + sites.length;
+          var resSig = JSON.stringify([showRestaurants, selectedSiteObj && selectedSiteObj.id, lastRestaurants]);
           if (forceRestaurants || resSig !== lastRestaurantsSig) {
             lastRestaurantsSig = resSig;
             var resFeatures = [];
             if (showRestaurants) {
-              for (var sIdx = 0; sIdx < sites.length; sIdx++) {
-                var st = sites[sIdx];
-                if (!Array.isArray(st.restaurants)) continue;
-                var selFlag = st.isSelected ? 1 : 0;
-                for (var rIdx = 0; rIdx < st.restaurants.length; rIdx++) {
-                  var res = st.restaurants[rIdx];
-                  var ratingNum = Number(res.rating) || 4.5;
-                  resFeatures.push({
-                    type: 'Feature',
-                    geometry: { type: 'Point', coordinates: [res.lng, res.lat] },
-                    properties: {
-                      id: res.id,
-                      siteId: st.id,
-                      rating: ratingNum,
-                      ratingText: ratingNum.toFixed(1),
-                      isOverture: res.source === 'overture' ? 1 : 0,
-                      isSelectedSite: selFlag
-                    }
-                  });
-                }
-              }
+              lastRestaurants.forEach(function(res) {
+                var ratingNum = Number(res.rating) || 4.5;
+                resFeatures.push({
+                  type: 'Feature',
+                  geometry: { type: 'Point', coordinates: [res.lng, res.lat] },
+                  properties: {
+                    id: res.id,
+                    siteId: res.siteId,
+                    rating: ratingNum,
+                    ratingText: ratingNum.toFixed(1),
+                    isOverture: res.source === 'overture' ? 1 : 0,
+                    isSelectedSite: selectedSiteObj && selectedSiteObj.id === res.siteId ? 1 : 0
+                  }
+                });
+              });
             }
             try {
               if (map.getSource('shg-restaurants-src')) {
@@ -2332,6 +2588,7 @@ function buildExplorerMapHtml(
           lastShowRestaurants = !!showRestaurants;
           var sig = JSON.stringify({
             showRestaurants: lastShowRestaurants,
+            restaurants: lastRestaurants,
             sites: sites.map(function(s) {
               return [s.id, s.label, s.index, s.isVisited, s.isSelected];
             })
@@ -2373,7 +2630,8 @@ function buildExplorerMapHtml(
           syncHcmcFocusLayer(isFocusHcmcOnly, false);
           syncRadiusLayer(lastKnownUser, lastRadiusMeters, true);
           syncRouteLayer(lastRouteData, false);
-          if (lastKnownSites.length) {
+          syncTrafficAndHazardLayers(lastShowTraffic, lastShowHazards, lastHazardsList);
+          if (lastKnownSites.length || lastRestaurants.length) {
             syncGpuMarkers(lastKnownSites, lastShowRestaurants, true);
           }
         });
@@ -2437,6 +2695,8 @@ function buildExplorerMapHtml(
         var interactiveGpuLayers = [
           'shg-sites-unclustered',
           'shg-sites-cluster-circle',
+          'shg-hazards-badge-circle',
+          'shg-hazards-fill',
           'shg-res-selected-pills',
           'shg-res-pills',
           'shg-res-dots'
@@ -2480,6 +2740,10 @@ function buildExplorerMapHtml(
                         easing: easeOutQuint
                       });
                     }
+                    return;
+                  }
+                  if ((lid === 'shg-hazards-badge-circle' || lid === 'shg-hazards-fill') && props.id) {
+                    postToHost({ type: 'HAZARD_CLICK', hazardId: String(props.id) });
                     return;
                   }
                   if (lid === 'shg-sites-cluster-circle' && typeof props.cluster_id !== 'undefined') {
@@ -2667,8 +2931,15 @@ function buildExplorerMapHtml(
 
           if (Array.isArray(state.sites)) {
             lastKnownSites = state.sites;
+            lastRestaurants = state.restaurants || [];
             renderSites(state.sites, !!state.showRestaurants);
           }
+
+          syncTrafficAndHazardLayers(
+            Boolean(state.showTraffic),
+            state.showHazards !== false,
+            Array.isArray(state.hazards) ? state.hazards : []
+          );
         };
 
         window.__SHG_CMD__ = function(cmd) {
@@ -2937,6 +3208,16 @@ function buildExplorerMapHtml(
             if (Array.isArray(state.sites)) {
               lastKnownSites = state.sites;
               sitesLayer.clearLayers();
+              if (state.showRestaurants) {
+                (state.restaurants || []).forEach(function(res) {
+                  L.circleMarker([res.lat, res.lng], {
+                    radius: 7, color: '#fff', weight: 2, fillColor: '#b65c12', fillOpacity: 1,
+                    bubblingMouseEvents: false
+                  }).addTo(sitesLayer).on('click', function() {
+                    postToHost({ type: 'RESTAURANT_CLICK', siteId: res.siteId, restaurantId: res.id });
+                  });
+                });
+              }
               state.sites.forEach(function(site) {
                 var m = L.marker([site.lat, site.lng], {
                   icon: L.divIcon({
@@ -3051,6 +3332,7 @@ function renderStepIcon(maneuverType: RouteStep['maneuverType']) {
 }
 
 interface MapUiCopy {
+  directions: string;
   mapScope: string;
   hcmcLabel: string;
   vietnamLabel: string;
@@ -3074,6 +3356,7 @@ interface MapUiCopy {
 
 const MAP_UI_COPY: Record<SupportedLanguage, MapUiCopy> = {
   vi: {
+    directions: 'Dẫn đường',
     mapScope: 'Phạm vi bản đồ',
     hcmcLabel: 'TP.HCM',
     vietnamLabel: 'Việt Nam',
@@ -3109,6 +3392,7 @@ const MAP_UI_COPY: Record<SupportedLanguage, MapUiCopy> = {
     },
   },
   en: {
+    directions: 'Directions',
     mapScope: 'Map area',
     hcmcLabel: 'HCMC',
     vietnamLabel: 'Vietnam',
@@ -3144,6 +3428,7 @@ const MAP_UI_COPY: Record<SupportedLanguage, MapUiCopy> = {
     },
   },
   fr: {
+    directions: 'Itinéraire',
     mapScope: 'Zone de carte',
     hcmcLabel: 'HCMC',
     vietnamLabel: 'Vietnam',
@@ -3179,6 +3464,7 @@ const MAP_UI_COPY: Record<SupportedLanguage, MapUiCopy> = {
     },
   },
   zh: {
+    directions: '导航',
     mapScope: '地图范围',
     hcmcLabel: '胡志明市',
     vietnamLabel: '越南全境',
@@ -3214,6 +3500,7 @@ const MAP_UI_COPY: Record<SupportedLanguage, MapUiCopy> = {
     },
   },
   ja: {
+    directions: '経路案内',
     mapScope: '表示エリア',
     hcmcLabel: 'ホーチミン',
     vietnamLabel: 'ベトナム',
@@ -3254,6 +3541,9 @@ export const MapExplorer: React.FC<MapExplorerProps> = React.memo(({
   userLocation,
   userHeading = null,
   sites,
+  restaurants,
+  focusedRestaurant: restaurantSelection,
+  setFocusedRestaurant: onRestaurantSelection,
   selectedSiteId,
   visitedRecords,
   selectedLanguage,
@@ -3284,6 +3574,8 @@ export const MapExplorer: React.FC<MapExplorerProps> = React.memo(({
   bottomRightOverlayOffset,
   showRestaurantsOverride,
   onToggleRestaurantsOverride,
+  weather = null,
+  hazardRefreshNonce = 0,
 }) => {
   const [runtimeMapboxToken, setRuntimeMapboxToken] = useState<string>('');
   const [tokenLoaded, setTokenLoaded] = useState<boolean>(false);
@@ -3328,6 +3620,14 @@ export const MapExplorer: React.FC<MapExplorerProps> = React.memo(({
       setShowRestaurantsInternal(next);
     }
   }, [onToggleRestaurantsOverride, showRestaurantsOnMap]);
+  const [showTrafficLayer, setShowTrafficLayer] = useState<boolean>(false);
+  const [showHazardsLayer, setShowHazardsLayer] = useState<boolean>(true);
+  const [previewFloodRiskZones, setPreviewFloodRiskZones] =
+    useState<boolean>(false);
+  const [hazards, setHazards] = useState<MapHazardItem[]>([]);
+  const [focusedHazard, setFocusedHazard] = useState<MapHazardItem | null>(null);
+  const [isRefreshingHazards, setIsRefreshingHazards] = useState<boolean>(false);
+  const [hazardToast, setHazardToast] = useState<string | null>(null);
   const [showStyleMenu, setShowStyleMenu] = useState<boolean>(false);
   const [tappedPlace, setTappedPlace] = useState<{
     name: string;
@@ -3335,10 +3635,16 @@ export const MapExplorer: React.FC<MapExplorerProps> = React.memo(({
     lng: number;
   } | null>(null);
   const [focusedSite, setFocusedSite] = useState<HeritageSite | null>(null);
-  const [focusedRestaurant, setFocusedRestaurant] = useState<{
-    restaurant: NearbyRestaurant;
-    parentSite: HeritageSite;
-  } | null>(null);
+  const [localRestaurant, setLocalRestaurant] = useState<RestaurantSelection | null>(null);
+  const focusedRestaurant = restaurantSelection === undefined ? localRestaurant : restaurantSelection;
+  const setFocusedRestaurant = onRestaurantSelection ?? setLocalRestaurant;
+  useEffect(() => {
+    if (focusedRestaurant || selectedSiteId) {
+      setTappedPlace(null);
+      setFocusedHazard(null);
+      if (focusedRestaurant) setFocusedSite(null);
+    }
+  }, [focusedRestaurant, selectedSiteId]);
   const [stepsExpanded, setStepsExpanded] = useState<boolean>(false);
   const [isFollowingNav, setIsFollowingNav] = useState<boolean>(true);
   const [isMapReady, setIsMapReady] = useState<boolean>(false);
@@ -3459,22 +3765,26 @@ export const MapExplorer: React.FC<MapExplorerProps> = React.memo(({
         lat: site.lat,
         lng: site.lng,
         label: localName,
-        coverImage: site.coverImage,
+        coverImage: getOptimizedThumbUrl(site.coverImage, 240),
         index: idx + 1,
         isVisited: visitedIdSet.has(site.id),
         isSelected:
-          selectedSiteId === site.id || focusedSite?.id === site.id,
-        restaurants: site.nearbyRestaurants.map((res) => ({
-          id: res.id,
-          lat: res.lat,
-          lng: res.lng,
-          rating: res.rating,
-          name: res.name,
-          source: res.source,
-        })),
+          selectedSiteId === site.id || (!hideInternalSitePreview && focusedSite?.id === site.id),
       };
     });
-  }, [sites, visitedRecords, selectedLanguage, selectedSiteId, focusedSite?.id]);
+  }, [sites, visitedRecords, selectedLanguage, selectedSiteId, focusedSite?.id, hideInternalSitePreview]);
+
+  const restaurantEntries = useMemo(() => restaurants ?? sites.flatMap(parentSite =>
+    parentSite.nearbyRestaurants.map(restaurant => ({ parentSite, restaurant }))
+  ), [restaurants, sites]);
+  const restaurantMarkers = useMemo(() => restaurantEntries.map(({ restaurant, parentSite }) => ({
+    siteId: parentSite.id,
+    id: restaurant.id,
+    lat: restaurant.lat,
+    lng: restaurant.lng,
+    rating: restaurant.rating,
+    source: restaurant.source,
+  })), [restaurantEntries]);
 
   // Ref giữ trạng thái GPS/la bàn mới nhất cho full sync đầu tiên mà không ép re-build payload nặng
   const liveUserStateRef = useRef({
@@ -3492,6 +3802,72 @@ export const MapExplorer: React.FC<MapExplorerProps> = React.memo(({
     searchRadiusMeters,
   };
 
+  // Tự động đồng bộ realtime (Open-Meteo · GloFAS · GDACS · TomTom · Admin) mỗi 5 phút — không cho user tự báo cáo
+  const refreshMapHazards = useCallback(
+    async (forceRefresh = false) => {
+      if (forceRefresh) setIsRefreshingHazards(true);
+      try {
+        const items = await fetchActiveHazards({
+          weather,
+          includeRiskPreview: previewFloodRiskZones,
+          forceRefresh,
+        });
+        setHazards(items);
+        if (forceRefresh) {
+          setHazardToast(
+            items.length > 0
+              ? `Đã cập nhật realtime: ${items.length} cảnh báo đang hoạt động.`
+              : 'Đã cập nhật realtime: Giao thông & thời tiết hiện thông thoáng.'
+          );
+        }
+      } finally {
+        if (forceRefresh) setIsRefreshingHazards(false);
+      }
+    },
+    [weather, previewFloodRiskZones]
+  );
+
+  useEffect(() => {
+    void refreshMapHazards(false);
+  }, [refreshMapHazards, hazardRefreshNonce]);
+
+  useEffect(() => {
+    if (!isVisible) return;
+    const intervalId = setInterval(() => {
+      void refreshMapHazards(false);
+    }, 5 * 60 * 1000);
+    return () => clearInterval(intervalId);
+  }, [isVisible, refreshMapHazards]);
+
+  useEffect(() => {
+    if (!hazardToast) return;
+    const t = setTimeout(() => setHazardToast(null), 3200);
+    return () => clearTimeout(t);
+  }, [hazardToast]);
+
+  const routeHazardHits = useMemo(() => {
+    if (!activeRoute?.coordinates?.length || !hazards.length) return [];
+    return findHazardsOnRoute(activeRoute.coordinates, hazards);
+  }, [activeRoute, hazards]);
+
+  const serializedHazards = useMemo<SerializedHazardPayload[]>(
+    () =>
+      hazards.map((h) => ({
+        id: h.id,
+        hazardType: h.hazardType,
+        severity: h.severity,
+        title: h.title,
+        centerLat: h.centerLat,
+        centerLng: h.centerLng,
+        radiusMeters: h.radiusMeters,
+        polygonCoords: h.polygonCoords,
+        verified: h.verified,
+        reportCount: h.reportCount,
+        source: h.source,
+      })),
+    [hazards]
+  );
+
   const mapStatePayload = useMemo<MapStatePayload>(() => {
     const u = liveUserStateRef.current;
     return {
@@ -3506,7 +3882,11 @@ export const MapExplorer: React.FC<MapExplorerProps> = React.memo(({
       searchRadiusMeters: u.searchRadiusMeters,
       focusHcmcOnly,
       sites: serializedSites,
+      restaurants: restaurantMarkers,
       showRestaurants: showRestaurantsOnMap,
+      showTraffic: showTrafficLayer,
+      showHazards: showHazardsLayer,
+      hazards: serializedHazards,
       route:
         activeRoute && activeRoute.coordinates.length > 0
           ? {
@@ -3525,7 +3905,11 @@ export const MapExplorer: React.FC<MapExplorerProps> = React.memo(({
     selectedLanguage,
     focusHcmcOnly,
     serializedSites,
+    restaurantMarkers,
     showRestaurantsOnMap,
+    showTrafficLayer,
+    showHazardsLayer,
+    serializedHazards,
     activeRoute,
     travelMode,
   ]);
@@ -3633,22 +4017,34 @@ export const MapExplorer: React.FC<MapExplorerProps> = React.memo(({
             setShowStyleMenu(false);
             setTappedPlace(null);
             setFocusedRestaurant(null);
+            setFocusedHazard(null);
             setFocusedSite(matched);
             onPinSelectSite?.(matched);
           }
           break;
         }
+        case 'HAZARD_CLICK': {
+          const matchedHazard = hazards.find((h) => h.id === msg.hazardId);
+          if (matchedHazard) {
+            setShowStyleMenu(false);
+            setTappedPlace(null);
+            setFocusedSite(null);
+            setFocusedRestaurant(null);
+            setFocusedHazard(matchedHazard);
+          }
+          break;
+        }
         case 'RESTAURANT_CLICK': {
-          const parentSite = sites.find((s) => s.id === msg.siteId);
-          const restaurant = parentSite?.nearbyRestaurants.find(
-            (r) => r.id === msg.restaurantId
+          const entry = restaurantEntries.find(({ parentSite, restaurant }) =>
+            parentSite.id === msg.siteId && restaurant.id === msg.restaurantId
           );
-          if (parentSite && restaurant) {
+          if (entry) {
             setShowStyleMenu(false);
             setTappedPlace(null);
             setFocusedSite(null);
             onPinSelectSite?.(null);
-            setFocusedRestaurant({ restaurant, parentSite });
+            setFocusedHazard(null);
+            setFocusedRestaurant(entry);
           }
           break;
         }
@@ -3657,6 +4053,7 @@ export const MapExplorer: React.FC<MapExplorerProps> = React.memo(({
           setFocusedSite(null);
           onPinSelectSite?.(null);
           setFocusedRestaurant(null);
+          setFocusedHazard(null);
           if (msg.placeName) {
             setTappedPlace({
               name: msg.placeName,
@@ -3684,7 +4081,7 @@ export const MapExplorer: React.FC<MapExplorerProps> = React.memo(({
           break;
       }
     },
-    [mapId, sites, onMoveUserLocation, onPinSelectSite]
+    [mapId, sites, restaurantEntries, setFocusedRestaurant, hazards, onMoveUserLocation, onPinSelectSite]
   );
 
   useEffect(() => {
@@ -3924,8 +4321,10 @@ export const MapExplorer: React.FC<MapExplorerProps> = React.memo(({
         )}
       </View>
 
-      {/* Top-Left Tapped Place Indicator Only (Scope & Lighting moved cleanly into Layers popover) */}
-      {tappedPlace && !activeRoute && !focusedSite && !focusedRestaurant && (
+      {/* Top-Left Tapped Place Indicator & Live Route Hazard Warnings */}
+      {((tappedPlace && !activeRoute && !focusedSite && !focusedRestaurant && !focusedHazard) ||
+        routeHazardHits.length > 0 ||
+        Boolean(hazardToast)) && (
         <View
           style={[
             styles.topLeftPlaceWrap,
@@ -3938,18 +4337,53 @@ export const MapExplorer: React.FC<MapExplorerProps> = React.memo(({
           ]}
           pointerEvents="box-none"
         >
-          <View style={styles.tappedPlacePill}>
-            <MapPin size={13} color={COLORS.gpsBlue} />
-            <Text style={styles.tappedPlaceText} numberOfLines={1}>
-              {tappedPlace.name}
-            </Text>
+          {tappedPlace && !activeRoute && !focusedSite && !focusedRestaurant && !focusedHazard && (
+            <View style={styles.tappedPlacePill}>
+              <MapPin size={13} color={COLORS.gpsBlue} />
+              <Text style={styles.tappedPlaceText} numberOfLines={1}>
+                {tappedPlace.name}
+              </Text>
+              <TouchableOpacity
+                onPress={() => setTappedPlace(null)}
+                hitSlop={{ top: 6, right: 6, bottom: 6, left: 6 }}
+              >
+                <X size={13} color={COLORS.inkMuted} />
+              </TouchableOpacity>
+            </View>
+          )}
+
+          {routeHazardHits.length > 0 && (
             <TouchableOpacity
-              onPress={() => setTappedPlace(null)}
-              hitSlop={{ top: 6, right: 6, bottom: 6, left: 6 }}
+              activeOpacity={0.88}
+              onPress={() => {
+                const first = routeHazardHits[0];
+                setFocusedHazard(first);
+                sendToMap({
+                  type: 'CMD',
+                  command: {
+                    type: 'FLY_TO',
+                    lat: first.centerLat,
+                    lng: first.centerLng,
+                    zoom: 15.2,
+                  },
+                });
+              }}
+              style={styles.routeHazardAlertPill}
             >
-              <X size={13} color={COLORS.inkMuted} />
+              <AlertTriangle size={14} color="#B91C1C" />
+              <Text style={styles.routeHazardAlertText} numberOfLines={2}>
+                Cảnh báo tuyến đi qua {routeHazardHits.length} vùng:{' '}
+                {routeHazardHits[0].title}
+              </Text>
             </TouchableOpacity>
-          </View>
+          )}
+
+          {hazardToast && (
+            <View style={styles.hazardToastPill}>
+              <Check size={13} color={COLORS.visited} />
+              <Text style={styles.hazardToastText}>{hazardToast}</Text>
+            </View>
+          )}
         </View>
       )}
 
@@ -4143,6 +4577,109 @@ export const MapExplorer: React.FC<MapExplorerProps> = React.memo(({
             )}
 
             <View style={styles.popoverDivider} />
+            <View style={styles.stylePopoverHeader}>
+              <ShieldAlert size={12} color={COLORS.inkMuted} />
+              <Text style={styles.stylePopoverTitle}>
+                Giao thông &amp; Ngập lụt
+              </Text>
+            </View>
+            {isMapboxActive && (
+              <TouchableOpacity
+                activeOpacity={0.8}
+                onPress={() => setShowTrafficLayer((prev) => !prev)}
+                style={[
+                  styles.styleOptionRow,
+                  showTrafficLayer && styles.styleOptionRowActive,
+                ]}
+              >
+                <Text
+                  style={[
+                    styles.styleOptionText,
+                    showTrafficLayer && styles.styleOptionTextActive,
+                  ]}
+                >
+                  Giao thông trực tiếp
+                </Text>
+                {showTrafficLayer && <Check size={14} color={COLORS.accent} />}
+              </TouchableOpacity>
+            )}
+            {isMapboxActive && showTrafficLayer && (
+              <View style={styles.trafficLegendRow}>
+                <View style={styles.trafficLegendItem}>
+                  <View style={[styles.trafficDot, { backgroundColor: '#22C55E' }]} />
+                  <Text style={styles.trafficLegendText}>Thông</Text>
+                </View>
+                <View style={styles.trafficLegendItem}>
+                  <View style={[styles.trafficDot, { backgroundColor: '#F59E0B' }]} />
+                  <Text style={styles.trafficLegendText}>Đông</Text>
+                </View>
+                <View style={styles.trafficLegendItem}>
+                  <View style={[styles.trafficDot, { backgroundColor: '#EF4444' }]} />
+                  <Text style={styles.trafficLegendText}>Kẹt</Text>
+                </View>
+                <View style={styles.trafficLegendItem}>
+                  <View style={[styles.trafficDot, { backgroundColor: '#991B1B' }]} />
+                  <Text style={styles.trafficLegendText}>Tắc</Text>
+                </View>
+              </View>
+            )}
+            <TouchableOpacity
+              activeOpacity={0.8}
+              onPress={() => setShowHazardsLayer((prev) => !prev)}
+              style={[
+                styles.styleOptionRow,
+                showHazardsLayer && styles.styleOptionRowActive,
+              ]}
+            >
+              <Text
+                style={[
+                  styles.styleOptionText,
+                  showHazardsLayer && styles.styleOptionTextActive,
+                ]}
+              >
+                Ngập &amp; Cảnh báo ({hazards.length})
+              </Text>
+              {showHazardsLayer && <Check size={14} color={COLORS.accent} />}
+            </TouchableOpacity>
+            <TouchableOpacity
+              activeOpacity={0.8}
+              onPress={() => {
+                setPreviewFloodRiskZones((prev) => !prev);
+                setShowHazardsLayer(true);
+              }}
+              style={[
+                styles.styleOptionRow,
+                previewFloodRiskZones && styles.styleOptionRowActive,
+              ]}
+            >
+              <Text
+                style={[
+                  styles.styleOptionText,
+                  previewFloodRiskZones && styles.styleOptionTextActive,
+                ]}
+              >
+                15 điểm trũng dễ ngập
+              </Text>
+              {previewFloodRiskZones && (
+                <Check size={14} color={COLORS.accent} />
+              )}
+            </TouchableOpacity>
+            <TouchableOpacity
+              activeOpacity={0.8}
+              disabled={isRefreshingHazards}
+              onPress={() => void refreshMapHazards(true)}
+              style={styles.styleOptionRow}
+            >
+              <Text style={styles.styleOptionText}>
+                {isRefreshingHazards
+                  ? 'Đang đồng bộ realtime…'
+                  : 'Cập nhật realtime ngay'}
+              </Text>
+              {isRefreshingHazards && (
+                <ActivityIndicator size="small" color={COLORS.accent} />
+              )}
+            </TouchableOpacity>
+            <View style={styles.popoverDivider} />
             <TouchableOpacity
               activeOpacity={0.8}
               onPress={handleOpenTokenModal}
@@ -4303,7 +4840,7 @@ export const MapExplorer: React.FC<MapExplorerProps> = React.memo(({
       {/* Focused Restaurant Quick Card */}
       {focusedRestaurant && !activeRoute && !isRoutingLoading && (
         <View style={styles.bottomCardWrap} pointerEvents="box-none">
-          <View style={styles.previewCard}>
+          <View style={[styles.previewCard, { maxWidth: 404 }]}>
             <View style={styles.previewTopMeta}>
               <View style={{ flex: 1 }}>
                 <View style={styles.previewTagRow}>
@@ -4348,9 +4885,12 @@ export const MapExplorer: React.FC<MapExplorerProps> = React.memo(({
               </Text>
             </View>
 
-            <Text style={styles.restaurantDishes} numberOfLines={1}>
-              {focusedRestaurant.restaurant.address ||
-                focusedRestaurant.restaurant.specialtyDishes.join(' · ')}
+            <Text style={styles.restaurantDishes} numberOfLines={2}>
+              {focusedRestaurant.restaurant.address}
+            </Text>
+            <Text style={styles.restaurantDishes} numberOfLines={2}>
+              {[focusedRestaurant.restaurant.openHours, ...focusedRestaurant.restaurant.specialtyDishes]
+                .filter(Boolean).join(' · ')}
             </Text>
 
             <TouchableOpacity
@@ -4364,7 +4904,9 @@ export const MapExplorer: React.FC<MapExplorerProps> = React.memo(({
               style={[styles.btnAccent, { marginTop: SPACING.sm, paddingVertical: 10 }]}
             >
               <Navigation size={14} color={COLORS.onAccent} />
-              <Text style={styles.btnAccentText}>Chỉ đường đi bộ tới quán</Text>
+              <Text style={styles.btnAccentText}>
+                {MAP_UI_COPY[selectedLanguage].directions}
+              </Text>
             </TouchableOpacity>
           </View>
         </View>
@@ -4555,6 +5097,80 @@ export const MapExplorer: React.FC<MapExplorerProps> = React.memo(({
                 )}
               </View>
             )}
+          </View>
+        </View>
+      )}
+
+      {/* Focused Hazard Detail Bottom Card (Flood · Traffic · Storm · Road Closure) */}
+      {focusedHazard && !isRoutingLoading && (
+        <View style={styles.bottomCardWrap} pointerEvents="box-none">
+          <View style={styles.hazardDetailCard}>
+            <View style={styles.hazardDetailHeader}>
+              <View
+                style={[
+                  styles.hazardTypeIconBadge,
+                  {
+                    backgroundColor:
+                      HAZARD_TYPE_META[focusedHazard.hazardType].color,
+                  },
+                ]}
+              >
+                {focusedHazard.hazardType === 'flood' ? (
+                  <Waves size={16} color={COLORS.white} />
+                ) : focusedHazard.hazardType === 'storm' ? (
+                  <CloudRain size={16} color={COLORS.white} />
+                ) : (
+                  <AlertTriangle size={16} color={COLORS.white} />
+                )}
+              </View>
+              <View style={{ flex: 1 }}>
+                <Text style={styles.hazardDetailTitle} numberOfLines={2}>
+                  {focusedHazard.title}
+                </Text>
+                <View style={styles.hazardMetaPillRow}>
+                  <View
+                    style={[
+                      styles.hazardSeverityBadge,
+                      {
+                        backgroundColor:
+                          HAZARD_SEVERITY_META[focusedHazard.severity].bg,
+                      },
+                    ]}
+                  >
+                    <Text
+                      style={[
+                        styles.hazardSeverityText,
+                        {
+                          color:
+                            HAZARD_SEVERITY_META[focusedHazard.severity].color,
+                        },
+                      ]}
+                    >
+                      {HAZARD_SEVERITY_META[focusedHazard.severity].label}
+                    </Text>
+                  </View>
+                  <Text style={styles.hazardSourceTag}>
+                    {HAZARD_SOURCE_LABELS[focusedHazard.source] ||
+                      'Nguồn realtime'}
+                  </Text>
+                </View>
+              </View>
+              <TouchableOpacity
+                onPress={() => setFocusedHazard(null)}
+                style={styles.closeIconBtn}
+              >
+                <X size={16} color={COLORS.inkMuted} />
+              </TouchableOpacity>
+            </View>
+            {Boolean(focusedHazard.description) && (
+              <Text style={styles.hazardDetailDesc}>
+                {focusedHazard.description}
+              </Text>
+            )}
+            <Text style={styles.hazardDetailFoot}>
+              Bán kính ảnh hưởng: ~{focusedHazard.radiusMeters}m · Vùng:{' '}
+              {focusedHazard.zonePath}
+            </Text>
           </View>
         </View>
       )}
@@ -5511,6 +6127,151 @@ const styles = StyleSheet.create({
   },
   travelModeChipTextActive: {
     color: COLORS.onAccent,
+    fontWeight: '700',
+  },
+  routeHazardAlertPill: {
+    marginTop: 6,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    maxWidth: 280,
+    backgroundColor: '#FEF2F2',
+    borderWidth: 1,
+    borderColor: '#FCA5A5',
+    borderRadius: RADII.lg,
+    paddingHorizontal: 10,
+    paddingVertical: 7,
+    ...SHADOWS.floating,
+  },
+  routeHazardAlertText: {
+    flex: 1,
+    fontSize: 11.5,
+    fontWeight: '700',
+    color: '#991B1B',
+  },
+  hazardToastPill: {
+    marginTop: 6,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    backgroundColor: COLORS.surface,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    borderRadius: RADII.pill,
+    paddingHorizontal: 11,
+    paddingVertical: 6,
+    ...SHADOWS.floating,
+  },
+  hazardToastText: {
+    fontSize: 11.5,
+    fontWeight: '600',
+    color: COLORS.ink,
+  },
+  trafficLegendRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    gap: 6,
+  },
+  trafficLegendItem: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 3,
+  },
+  trafficDot: {
+    width: 7,
+    height: 7,
+    borderRadius: 4,
+  },
+  trafficLegendText: {
+    fontSize: 10,
+    fontWeight: '600',
+    color: COLORS.inkMuted,
+  },
+  hazardDetailCard: {
+    width: '100%',
+    maxWidth: 440,
+    backgroundColor: COLORS.surface,
+    borderRadius: RADII.xl,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    padding: 14,
+    gap: 8,
+    ...SHADOWS.floating,
+  },
+  hazardDetailHeader: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 10,
+  },
+  hazardTypeIconBadge: {
+    width: 34,
+    height: 34,
+    borderRadius: RADII.md,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  hazardDetailTitle: {
+    fontSize: 14,
+    fontWeight: '700',
+    color: COLORS.ink,
+  },
+  hazardMetaPillRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    flexWrap: 'wrap',
+    gap: 6,
+    marginTop: 4,
+  },
+  hazardSeverityBadge: {
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+    borderRadius: RADII.pill,
+  },
+  hazardSeverityText: {
+    fontSize: 10.5,
+    fontWeight: '700',
+  },
+  hazardSourceTag: {
+    fontSize: 11,
+    color: COLORS.inkSecondary,
+    fontWeight: '500',
+  },
+  hazardDetailDesc: {
+    fontSize: 12.5,
+    lineHeight: 18,
+    color: COLORS.inkSecondary,
+  },
+  hazardDetailFoot: {
+    fontSize: 11,
+    color: COLORS.inkMuted,
+  },
+  hazardChipWrap: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 7,
+  },
+  hazardReportChip: {
+    paddingHorizontal: 11,
+    paddingVertical: 7,
+    borderRadius: RADII.pill,
+    backgroundColor: COLORS.bg,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+  },
+  hazardSevChipActive: {
+    backgroundColor: COLORS.ink,
+    borderColor: COLORS.ink,
+  },
+  hazardReportChipText: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: COLORS.inkSecondary,
+  },
+  hazardReportChipTextActive: {
+    color: COLORS.white,
     fontWeight: '700',
   },
 });

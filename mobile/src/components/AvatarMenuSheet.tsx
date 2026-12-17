@@ -11,6 +11,7 @@ import {
   View,
 } from 'react-native';
 import {
+  CalendarDays,
   ChevronRight,
   CloudSun,
   Footprints,
@@ -35,6 +36,7 @@ export interface AvatarMenuSheetProps {
   authState: AuthSessionState;
   isAdminPreviewMode: boolean;
   visitedCount: number;
+  savedItinerariesCount?: number;
   totalSitesCount: number;
   selectedLanguage: SupportedLanguage;
   onSelectLanguage: (lang: SupportedLanguage) => void;
@@ -46,6 +48,7 @@ export interface AvatarMenuSheetProps {
   onClose: () => void;
   onOpenAuthModal: () => void;
   onReturnToAdminStudio: () => void;
+  onOpenItineraryModal?: () => void;
   onOpenJourneyModal: () => void;
   onOpenRankingModal: () => void;
   onOpenWeatherSheet: () => void;
@@ -57,6 +60,7 @@ interface AvatarMenuCopy {
   signInSub: string;
   memberFallback: string;
   returnAdmin: string;
+  itineraryTitle: string;
   journeyTitle: string;
   rankingTitle: string;
   languageTitle: string;
@@ -73,6 +77,7 @@ const AVATAR_MENU_COPY: Record<SupportedLanguage, AvatarMenuCopy> = {
     signInSub: 'Lưu hành trình di sản của bạn',
     memberFallback: 'Thành viên DiGo',
     returnAdmin: 'Quay lại Admin Studio',
+    itineraryTitle: 'Lập lịch trình & Đã lưu',
     journeyTitle: 'Hành trình & Huy hiệu',
     rankingTitle: 'Bảng xếp hạng',
     languageTitle: 'Ngôn ngữ',
@@ -87,6 +92,7 @@ const AVATAR_MENU_COPY: Record<SupportedLanguage, AvatarMenuCopy> = {
     signInSub: 'Save your heritage journeys',
     memberFallback: 'DiGo Member',
     returnAdmin: 'Back to Admin Studio',
+    itineraryTitle: 'Plan & Saved Trips',
     journeyTitle: 'Journeys & Badges',
     rankingTitle: 'Leaderboard',
     languageTitle: 'Language',
@@ -101,6 +107,7 @@ const AVATAR_MENU_COPY: Record<SupportedLanguage, AvatarMenuCopy> = {
     signInSub: 'Enregistrez vos parcours patrimoniaux',
     memberFallback: 'Membre DiGo',
     returnAdmin: 'Retour à Admin Studio',
+    itineraryTitle: 'Itinéraires multi-jours',
     journeyTitle: 'Parcours & Badges',
     rankingTitle: 'Classement',
     languageTitle: 'Langue',
@@ -115,6 +122,7 @@ const AVATAR_MENU_COPY: Record<SupportedLanguage, AvatarMenuCopy> = {
     signInSub: '保存您的文化遗产之旅',
     memberFallback: 'DiGo 会员',
     returnAdmin: '返回管理后台',
+    itineraryTitle: '多日行程与收藏',
     journeyTitle: '足迹与徽章',
     rankingTitle: '排行榜',
     languageTitle: '语言',
@@ -129,6 +137,7 @@ const AVATAR_MENU_COPY: Record<SupportedLanguage, AvatarMenuCopy> = {
     signInSub: '遺産巡りの記録を保存',
     memberFallback: 'DiGo メンバー',
     returnAdmin: '管理スタジオへ戻る',
+    itineraryTitle: '複数日プラン＆保存済み',
     journeyTitle: '旅の記録とバッジ',
     rankingTitle: 'ランキング',
     languageTitle: '言語',
@@ -147,6 +156,7 @@ export const AvatarMenuSheet: React.FC<AvatarMenuSheetProps> = ({
   authState,
   isAdminPreviewMode,
   visitedCount,
+  savedItinerariesCount = 0,
   selectedLanguage,
   onSelectLanguage,
   autoProximityAlert,
@@ -155,6 +165,7 @@ export const AvatarMenuSheet: React.FC<AvatarMenuSheetProps> = ({
   onClose,
   onOpenAuthModal,
   onReturnToAdminStudio,
+  onOpenItineraryModal,
   onOpenJourneyModal,
   onOpenRankingModal,
   onOpenWeatherSheet,
@@ -177,6 +188,16 @@ export const AvatarMenuSheet: React.FC<AvatarMenuSheetProps> = ({
         .toUpperCase()
     : null;
 
+  const closeAndOpen = (action: () => void) => {
+    onClose();
+    if (Platform.OS === 'web') {
+      action();
+    } else {
+      // Avoid native iOS/Android Modal-to-Modal dismissal race
+      setTimeout(action, 180);
+    }
+  };
+
   const sheetContent = (
     <ScrollView
       showsVerticalScrollIndicator={false}
@@ -190,10 +211,7 @@ export const AvatarMenuSheet: React.FC<AvatarMenuSheetProps> = ({
       <View style={styles.accountHeaderRow}>
         <TouchableOpacity
           activeOpacity={0.75}
-          onPress={() => {
-            onClose();
-            onOpenAuthModal();
-          }}
+          onPress={() => closeAndOpen(onOpenAuthModal)}
           style={styles.accountTapArea}
         >
           <View
@@ -254,12 +272,29 @@ export const AvatarMenuSheet: React.FC<AvatarMenuSheetProps> = ({
       <View style={styles.hairline} />
 
       {/* Group 1: Personal Exploration (Flat Apple-style list rows) */}
+      {onOpenItineraryModal && (
+        <>
+          <TouchableOpacity
+            activeOpacity={0.72}
+            onPress={() => closeAndOpen(onOpenItineraryModal)}
+            style={styles.flatRow}
+          >
+            <CalendarDays size={18} color={COLORS.accent} strokeWidth={1.9} />
+            <Text style={styles.flatRowTitle}>{copy.itineraryTitle}</Text>
+            <View style={styles.flatRowRight}>
+              {savedItinerariesCount > 0 && (
+                <Text style={styles.flatRowValue}>{savedItinerariesCount}</Text>
+              )}
+              <ChevronRight size={16} color={COLORS.inkMuted} strokeWidth={2} />
+            </View>
+          </TouchableOpacity>
+          <View style={styles.insetHairline} />
+        </>
+      )}
+
       <TouchableOpacity
         activeOpacity={0.72}
-        onPress={() => {
-          onClose();
-          onOpenJourneyModal();
-        }}
+        onPress={() => closeAndOpen(onOpenJourneyModal)}
         style={styles.flatRow}
       >
         <Footprints size={18} color={COLORS.ink} strokeWidth={1.85} />
@@ -276,10 +311,7 @@ export const AvatarMenuSheet: React.FC<AvatarMenuSheetProps> = ({
 
       <TouchableOpacity
         activeOpacity={0.72}
-        onPress={() => {
-          onClose();
-          onOpenRankingModal();
-        }}
+        onPress={() => closeAndOpen(onOpenRankingModal)}
         style={styles.flatRow}
       >
         <Trophy size={18} color={COLORS.ink} strokeWidth={1.85} />
@@ -345,10 +377,7 @@ export const AvatarMenuSheet: React.FC<AvatarMenuSheetProps> = ({
       {/* Live Weather Row */}
       <TouchableOpacity
         activeOpacity={0.72}
-        onPress={() => {
-          onClose();
-          onOpenWeatherSheet();
-        }}
+        onPress={() => closeAndOpen(onOpenWeatherSheet)}
         style={styles.flatRow}
       >
         <CloudSun size={18} color={COLORS.ink} strokeWidth={1.85} />

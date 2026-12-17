@@ -65,6 +65,8 @@ export interface NearbyRestaurant {
   source?: 'curated' | 'overture';
   overtureId?: string;
   confidence?: number;
+  mealSlots?: MealSlot[];
+  priceTier?: PriceTier;
 }
 
 export type HeritageCategory =
@@ -73,6 +75,58 @@ export type HeritageCategory =
   | 'museum'
   | 'monument'
   | 'ancient_town';
+
+export type GeoZoneLevel = 'country' | 'destination' | 'zone';
+export type GeoAccessType = 'mainland' | 'island' | 'mountain';
+export type SpaceType = 'indoor' | 'semi_indoor' | 'outdoor';
+export type BestTimeSlot = 'morning' | 'midday' | 'afternoon' | 'sunset' | 'evening';
+export type ExperienceTag =
+  | 'history'
+  | 'architecture'
+  | 'museum'
+  | 'spiritual'
+  | 'beach_island'
+  | 'nature_eco'
+  | 'photo_checkin'
+  | 'local_life'
+  | 'nightlife';
+export type OpeningPreset =
+  | 'museum_split'
+  | 'daytime'
+  | 'temple'
+  | 'always_open'
+  | 'evening_only'
+  | 'custom';
+export type BudgetTier = 'free' | 'low' | 'medium' | 'high';
+export type MealSlot = 'breakfast' | 'lunch' | 'cafe' | 'dinner';
+export type PriceTier = 'budget' | 'moderate' | 'upscale';
+
+export interface GeoZoneNode {
+  id: string;
+  parentId: string | null;
+  path: string;
+  level: GeoZoneLevel;
+  labelVi: string;
+  labelEn: string;
+  accessType: GeoAccessType;
+  center: [number, number];
+}
+
+export interface SiteTourMeta {
+  destinationId: string;
+  zoneId: string;
+  zonePath: string;
+  zoneLabelVi: string;
+  accessType: GeoAccessType;
+  spaceType: SpaceType;
+  bestTimeSlots: BestTimeSlot[];
+  experienceTags: ExperienceTag[];
+  openingPreset: OpeningPreset;
+  openingWindows: [number, number][];
+  recommendedVisitMinutes: number;
+  ticketVnd: number;
+  budgetTier: BudgetTier;
+}
 
 export interface HeritageSite {
   id: string;
@@ -91,6 +145,8 @@ export interface HeritageSite {
   translations: Record<SupportedLanguage, LocalizedContent>;
   mediaGallery: DocumentaryMedia[];
   nearbyRestaurants: NearbyRestaurant[];
+  /** Bộ nhãn chuẩn hóa cho Thuật toán Lập Lộ Trình & Biên tập viên */
+  tourMeta?: SiteTourMeta;
 }
 
 export interface CapturedPhoto {

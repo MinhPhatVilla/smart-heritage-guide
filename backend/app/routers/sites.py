@@ -2,13 +2,15 @@
 
 from __future__ import annotations
 
+import time
 from typing import Optional
 
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
+from app.core.config import settings
 from app.core.database import get_db
 from app.models.entities import HeritageSite, Restaurant, VisitedJourney
 from app.schemas.dto import (
@@ -27,6 +29,15 @@ from app.services.geo_service import (
 )
 
 router = APIRouter(prefix="/sites", tags=["Heritage Sites"])
+
+_SITES_LIST_CACHE: dict[str, object] = {"expires": 0.0, "payload": None}
+_SITES_CACHE_TTL_SECONDS = 60.0
+
+
+def invalidate_sites_cache() -> None:
+    """Clear in-memory sites catalog cache immediately after any Admin CRUD change."""
+    _SITES_LIST_CACHE["expires"] = 0.0
+    _SITES_LIST_CACHE["payload"] = None
 
 
 def _serialize_restaurant(
@@ -126,9 +137,30 @@ async def list_sites(
     district: Optional[str] = Query(default=None),
     q: Optional[str] = Query(default=None, description="Từ khóa tìm kiếm tên, mô tả, quận"),
     lang: SupportedLanguage = Query(default="vi"),
+    response: Response = None,  # type: ignore[assignment]
     db: AsyncSession = Depends(get_db),
 ) -> HeritageSiteListResponse:
     """List heritage sites with spatial filtering, category/district filtering, and keyword search."""
+    is_default_query = (
+        lat is None
+        and lng is None
+        and radius_m is None
+        and not category
+        and not district
+        and not q
+    )
+    if response is not None and is_default_query:
+        response.headers["Cache-Control"] = "public, max-age=30"
+
+    now_mono = time.monotonic()
+    cached_payload = _SITES_LIST_CACHE.get("payload")
+    if (
+        is_default_query
+        and settings.is_postgres
+        and isinstance(cached_payload, HeritageSiteListResponse)
+        and now_mono < float(_SITES_LIST_CACHE.get("expires", 0.0))
+    ):
+        return cached_payload
     deleted_rows = (
         await db.execute(select(HeritageSite.id).where(HeritageSite.is_deleted.is_(True)))
     ).scalars().all()
@@ -170,7 +202,11 @@ async def list_sites(
         sites.sort(key=lambda s: (-float(s.rating), -int(s.review_count), s.id))
         items = [_serialize_site(site) for site in sites]
 
-    return HeritageSiteListResponse(total=len(items), items=items, deleted_ids=deleted_ids)
+    result = HeritageSiteListResponse(total=len(items), items=items, deleted_ids=deleted_ids)
+    if is_default_query and settings.is_postgres:
+        _SITES_LIST_CACHE["payload"] = result
+        _SITES_LIST_CACHE["expires"] = now_mono + _SITES_CACHE_TTL_SECONDS
+    return result
 
 
 @router.get(

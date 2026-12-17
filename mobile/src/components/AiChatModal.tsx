@@ -2,6 +2,7 @@ import { Text, TextInput } from './Typography';
 import React, { useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
+  Alert,
   Animated,
   Keyboard,
   KeyboardAvoidingView,
@@ -39,11 +40,15 @@ import {
   getOfflineAiChatFallbackMessage,
   sendAiChatMessage,
 } from '../services/aiService';
+import { answerLocal } from '../services/localHeritageChat';
+import { gemma } from '../services/gemma';
+import { OfflineGuideBar } from './OfflineGuideBar';
 import { useSheetDragGesture } from '../hooks/useSheetDragGesture';
 import { COLORS, RADII, SHADOWS } from '../theme';
 
 export interface AiChatModalProps {
   visible: boolean;
+  sites: HeritageSite[];
   selectedLanguage: SupportedLanguage;
   onLanguageChange: (lang: SupportedLanguage) => void;
   contextSite?: HeritageSite | null;
@@ -57,7 +62,7 @@ interface ChatBubbleItem {
   role: 'user' | 'assistant';
   content: string;
   citations?: ChatCitation[];
-  mode?: 'gemini' | 'fallback' | 'offline';
+  mode?: 'ollama' | 'gemini' | 'fallback' | 'offline' | 'gemma' | 'catalog';
 }
 
 interface QuickPromptItem {
@@ -368,6 +373,7 @@ function renderPromptIcon(icon: QuickPromptItem['icon']) {
 
 export const AiChatModal: React.FC<AiChatModalProps> = ({
   visible,
+  sites,
   selectedLanguage,
   onLanguageChange,
   contextSite,
@@ -383,6 +389,20 @@ export const AiChatModal: React.FC<AiChatModalProps> = ({
   const [scopedSite, setScopedSite] = useState<HeritageSite | null>(
     contextSite ?? null
   );
+  const [localEnabled, setLocalEnabled] = useState(false);
+  const [installed, setInstalled] = useState(false);
+  const canUseLocal = Platform.OS === 'android' && selectedLanguage === 'vi';
+  const localOnly = canUseLocal && localEnabled;
+  const session = useRef(0);
+  useEffect(() => {
+    if (!visible || !gemma) return;
+    let current = true;
+    gemma.isInstalled().then(value => {
+      if (current) setInstalled(value);
+    }).catch(() => { if (current) setInstalled(false); });
+    return () => { current = false; };
+  }, [visible]);
+
   const [inputText, setInputText] = useState<string>('');
   const [isSending, setIsSending] = useState<boolean>(false);
   const [messages, setMessages] = useState<ChatBubbleItem[]>([]);
@@ -445,17 +465,25 @@ export const AiChatModal: React.FC<AiChatModalProps> = ({
   }, [visible, contextSite]);
 
   useEffect(() => {
-    if (!visible) return;
+    session.current++;
+    setIsSending(false);
     setMessages([]);
     setFollowUpQuestions([]);
-  }, [visible, scopedSite?.id]);
+  }, [visible, scopedSite?.id, localOnly]);
 
-  const quickPrompts = getQuickPrompts(selectedLanguage, scopedSiteName);
+  const quickPrompts: QuickPromptItem[] = localOnly && !scopedSiteName
+    ? [
+        { icon: 'landmark', label: 'Lịch sử Dinh Độc Lập', query: 'Dinh Độc Lập có lịch sử như thế nào?' },
+        { icon: 'clock', label: 'Giờ mở cửa Bảo tàng Chứng tích Chiến tranh', query: 'Bảo tàng Chứng tích Chiến tranh mở cửa mấy giờ?' },
+        { icon: 'food', label: 'Quán ăn gần Chợ Bến Thành', query: 'Quanh Chợ Bến Thành có quán ăn nào?' },
+      ]
+    : getQuickPrompts(selectedLanguage, scopedSiteName);
 
   const handleSend = async (overrideQuestion?: string) => {
     const question = (overrideQuestion ?? inputText).trim();
     if (!question || isSending) return;
 
+    const turn = session.current;
     const userMsg: ChatBubbleItem = {
       id: `user-${Date.now()}`,
       role: 'user',
@@ -474,39 +502,49 @@ export const AiChatModal: React.FC<AiChatModalProps> = ({
       scrollRef.current?.scrollToEnd({ animated: true });
     }, 60);
 
-    const res = await sendAiChatMessage({
-      question,
-      language: selectedLanguage,
-      site_id: scopedSite?.id ?? null,
-      lat: userLocation[0],
-      lng: userLocation[1],
-      history,
-    });
+    try {
+      const res = localOnly ? null : await sendAiChatMessage({
+        question,
+        language: selectedLanguage,
+        site_id: scopedSite?.id ?? null,
+        lat: userLocation[0],
+        lng: userLocation[1],
+        history,
+      });
+      if (turn !== session.current) return;
 
-    setIsSending(false);
-
-    if (res.ok) {
-      const botMsg: ChatBubbleItem = {
-        id: `bot-${Date.now()}`,
-        role: 'assistant',
-        content: res.data.answer,
-        citations: res.data.citations,
-        mode: res.data.mode,
-      };
-      setMessages((prev) => [...prev, botMsg]);
-      if (res.data.suggested_questions?.length) {
-        setFollowUpQuestions(res.data.suggested_questions.slice(0, 3));
+      let reply: ChatBubbleItem;
+      const id = 'bot-' + Date.now();
+      if (res?.ok) {
+        reply = { id, role: 'assistant', content: res.data.answer,
+          citations: res.data.citations, mode: res.data.mode };
+        setFollowUpQuestions(res.data.suggested_questions?.slice(0, 3) ?? []);
+      } else if (localOnly || (canUseLocal && res?.isOffline)) {
+        const previous = [...messages].reverse().find(m => m.citations?.length === 1);
+        const result = await answerLocal(
+          question, sites, previous?.citations?.[0].site_id ?? scopedSite?.id,
+          installed ? gemma?.generate.bind(gemma) : undefined
+        );
+        if (turn !== session.current) return;
+        reply = { id, role: 'assistant', mode: result.mode, citations: result.citations,
+          content: result.generationFailed
+            ? 'Gemma chưa chạy được. Đây là tư liệu trong danh mục.\n\n' + result.answer
+            : result.answer };
+        setFollowUpQuestions([]);
+      } else {
+        reply = { id, role: 'assistant', mode: 'offline',
+          content: !res || res.isOffline ? getOfflineAiChatFallbackMessage(selectedLanguage) : res.error };
       }
-    } else {
-      const fallbackMsg: ChatBubbleItem = {
-        id: `offline-${Date.now()}`,
-        role: 'assistant',
-        content: res.isOffline
-          ? getOfflineAiChatFallbackMessage(selectedLanguage)
-          : res.error,
-        mode: 'offline',
-      };
-      setMessages((prev) => [...prev, fallbackMsg]);
+      setMessages(prev => [...prev, reply]);
+    } catch {
+      if (turn !== session.current) return;
+      setMessages(prev => [...prev, {
+        id: 'error-' + Date.now(), role: 'assistant', mode: 'offline',
+        content: localOnly ? 'Không thể đọc danh mục trên máy. Hãy thử lại.' :
+          getOfflineAiChatFallbackMessage(selectedLanguage),
+      }]);
+    } finally {
+      if (turn === session.current) setIsSending(false);
     }
 
     setTimeout(() => {
@@ -583,7 +621,9 @@ export const AiChatModal: React.FC<AiChatModalProps> = ({
 
             <View style={styles.headerRight}>
               <TouchableOpacity
-                onPress={handleCycleLanguage}
+                onPress={localOnly ? () => {
+                  Alert.alert('Tra cứu tiếng Việt', 'Tắt tra cứu ngoại tuyến để chuyển ngôn ngữ và sử dụng máy chủ.');
+                } : handleCycleLanguage}
                 style={styles.langCycleBtn}
                 accessibilityLabel={copy.switchLangA11y}
                 activeOpacity={0.75}
@@ -604,6 +644,11 @@ export const AiChatModal: React.FC<AiChatModalProps> = ({
             </View>
           </View>
 
+          {canUseLocal && (
+            <OfflineGuideBar enabled={localOnly} installed={installed} busy={isSending}
+              onEnable={setLocalEnabled} onInstall={setInstalled} />
+          )}
+
           {/* Body: Centered Apple/ChatGPT Empty State OR Active Conversation */}
           {isEmptyState ? (
             <ScrollView
@@ -620,7 +665,9 @@ export const AiChatModal: React.FC<AiChatModalProps> = ({
                   {scopedSiteName || copy.emptyGlobalHeadline}
                 </Text>
                 <Text style={styles.emptyBody}>
-                  {scopedSiteName ? copy.emptySiteBody : copy.emptyGlobalBody}
+                  {localOnly && !scopedSiteName
+                    ? 'Nhập tên địa điểm để hỏi về lịch sử, kiến trúc, giờ mở cửa hoặc quán ăn.'
+                    : scopedSiteName ? copy.emptySiteBody : copy.emptyGlobalBody}
                 </Text>
               </View>
 
@@ -672,7 +719,14 @@ export const AiChatModal: React.FC<AiChatModalProps> = ({
                           isUser ? styles.bubbleUser : styles.bubbleBot,
                         ]}
                       >
-                        {!isUser && msg.mode === 'offline' && (
+                        {!isUser && selectedLanguage === 'vi' && (msg.mode === 'ollama' || msg.mode === 'fallback') && (
+                          <Text style={styles.sourceTag}>
+                            {msg.citations?.length
+                              ? (msg.mode === 'ollama' ? 'Ollama · Tư liệu DiGo' : 'Tra cứu danh mục DiGo')
+                              : (msg.mode === 'ollama' ? 'Ollama · Trò chuyện' : 'DiGo')}
+                          </Text>
+                        )}
+                        {!isUser && (msg.mode === 'offline' || msg.mode === 'gemma' || msg.mode === 'catalog') && (
                           <View style={styles.offlineTag}>
                             <WifiOff
                               size={11}
@@ -680,7 +734,8 @@ export const AiChatModal: React.FC<AiChatModalProps> = ({
                               strokeWidth={2}
                             />
                             <Text style={styles.offlineTagText}>
-                              {copy.offlineBadge}
+                              {msg.mode === 'gemma' ? 'Gemma 3 · Trên máy'
+                                : msg.mode === 'catalog' ? 'Danh mục trên máy' : copy.offlineBadge}
                             </Text>
                           </View>
                         )}
@@ -1071,6 +1126,11 @@ const styles = StyleSheet.create({
   bubbleBot: {
     backgroundColor: COLORS.bg,
     borderBottomLeftRadius: 5,
+  },
+  sourceTag: {
+    fontSize: 11,
+    fontWeight: '600',
+    color: COLORS.accentDeep,
   },
   offlineTag: {
     flexDirection: 'row',

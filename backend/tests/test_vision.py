@@ -223,6 +223,7 @@ async def test_ai_router_all_four_endpoints_http(monkeypatch: pytest.MonkeyPatch
         assert r2.status_code == 200
         assert r2.json()["total_duration_minutes"] <= 120
 
+        monkeypatch.setattr(settings, "OLLAMA_ENABLED", False)
         r3 = client.post(
             "/api/v1/ai/chat",
             json={"question": "Dinh Độc Lập mở cửa mấy giờ?", "language": "vi", "site_id": "dinh-doc-lap"},

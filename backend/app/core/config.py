@@ -45,6 +45,17 @@ class Settings(BaseSettings):
     JWT_ALGORITHM: str = "HS256"
     JWT_EXPIRE_MINUTES: int = 10080  # 7 days
 
+    # Vietnamese chat uses the local Ollama server in development.
+    OLLAMA_ENABLED: bool | None = None
+    OLLAMA_BASE_URL: str = "http://127.0.0.1:11434"
+    OLLAMA_CHAT_MODEL: str = "qwen3.5:2b-q4_K_M"
+
+    @property
+    def use_ollama(self) -> bool:
+        if self.OLLAMA_ENABLED is not None:
+            return self.OLLAMA_ENABLED
+        return self.APP_ENV.lower() == "development"
+
     # Google Gemini API (optional — RAG & Vision provide smart fallbacks without it)
     GEMINI_API_KEY: str = ""
     GEMINI_CHAT_MODEL: str = "gemini-2.5-flash"
@@ -55,6 +66,10 @@ class Settings(BaseSettings):
     GOONG_API_KEY: str = ""
     OSRM_BASE_URL: str = "https://routing.openstreetmap.de/routed-foot"
     ROUTE_CACHE_TTL_DAYS: int = 7
+
+    # Real-time Map Hazards Feed (Open-Meteo + GDACS are free/no-key; TomTom optional free tier)
+    TOMTOM_API_KEY: str = ""
+    HAZARDS_CACHE_TTL_SECONDS: int = 300
 
     # CORS & Static Uploads
     CORS_ORIGINS: str = "*"

@@ -21,7 +21,7 @@ from app.models.entities import (
     Restaurant,
     VisitedJourney,
 )
-from app.routers.sites import _serialize_restaurant, _serialize_site
+from app.routers.sites import _serialize_restaurant, _serialize_site, invalidate_sites_cache
 from app.schemas.dto import (
     AdminAnalyticsResponse,
     AdminMediaUploadRequest,
@@ -154,6 +154,7 @@ async def create_site(
     await db.flush()
     await _reindex_site_knowledge_chunks(db, site.id)
     await db.commit()
+    invalidate_sites_cache()
 
     refreshed = (
         await db.execute(
@@ -198,6 +199,7 @@ async def update_site(
     await db.flush()
     await _reindex_site_knowledge_chunks(db, site.id)
     await db.commit()
+    invalidate_sites_cache()
 
     refreshed = (
         await db.execute(
@@ -232,6 +234,7 @@ async def delete_site(
         sa_delete(HeritageKnowledgeChunk).where(HeritageKnowledgeChunk.site_id == site_id)
     )
     await db.commit()
+    invalidate_sites_cache()
     return {"deleted": True, "soft_deleted": True, "site_id": site_id}
 
 
@@ -347,6 +350,7 @@ async def create_restaurant(
     await db.flush()
     await _reindex_site_knowledge_chunks(db, payload.site_id)
     await db.commit()
+    invalidate_sites_cache()
     await db.refresh(restaurant)
     return _serialize_restaurant(restaurant, site.lat, site.lng)
 
@@ -389,6 +393,7 @@ async def update_restaurant(
     if old_site_id != restaurant.site_id:
         await _reindex_site_knowledge_chunks(db, old_site_id)
     await db.commit()
+    invalidate_sites_cache()
     await db.refresh(restaurant)
 
     parent_site = await db.get(HeritageSite, restaurant.site_id)
@@ -418,6 +423,7 @@ async def delete_restaurant(
     await db.flush()
     await _reindex_site_knowledge_chunks(db, site_id)
     await db.commit()
+    invalidate_sites_cache()
     return {"deleted": True, "restaurant_id": restaurant_id}
 
 

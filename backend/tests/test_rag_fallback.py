@@ -112,6 +112,7 @@ def test_hybrid_rrf_rank_fuses_semantic_and_lexical_and_prioritizes_site_id():
 async def test_rag_fallback_works_across_5_languages_without_gemini_key(monkeypatch: pytest.MonkeyPatch):
     from scripts.seed_supabase import seed_database
 
+    monkeypatch.setattr(settings, "OLLAMA_ENABLED", False)
     monkeypatch.setattr(settings, "GEMINI_API_KEY", "")
 
     engine = create_async_engine("sqlite+aiosqlite:///:memory:")

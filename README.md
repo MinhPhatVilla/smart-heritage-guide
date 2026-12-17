@@ -1,6 +1,20 @@
 # Smart Heritage Guide — Mobile App (React Native / Expo) & AI Backend (FastAPI + Supabase)
 
-Hệ thống hướng dẫn viên di sản thông minh TP.HCM (20 di tích lịch sử, thuyết minh 5 ngôn ngữ `VI/EN/FR/ZH/JA`, định vị GPS, bản đồ & dẫn đường đi bộ, chụp ảnh lưu niệm, bảng xếp hạng thời gian đi bộ và 3 trụ cột AI).
+Hệ thống hướng dẫn viên di sản thông minh TP.HCM (thuyết minh 5 ngôn ngữ `VI/EN/FR/ZH/JA`, định vị GPS, bản đồ & dẫn đường đi bộ, chụp ảnh lưu niệm, bảng xếp hạng thời gian đi bộ và 3 trụ cột AI).
+
+## Chat tiếng Việt với Qwen3.5 và Ollama
+
+Chạy `npm run dev:ai` trong thư mục `smart-heritage-guide` khi máy đã có [Ollama](https://ollama.com/download) và các phụ thuộc của dự án. Lệnh dùng model `qwen3.5:2b-q4_K_M` trên máy chạy FastAPI, chỉ tải nếu chưa có. Trước khi mở FastAPI và Expo, lệnh kiểm tra câu trả lời về thành phố nơi có Dinh Độc Lập. Nếu đổi cấu hình model, dừng lệnh cũ và chạy lại để nạp cấu hình mới.
+
+Chat tiếng Việt tra cứu dữ liệu công khai trong danh mục DiGo, gồm cả nhân vật, sự kiện trong bài thuyết minh, chú thích ảnh, thông tin tham quan, quán ăn và món ăn. Người dùng có thể hỏi trực tiếp bằng một cụm từ trong dữ liệu. Khi câu hỏi thiếu tên địa điểm, DiGo dùng ngữ cảnh phù hợp hoặc hỏi lại. Câu hỏi ngoài phạm vi nhận lời nhắc ngắn, không kèm nguồn địa điểm.
+
+Trong **Hướng dẫn DiGo**, chọn tiếng Việt, tắt **Tra cứu ngoại tuyến** nếu có và hỏi “Dinh Độc Lập do ai thiết kế?”. Nhãn **Ollama · Tư liệu DiGo** cho biết mô hình đã trả lời. Nhãn **Tra cứu danh mục DiGo** cho biết ứng dụng trả lời trực tiếp từ danh mục. Ví dụ, hỏi “Thành phố HCM gồm những địa điểm nào?” để xem số lượng và gợi ý theo khu vực, rồi hỏi “Còn Quận 1 thì sao?” để thu hẹp danh sách. Hỏi “Liệt kê tất cả địa điểm ở TP.HCM” để xem toàn bộ. Điện thoại chỉ cần kết nối đến FastAPI, không cần mở cổng Ollama cho mạng LAN.
+
+`npm run dev` vẫn chạy bình thường và không tự tải model. Với `APP_ENV=development`, FastAPI thử Ollama cho tiếng Việt và dùng danh mục nếu không kết nối được. Các ngôn ngữ khác giữ luồng Gemini và danh mục. Trong môi trường khác, đặt `OLLAMA_ENABLED=true` trong `backend/.env` để bật. Đặt `OLLAMA_ENABLED=false` để dùng lại luồng Gemini cho mọi ngôn ngữ với `npm run dev`. Lệnh `dev:ai` luôn bật Ollama và chỉ tự khởi động trên máy cục bộ.
+
+Có thể đổi `OLLAMA_CHAT_MODEL` trong `backend/.env` thành `qwen3.5:0.8b` để thử cùng câu hỏi với model khác. `OLLAMA_BASE_URL` mặc định là `http://127.0.0.1:11434` trên máy chạy FastAPI. Máy chủ triển khai từ xa cần dịch vụ Ollama mà chính máy chủ đó truy cập được.
+
+Để so sánh hai model đã tải, chạy `python -m scripts.compare_ollama` trong `backend` với môi trường Python của dự án. Công cụ dùng cùng bốn câu hỏi trên SQLite tạm, in câu trả lời, nguồn và thời gian sau khi nạp từng model. Chỉ đánh giá câu có nhãn `ollama`. Câu cuối kiểm tra cách model xử lý thông tin thiếu trong danh mục.
 
 ## Cấu trúc dự án
 

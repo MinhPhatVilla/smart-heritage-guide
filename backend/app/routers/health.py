@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from datetime import datetime, timezone
+import time
 
 from fastapi import APIRouter
 
@@ -16,11 +17,22 @@ from app.services.tts_service import (
 
 router = APIRouter(tags=["System"])
 
+_HEALTH_CACHE: dict[str, object] = {"expires": 0.0, "db_info": None}
+_HEALTH_CACHE_TTL_SECONDS = 30.0
+
 
 @router.get("/health", response_model=HealthResponse, summary="Kiểm tra trạng thái Server, DB & AI")
 async def health_check() -> HealthResponse:
     """Return server liveness, database/PostGIS/pgvector status, and active external providers."""
-    db_info = await check_db_health()
+    now_mono = time.monotonic()
+    cached_db = _HEALTH_CACHE.get("db_info")
+    if settings.is_postgres and isinstance(cached_db, dict) and now_mono < float(_HEALTH_CACHE.get("expires", 0.0)):
+        db_info = cached_db
+    else:
+        db_info = await check_db_health()
+        if settings.is_postgres and db_info.get("connected"):
+            _HEALTH_CACHE["db_info"] = db_info
+            _HEALTH_CACHE["expires"] = now_mono + _HEALTH_CACHE_TTL_SECONDS
     status_val = "ok" if db_info.get("connected") else "degraded"
     return HealthResponse(
         status=status_val,

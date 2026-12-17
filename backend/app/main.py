@@ -8,11 +8,12 @@ from typing import AsyncIterator
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.staticfiles import StaticFiles
 
 from app.core.config import settings
 from app.core.database import close_db, init_db
-from app.routers import admin, ai, auth, health, journeys, leaderboard, routing, sites
+from app.routers import admin, ai, auth, hazards, health, itineraries, journeys, leaderboard, routing, sites
 from app.services.tts_service import warmup_tts_in_background
 from scripts.seed_supabase import ensure_seeded_if_empty
 
@@ -25,7 +26,7 @@ Hệ thống Backend FastAPI + Supabase (PostgreSQL + PostGIS + `pgvector` + Aut
    - Chấm điểm đa tiêu chí giải thích được (`distance`, `novelty`, `category`, `rating`, `status`).
    - Tối ưu tuyến đi bộ nhiều điểm bằng **Nearest-Neighbor + 2-Opt Local Search** và tự động chèn điểm dừng ẩm thực theo khung giờ ăn.
 2. **Trợ lý AI Hỏi–Đáp RAG Đa ngôn ngữ (`vi | en | fr | zh | ja`)**:
-   - Truy xuất lai **Hybrid Retrieval (pgvector Cosine + BM25/Trigram RRF)** + sinh câu trả lời chống bịa đặt qua **Gemini 2.5 Flash** kèm cơ chế fallback có cấu trúc khi thiếu API key.
+   - Truy xuất tư liệu theo từ khóa và ngữ cảnh. Dùng Ollama cho tiếng Việt khi bật, Gemini cho các ngôn ngữ còn lại và trả lời từ danh mục nếu mô hình không khả dụng.
 3. **Vision AI Nhận diện Di tích & Anti-Fake GPS/Walking Verifier**:
    - Lọc ứng viên GPS gần nhất + Gemini Vision nhận diện kiến trúc di tích.
    - Chấm điểm xác thực hành trình đi bộ (0–100) theo Geofence, vận tốc đi bộ vật lý, tính liên tục quỹ đạo & thưởng ảnh Vision AI.
@@ -44,6 +45,8 @@ TAGS_METADATA = [
     {"name": "Admin CRUD", "description": "Quản trị di tích & quán ăn (Admin only), tự động cập nhật tri thức RAG."},
     {"name": "Smart AI", "description": "3 Trụ cột Thông minh: Gợi ý ngữ cảnh, Tour 2-Opt, RAG Chatbot & Vision AI."},
     {"name": "Routing", "description": "Proxy chỉ đường đi bộ (DB Cache 7 ngày → FOSSGIS OSRM → Goong → Fallback)."},
+    {"name": "Map & Hazards", "description": "Lớp cảnh báo ngập lụt, kẹt xe, bão & rào chắn tự động realtime (Open-Meteo · GDACS · TomTom) & Quản trị Admin."},
+    {"name": "Saved Itineraries", "description": "Lưu trữ & đồng bộ lịch trình cá nhân 1–7 ngày kèm tiến độ đang đi."},
     {"name": "Journeys", "description": "Nhật ký đi bộ, Check-in chống gian lận, tải ảnh & đồng bộ offline."},
     {"name": "Leaderboard & Badges", "description": "Bảng xếp hạng Cộng đồng xác thực & 6 Huy hiệu thành tựu tự động."},
 ]
@@ -86,6 +89,7 @@ def create_app() -> FastAPI:
         allow_methods=["*"],
         allow_headers=["*"],
     )
+    application.add_middleware(GZipMiddleware, minimum_size=1024)
 
     # Local storage fallback static mount (`/uploads/{user_id}/{journey_id}/{file}`)
     application.mount(
@@ -101,6 +105,8 @@ def create_app() -> FastAPI:
     application.include_router(admin.router, prefix=api_prefix)
     application.include_router(ai.router, prefix=api_prefix)
     application.include_router(routing.router, prefix=api_prefix)
+    application.include_router(hazards.router, prefix=api_prefix)
+    application.include_router(itineraries.router, prefix=api_prefix)
     application.include_router(journeys.router, prefix=api_prefix)
     application.include_router(leaderboard.router, prefix=api_prefix)
 
