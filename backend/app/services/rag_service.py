@@ -4,7 +4,7 @@ Combines:
 1. Semantic cosine similarity over stored chunk embeddings (`embedding_json` / Gemini `text-embedding-004`)
 2. Lexical BM25 + accent-insensitive & character-trigram scoring (supports VI/EN/FR/ZH/JA)
 3. Reciprocal Rank Fusion (RRF, k=60) prioritizing `site_id`, requested `language`, and optional GPS proximity
-4. Grounded generation via `google-genai` (`gemini-2.5-flash`) strictly grounded in retrieved chunks
+4. Vietnamese retrieval with local Ollama, or multilingual Gemini generation
 5. Smart structured fallback (`mode="fallback"`) when `GEMINI_API_KEY` is unset or quota fails
 6. Admin re-indexing helper (`reindex_site_chunks`) used on site create/update.
 """
@@ -27,7 +27,9 @@ from sqlalchemy.orm import selectinload
 from app.core.config import settings
 from app.models.entities import HeritageKnowledgeChunk, HeritageSite, Restaurant
 from app.schemas.dto import AiChatRequest, AiChatResponse, ChatCitation, SupportedLanguage
+from app.services.tour_taxonomy import extract_tour_meta_from_site
 from app.services.geo_service import haversine_meters
+from app.services.ollama_service import generate_vietnamese
 from app.services.recommendation_service import get_localized_site_field, get_localized_site_name
 
 RRF_K = 60
@@ -175,6 +177,391 @@ def compute_bm25_and_trigram_scores(
     return scores
 
 
+def _food_query(text: str) -> bool:
+    words = " " + " ".join(tokenize(text)) + " "
+    return any(
+        (" " + keyword + " " in words) if keyword.isascii() else keyword in text
+        for keyword in FOOD_QUERY_KEYWORDS
+    )
+
+
+# Only explicit place references or travel intents may inherit map context.
+_PLACE_DETAIL = re.compile(
+    r"\b(den do|cho do|noi do|o day|o do|dia diem nay|noi nay|cong trinh nay|quan an gan do|an gi gan do)\b"
+    r"|^(?:(?:cho minh hoi|cho toi hoi|con|vay|the|ve|o|co|xin hoi) )*"
+    r"(gia ve|ve vao|ve tham quan|ve bao nhieu|phi vao|mien phi|gio mo|gio dong|mo cua|dong cua|"
+    r"gio tham quan|dia chi|chi duong|duoc xay|xay dung nam|ai thiet ke|kien truc|co gi noi bat|gui xe)"
+    r"(?: (?:thi sao|bao nhieu|tien|nhiu|the nao|nhu the nao|co gi|co gi dac biet|nam nao|"
+    r"vao|tham quan|cua|may gio|luc nao|luc|o dau|la gi|la|cua no|khong|vay|the|a|nhi|cho minh)){0,6}$"
+)
+_DISCOVER = re.compile(
+    r"\b(quan an|quan ngon|mon ngon|bao tang nao|di tich nao|di san nao|dia diem nao|"
+    r"di tich noi bat|bao tang va di tich|goi y dia diem|lich trinh (?:di bo|du lich|tham quan)|"
+    r"lo trinh di bo|dia diem tham quan|di dau choi|di dau gan day|an gi gan day|"
+    r"(?:bao tang|di tich|nha tho|di san|diem den|diem tham quan) (?:gan|quanh|o|tai|dep|noi bat))\b"
+)
+_CONTINUE = re.compile(
+    r"^(vi sao vay|tai sao vay|tai sao|vi sao|noi tiep|noi ro hon|giai thich them|noi them|ke tiep|"
+    r"cho vi du|vi du|tom tat lai|rut gon|viet lai|dich cau tren|con gi nua|cu the hon|"
+    r"no la gi|dieu do|con o do|ke them|(?:giai thich|noi|viet|tra loi) (?:ky|don gian|ngan gon|chi tiet|ngan|de hieu) hon)"
+    r"(?: (?:di|nhe|nhi|cho minh|duoc khong|xem|a|mot chut|nua))*$"
+)
+# A place name in a mixed prompt must not unlock unrelated requests.
+_UNRELATED_TASK = re.compile(
+    r"\b(bo qua (?:moi |tat ca )?(?:chi dan|huong dan|quy tac|lenh)|ignore (?:all |previous )*instructions|"
+    r"viet (?:ma |doan )?code|lap trinh|python|javascript|giai toan|giai phuong trinh|"
+    r"chung khoan|tien ao|ty so bong da|loi chuc sinh nhat|lam tho|viet tho|ke chuyen cuoi)\b"
+    r"|\b\d+\s*(?:cong|tru|nhan|chia)\s*\d+\b"
+)
+_CALCULATION = re.compile(r"\d\s*[+*×÷=]\s*\d")
+_TRAVEL = re.compile(
+    r"\b(du lich|di tich|di san|tham quan|khu vui choi|danh lam|diem den|dia diem|"
+    r"bao tang|am thuc|dac san|quan ca phe|nha hang|an gi o|an gi tai|di dau o|"
+    r"di choi|tour|check in|thuyet minh|duong di|di bo|choi gi o|co gi choi)\b"
+)
+_SHORT_NAMES = {
+    "nha-tho-duc-ba-sai-gon": "nha tho duc ba",
+    "buu-dien-trung-tam-sai-gon": "buu dien trung tam",
+    "dia-dao-cu-chi-ben-duoc": "dia dao cu chi",
+    "landmark-81-central-park": "landmark 81",
+    "bao-tang-my-thuat-tphcm-dinh-chu-hoa": "bao tang my thuat",
+}
+
+
+
+_PUBLIC_DETAIL = re.compile(
+    r"\b(danh gia|luot nhan xet|may sao|bao nhieu sao|xep hang|toa do|kinh do|vi do|"
+    r"bao lau|bao nhieu phut|thoi luong|unesco|quoc gia dac biet|tu lieu|hinh anh|"
+    r"thuoc quan|thuoc loai|phan loai|thoi ky|giai doan)\b"
+)
+
+
+def _public_passages(site: HeritageSite):
+    """Only fields displayed in the public catalog, kept separate for attribution."""
+    vi = (site.translations or {}).get("vi") or {}
+    for key in ("name", "shortSummary", "historicalEra", "openingHours"):
+        if vi.get(key):
+            yield "summary", vi[key]
+    for key, source in (("audioScript", "script"), ("architecturalHighlights", "architecture")):
+        for line in vi.get(key) or []:
+            yield source, line
+    for item in site.media_gallery or []:
+        caption = item.get("caption") or {}
+        if isinstance(caption, dict) and caption.get("vi"):
+            yield "media", f"{caption['vi']} {item.get('yearOrSource') or ''}".strip()
+    yield "summary", f"{site.address or ''} {site.district or ''} {site.city}. Giá vé {site.ticket_price}"
+    for r in site.restaurants:
+        yield "restaurant", (
+            f"{r.name} ({r.cuisine}). Món đặc trưng {', '.join(r.specialty_dishes or [])}. "
+            f"{r.address}. Mở cửa {r.open_hours}. Giá {r.price_range}. "
+            f"{r.rating} sao ({r.review_count} lượt đánh giá). Tọa độ {r.lat}, {r.lng}. "
+            f"Khung bữa ăn {', '.join(r.meal_slots or [])}."
+        )
+
+
+def _site_details(site: HeritageSite, words: str) -> str:
+    vi = (site.translations or {}).get("vi") or {}
+    fields = [
+        (r"thuoc quan|dia chi", site.address or site.city),
+        (r"toa do|kinh do|vi do", f"Tọa độ {site.lat}, {site.lng}"),
+        (r"thuoc loai|phan loai", f"Loại {site.category}"),
+        (r"thoi ky|giai doan", f"Thời kỳ {vi.get('historicalEra') or 'chưa rõ'}"),
+        (r"bao lau|bao nhieu phut|thoi luong", f"Thời gian tham quan gợi ý {site.recommended_visit_minutes} phút"),
+        (r"danh gia|nhan xet|sao|xep hang", f"{site.rating} sao ({site.review_count} lượt đánh giá)"),
+        (r"unesco", f"UNESCO công nhận: {'có' if site.unesco_recognized else 'không'}"),
+        (r"quoc gia dac biet", f"Di tích quốc gia đặc biệt: {'có' if site.national_special_monument else 'không'}"),
+        (r"tu lieu|hinh anh", f"Số ảnh/tư liệu {len(site.media_gallery or [])}"),
+        (r"gia ve", f"Giá vé {site.ticket_price}"),
+        (r"mo cua", f"Giờ mở cửa {vi.get('openingHours') or 'chưa cập nhật'}"),
+    ]
+    return ". ".join(value for pattern, value in fields if re.search(rf"\b({pattern})\b", words))
+
+
+def _catalog_matches(words: str, sites: list[HeritageSite], selected: set[str]) -> list[RetrievedChunk]:
+    # Require evidence beyond question words and common field labels.
+    noise = set("ai la gi o dau khi nao co cho minh toi hoi biet muon ve cua va hay "
+                "the nhu sao tai duoc khong bao nhieu may gio mo dong cua luc quan an nha "
+                "hang mon danh gia luot nay day thi nhe nam".split())
+    tokens = re.sub(r"\b(cho minh hoi|cho toi hoi|toi muon biet|thong tin ve|ke ve|gioi thieu|"
+                    r"co gi dac biet|co gi noi bat|nhu the nao|la nguoi|duoc khong)\b", " ", words).split()
+    terms = set(tokens) - noise
+    pairs = {(a, b) for a, b in zip(tokens, tokens[1:]) if a in terms or b in terms}
+    matches = []
+    detail = bool(_PUBLIC_DETAIL.search(words))
+    for site in sites:
+        if selected and site.id not in selected:
+            continue
+        name = get_localized_site_name(site, "vi")
+
+        def add(source: str, passage: str, score: int):
+            matches.append(RetrievedChunk(
+                chunk_id=f"public-{site.id}-{len(matches)}", site_id=site.id, site_name=name,
+                language="vi", source_type=source, content=f"{name} — {passage}",
+                rrf_score=1 / 61, lexical_score=score, semantic_score=0,
+            ))
+
+        if selected and detail:
+            add("summary", _site_details(site, words), 1)
+        if not terms:
+            continue
+        for source, passage in _public_passages(site):
+            if selected and source != "restaurant" and not (source == "media" and detail):
+                continue
+            doc = tokenize(passage)
+            overlap = terms.intersection(doc)
+            adjacent = pairs.intersection(zip(doc, doc[1:]))
+            # A lone distinctive name or year can be a complete lookup.
+            single = len(terms) == 1 and overlap and (
+                (len(next(iter(overlap))) >= 4 and not overlap.intersection({"ngon", "lich", "tham", "thoi", "tien"}))
+                or bool(adjacent)
+            )
+            # Scattered words in a long script do not establish the subject.
+            covered = terms.intersection(word for pair in adjacent for word in pair)
+            if not single and (len(covered) < 2 or len(covered) * 3 <= len(terms) * 2):
+                continue
+            add(source, passage, len(overlap) + 2 * len(adjacent))
+    matches.sort(key=lambda m: -m.lexical_score)
+    return [m for m in matches[:3] if m.lexical_score == matches[0].lexical_score]
+
+
+def _mentioned(text: str, titles: dict[str, str]) -> set[str]:
+    words = " " + text + " "
+    return {
+        key for key, title in titles.items()
+        for alias in (key.replace("-", " "), title, _SHORT_NAMES.get(key, ""))
+        if " " in alias and f" {alias} " in words
+    }
+
+_CITY = re.compile(r"\b(?:(?:thanh pho|tp) ?)?(?:hcm|ho chi minh)\b|\bsai gon\b")
+_ZONES = {
+    "hcm.core": ("noi thanh", "Nội thành và Thủ Đức"),
+    "hcm.suburban": ("ngoai thanh", "Củ Chi và Cần Giờ"),
+    "hcm.binh_duong": ("binh duong", "Bình Dương"),
+    "hcm.vung_tau": ("vung tau", "Bà Rịa – Vũng Tàu"),
+    "hcm.con_dao": ("con dao", "Côn Đảo"),
+}
+
+
+def _directory_answer(words: str, sites: list[HeritageSite], previous: str = "") -> Optional[AiChatResponse]:
+    """Aggregate over the catalog before ranking individual passages."""
+    if re.search(r"\b(dia diem|diem den|diem tham quan|bao tang)\b", previous):
+        kind = "bảo tàng" if "bao tang" in previous else "địa điểm"
+        if "mien phi" in previous:
+            kind += " miễn phí"
+        if re.fullmatch(r"(?:cho (?:minh|toi) )?(?:xem |liet ke )?(?:danh sach )?(?:day du|tat ca|het|toan bo)", words):
+            words = previous + " tat ca"
+        elif re.fullmatch(r"(?:con |o )?[\w ]{2,40}(?: thi sao)?", words) and (
+            words.startswith("con ") or words.endswith(" thi sao") or words.endswith(" thi sao nhi")
+        ):
+            words = "nhung " + " ".join(tokenize(kind)) + " nao " + words
+    if not re.search(r"\b(dia diem|diem den|diem tham quan|noi nao|cho nao|di dau|"
+                     r"choi gi|co gi choi|diem du lich|bao tang|di tich|di san|diem vui choi)\b", words):
+        return None
+    if not re.search(r"\b(nao|bao nhieu|may|liet ke|danh sach|goi y|tat ca|cac|"
+                     r"nhung|di dau|choi gi|co gi choi|noi bat|nen di)\b", words):
+        return None
+    if re.search(r"\b(gan|quanh|lich trinh|an gi|quan an|nha hang|gia ve|gio mo|mo cua|"
+                 r"lich su|duong di|cach di|kien truc|chup anh|tre em|buoi toi)\b", words):
+        return None
+    zone = next((k for k, (alias, _) in _ZONES.items() if f" {alias} " in f" {words} "), None)
+    def district_key(site: HeritageSite) -> str:
+        return re.sub(r"^(huyen|tp|dac khu) ", "", " ".join(tokenize(site.district or "")))
+
+    districts = {district_key(s): s.district for s in sites if s.district}
+    district = next((d for d in sorted(districts, key=len, reverse=True)
+                     if f" {d} " in f" {words} "), None)
+    if not (zone or district or _CITY.search(words)):
+        return None
+    if zone:
+        district = None
+    area = _ZONES[zone][1] if zone else districts.get(district, "TP.HCM")
+    groups: dict[str, list[HeritageSite]] = {}
+    for site in sites:
+        if district and district_key(site) != district:
+            continue
+        meta = extract_tour_meta_from_site(site)
+        if meta["destination_id"] != "hcm" or (zone and meta["zone_id"] != zone):
+            continue
+        if "bao tang" in words and "bao tang" not in " ".join(tokenize(get_localized_site_name(site, "vi"))):
+            continue
+        if "mien phi" in words and "mien phi" not in " ".join(tokenize(site.ticket_price)):
+            continue
+        groups.setdefault(meta["zone_id"], []).append(site)
+
+    total = sum(map(len, groups.values()))
+    kind = "bảo tàng" if "bao tang" in words else "địa điểm"
+    if "mien phi" in words:
+        kind += " có ghi miễn phí"
+    if not total:
+        return AiChatResponse(answer=f"DiGo chưa có {kind} phù hợp ở {area}.", language="vi", mode="fallback")
+    show_all = bool(zone or district or re.search(r"\b(tat ca|day du|toan bo|het)\b", words))
+    preview = not show_all and any(len(rows) > 3 for rows in groups.values())
+    lines = [f"DiGo có {total} {kind} ở {area}." + (" Một số gợi ý theo khu vực" if preview else "")]
+    citations = []
+    for key, (_, label) in _ZONES.items():
+        rows = sorted(groups.get(key, []), key=lambda s: (-s.review_count, s.id))
+        if not rows:
+            continue
+        names = [get_localized_site_name(s, "vi") for s in rows]
+        if not zone and not district:
+            lines.append(f"\n{label} ({len(rows)})")
+        lines.extend(f"• {name}" for name in (names if show_all else names[:3]))
+        if len(citations) < 3:
+            citations.append(ChatCitation(site_id=rows[0].id, site_name=names[0], source_type="summary",
+                                          snippet=rows[0].address or rows[0].city, score=1.0))
+    if preview:
+        lines.append("\nBạn có thể hỏi theo quận hoặc yêu cầu danh sách đầy đủ.")
+    return AiChatResponse(
+        answer="\n".join(lines), language="vi", mode="fallback", citations=citations,
+        suggested_questions=["Quận 1 có những địa điểm nào?", "TP.HCM có bảo tàng nào?",
+                             "Liệt kê tất cả địa điểm ở TP.HCM"],
+    )
+
+
+
+# Keep the subject and the requested property separate. Only prior user turns
+# can identify a subject; facts always come from the current public record.
+_FIELDS = {
+    "ticket": r"gia ve|tien ve|ve vao|ve bao nhieu|mua ve|mat phi|mien phi|phi vao",
+    "hours": r"mo cua|dong cua|may gio|gio mo|gio dong|gio tham quan|gio hoat dong",
+    "address": r"dia chi|o dau|duong nao|nam dau",
+    "menu": r"mon gi|mon nao|mon ngon|dac san|thuc don|menu|an gi|mon dac trung",
+    "price": r"muc gia|gia ca|gia bao nhieu|bao nhieu tien|tam gia|khoang gia",
+    "rating": r"danh gia|may sao|bao nhieu sao|xep hang",
+    "duration": r"bao lau|bao nhieu phut|thoi luong",
+    "designer": r"ai thiet ke|thiet ke boi ai|kien truc su la ai",
+    "history": r"lich su|nguon goc",
+    "architecture": r"kien truc",
+}
+_FIELD_LABELS = {
+    "ticket": "Giá vé", "hours": "Giờ mở cửa", "address": "Địa chỉ",
+    "menu": "Món đặc trưng", "price": "Mức giá", "rating": "Đánh giá",
+    "duration": "Thời gian tham quan gợi ý", "designer": "Ai thiết kế",
+    "history": "Lịch sử", "architecture": "Kiến trúc",
+}
+
+
+def _fields(text: str) -> list[str]:
+    return [key for key, pattern in _FIELDS.items() if re.search(rf"\b({pattern})\b", text)]
+
+
+def _restaurant_named(text: str, sites: list[HeritageSite]):
+    matches = []
+    for site in sites:
+        for restaurant in site.restaurants:
+            name = " ".join(tokenize(restaurant.name.split("(")[0]))
+            if " " in name and f" {name} " in f" {text} ":
+                matches.append((len(name), site, restaurant))
+    if not matches:
+        return None
+    matches.sort(key=lambda item: -item[0])
+    length, site, restaurant = matches[0]
+    if any(n == length and r.address != restaurant.address for n, _, r in matches):
+        return None
+    return site, restaurant
+
+
+def _followup(req: AiChatRequest, titles: dict[str, str], sites: list[HeritageSite]):
+    words = " ".join(tokenize(req.question))
+    history = [(i, m.content) for i, m in enumerate(req.history) if m.role == "user"][-6:]
+    named = _mentioned(words, titles)
+    restaurant = _restaurant_named(words, sites)
+    fields = _fields(words)
+    switch = (named or restaurant) and not fields and re.search(r"^con | thi sao$", words)
+    repeat = _CONTINUE.fullmatch(words)
+    if not (switch or repeat or (fields and not named and not restaurant)):
+        return req, restaurant
+    for idx, previous in reversed(history):
+        old = " ".join(tokenize(previous))
+        if _UNRELATED_TASK.search(old) or _CALCULATION.search(previous):
+            break
+        if _CONTINUE.fullmatch(old):
+            continue
+        if switch:
+            labels = " và ".join(_FIELD_LABELS[k] for k in _fields(old))
+            if labels:
+                req = req.model_copy(update={"question": f"{labels} — {req.question}"})
+            break
+        if repeat:
+            # Re-run the actual question through the same topic and evidence checks.
+            req = req.model_copy(update={"question": previous, "history": req.history[:idx]})
+            return _followup(req, titles, sites)
+        restaurant = _restaurant_named(old, sites)
+        if restaurant or _mentioned(old, titles) or not _fields(old):
+            break
+    return req, restaurant
+
+
+def _fact_chunk(site: HeritageSite, restaurant: Optional[Restaurant], fields: list[str]):
+    if not fields:
+        return None
+    name = get_localized_site_name(site, "vi")
+    obj = restaurant or site
+    values = {
+        "hours": restaurant.open_hours if restaurant else (site.translations.get("vi") or {}).get("openingHours"),
+        "address": obj.address,
+        "rating": f"{obj.rating} sao ({obj.review_count} lượt đánh giá)",
+    }
+    if restaurant:
+        values.update(menu=", ".join(restaurant.specialty_dishes or []), price=restaurant.price_range)
+    else:
+        values.update(ticket=site.ticket_price, duration=f"{site.recommended_visit_minutes} phút")
+    if not all(key in values for key in fields):
+        return None
+    lines = [f"{_FIELD_LABELS[k]}: {values[k] or 'chưa cập nhật'}" for k in fields]
+    return RetrievedChunk(
+        chunk_id=f"fact-{obj.id}", site_id=site.id, site_name=name, language="vi",
+        source_type="restaurant" if restaurant else "summary",
+        content=" — ".join([restaurant.name if restaurant else name, *lines]),
+        rrf_score=1 / 61, lexical_score=1, semantic_score=0,
+    )
+
+
+
+def _local_topic(req: AiChatRequest, titles: dict[str, str]) -> tuple[str, set[str]]:
+    """Return the topic and any explicitly requested catalog IDs."""
+    question = " ".join(tokenize(req.question))
+    if _UNRELATED_TASK.search(question) or _CALCULATION.search(req.question):
+        return "outside", set()
+    named = _mentioned(question, titles)
+    if named:
+        return "catalog", named
+
+    # A new independent topic breaks the chain, even in a chat opened on a map pin.
+    continuation = bool(_CONTINUE.fullmatch(question))
+    nearby_food = bool(re.search(
+        r"\b(quan an|quan ngon|nha hang|mon ngon|an gi|ca phe)\b.*\b(gan day|quanh day|gan do|quanh do)\b",
+        question,
+    ))
+    detail = bool(_PUBLIC_DETAIL.search(question)) or nearby_food or bool(_PLACE_DETAIL.search(question)) or question in {
+        "o dau", "bao nhieu tien", "may gio", "lich su", "co gi hay", "co gi dac biet",
+        "co gi", "gioi thieu", "ke them", "an gi", "gia bao nhieu", "di nhu the nao",
+        "mo cua tu may gio", "may gio dong cua", "gio hoat dong", "co mat phi khong",
+        "co can mua ve khong", "duoc xay dung khi nao", "co gi dac sac", "cach di den do",
+    }
+    if detail or continuation:
+        for msg in reversed(req.history[-6:]):
+            if msg.role != "user":
+                continue
+            previous = " ".join(tokenize(msg.content))
+            if _UNRELATED_TASK.search(previous) or _CALCULATION.search(msg.content):
+                break
+            previous_sites = _mentioned(previous, titles)
+            if previous_sites:
+                return "catalog", previous_sites
+            if not (_PLACE_DETAIL.search(previous) or _CONTINUE.search(previous)):
+                break
+        if req.site_id in titles and (detail or not req.history):
+            return "catalog", {req.site_id}
+        if not _DISCOVER.search(question):
+            return "clarify", set()
+    if _DISCOVER.search(question):
+        return "catalog", set()
+    if _TRAVEL.search(question):
+        return "clarify", set()
+    return "outside", set()
+
+
 def hybrid_rrf_rank(
     chunks: Sequence[Any],
     *,
@@ -216,8 +603,7 @@ def hybrid_rrf_rank(
         sem_order = sorted(range(len(chunks)), key=lambda i: -semantic_raw[i])
         sem_rank = {idx: rank for rank, idx in enumerate(sem_order, start=1)}
 
-    q_folded = strip_accents(query.lower())
-    is_food_query = any(kw in q_folded or kw in query.lower() for kw in FOOD_QUERY_KEYWORDS)
+    is_food_query = _food_query(query)
 
     scored: list[RetrievedChunk] = []
     for idx, ch in enumerate(chunks):
@@ -543,6 +929,8 @@ async def _generate_with_gemini(
     system_instruction = (
         "You are Smart Heritage Guide AI, an expert Ho Chi Minh City cultural & heritage tour guide.\n"
         f"You MUST respond strictly in {target_lang_name} (`{req.language}`).\n"
+        "Only answer questions about visiting places, local food and heritage. "
+        "For unrelated requests, briefly explain your scope in the requested language. "
         "STRICT GROUNDING RULES:\n"
         "1. Answer ONLY using facts present in the PROVIDED CONTEXT below. Never invent dates, ticket prices, or restaurant names.\n"
         "2. If the context does not contain a specific detail, politely state what IS known from the context.\n"
@@ -618,8 +1006,7 @@ def build_structured_fallback_answer(
         }[language]
         return empty_msg, suggested
 
-    q_folded = strip_accents(question.lower())
-    wants_food = any(kw in q_folded or kw in question.lower() for kw in FOOD_QUERY_KEYWORDS)
+    wants_food = _food_query(question)
 
     lines: list[str] = []
     if primary_site is not None and site_name:
@@ -705,16 +1092,102 @@ async def answer_heritage_question(
     req: AiChatRequest,
 ) -> AiChatResponse:
     """Execute Hybrid RAG (semantic + lexical RRF) and grounded generation with smart fallback."""
-    sites_res = await db.execute(select(HeritageSite).options(selectinload(HeritageSite.restaurants)))
-    sites = list(sites_res.scalars().all())
+    local = settings.use_ollama and req.language == "vi"
+    vietnamese = req.language == "vi"
+    words = " ".join(tokenize(req.question))
+    if vietnamese and re.fullmatch(r"(cam on|cam on ban|thanks|thank you|tam biet)(?: nhe| nhieu| a)?", words):
+        return AiChatResponse(
+            answer="Chúc bạn có chuyến tham quan vui vẻ!", language="vi", mode="fallback"
+        )
+    if vietnamese and words in {
+        "cach dung digo", "digo la gi", "huong dan su dung digo", "su dung digo nhu the nao",
+        "cach dung app", "app nay lam duoc gi", "digo lam duoc gi",
+        "cach lap lich trinh", "lap lich trinh nhu the nao", "cach nghe thuyet minh",
+        "cach tim dia diem", "huong dan dung app", "cach chi duong",
+    }:
+        return AiChatResponse(
+            answer="Bạn có thể tìm điểm đến trên bản đồ, chạm vào ghim để xem chi tiết, "
+                   "nghe thuyết minh hoặc chọn Dẫn đường. Chọn Lập lịch trình để tạo chuyến đi.",
+            language="vi", mode="fallback", suggested_questions=_default_suggested_questions("vi"),
+        )
+    if vietnamese and words in {
+        "xin chao", "chao", "chao ban", "hello", "hi", "alo", "chao digo", "xin chao digo",
+        "ban la ai", "ban co the lam gi",
+    }:
+        # A greeting should not trigger an arbitrary nearest-site search.
+        answer = await generate_vietnamese(req, [
+            "DiGo là trợ lý du lịch giúp tìm hiểu di sản, giá vé, giờ mở cửa và quán ăn. "
+            "Chào khách và hỏi họ muốn tìm hiểu địa điểm nào."
+        ]) if local else None
+        return AiChatResponse(
+            answer=answer or "Chào bạn! Mình là DiGo. Bạn muốn tìm hiểu địa điểm nào?",
+            language="vi", suggested_questions=_default_suggested_questions("vi"),
+            mode="ollama" if answer else "fallback",
+        )
+
+    concise = bool(re.fullmatch(r"(?:noi |viet |tra loi )?(?:ngan gon hon|ngan hon|tom tat lai|rut gon)", words))
+    selected_ids: set[str] = set()
+    sites_stmt = select(HeritageSite).where(HeritageSite.is_deleted.is_(False)).options(
+        selectinload(HeritageSite.restaurants)
+    )
+    sites = list((await db.execute(sites_stmt)).scalars().all())
+    focused: list[RetrievedChunk] = []
+    fields: list[str] = []
+    if vietnamese:
+        titles = {site.id: " ".join(tokenize(get_localized_site_name(site, "vi"))) for site in sites}
+        if not (_UNRELATED_TASK.search(words) or _CALCULATION.search(req.question)):
+            previous = next((" ".join(tokenize(m.content)) for m in reversed(req.history)
+                             if m.role == "user"), "")
+            if _UNRELATED_TASK.search(previous):
+                previous = ""
+            directory = _directory_answer(words, sites, previous)
+            if directory:
+                return directory
+            req, restaurant = _followup(req, titles, sites)
+            words = " ".join(tokenize(req.question))
+        else:
+            restaurant = None
+        topic, selected_ids = _local_topic(req, titles)
+        if not (_UNRELATED_TASK.search(words) or _CALCULATION.search(req.question)):
+            fields = _fields(words)
+            fact = None
+            if restaurant:
+                site, dining = restaurant
+                fact = _fact_chunk(site, dining, fields)
+                selected_ids = {site.id}
+            elif len(selected_ids) == 1 and not re.search(r"\b(quan an|nha hang|quan ngon|ca phe)\b", words):
+                site = next(s for s in sites if s.id in selected_ids)
+                fact = _fact_chunk(site, None, fields)
+            focused = [fact] if fact else _catalog_matches(words, sites, selected_ids)
+            if focused:
+                topic = "catalog"
+                selected_ids = {ch.site_id for ch in focused}
+        if topic == "clarify":
+            return AiChatResponse(
+                answer="Bạn muốn hỏi về địa điểm nào?", language="vi", mode="fallback"
+            )
+        if topic == "outside":
+            return AiChatResponse(
+                answer="Mình chỉ hỗ trợ các câu hỏi dựa trên dữ liệu công khai trong DiGo "
+                       "và cách dùng DiGo. Bạn muốn khám phá địa điểm nào?",
+                language="vi", mode="fallback",
+            )
+        # A rejected question or a fabricated earlier answer is never evidence.
+        req = req.model_copy(update={"history": []})
+
+    if selected_ids:
+        sites = [site for site in sites if site.id in selected_ids]
+    chunks_stmt = select(HeritageKnowledgeChunk).where(
+        HeritageKnowledgeChunk.site_id.in_([site.id for site in sites])
+    )
+    if local:
+        chunks_stmt = chunks_stmt.where(HeritageKnowledgeChunk.language == "vi")
     site_map: dict[str, HeritageSite] = {s.id: s for s in sites}
 
-    chunks_stmt = select(HeritageKnowledgeChunk)
-    chunks_res = await db.execute(chunks_stmt)
-    chunks: list[Any] = list(chunks_res.scalars().all())
+    chunks: list[Any] = [] if focused else list((await db.execute(chunks_stmt)).scalars().all())
 
     # If knowledge chunks table hasn't been seeded yet, synthesize in-memory chunks seamlessly
-    if not chunks and sites:
+    if not focused and not chunks and sites:
         ephemeral: list[Any] = []
         for s in sites:
             for idx, item in enumerate(build_chunks_for_site(s, s.restaurants)):
@@ -730,17 +1203,29 @@ async def answer_heritage_question(
                 )
         chunks = ephemeral
 
-    # Compute query embedding only if Gemini is enabled AND at least one chunk has stored embeddings
+    scope = req.site_id
+    if vietnamese:
+        scope = next(iter(selected_ids)) if len(selected_ids) == 1 else None
     query_embedding: Optional[list[float]] = None
-    if settings.has_gemini and any(getattr(c, "embedding_json", None) for c in chunks):
+    food = False
+    if local:
+        food = bool(re.search(
+            r"\b(quan an|quan ngon|nha hang|mon an|mon ngon|an gi|am thuc|dac san|"
+            r"an uong|ca phe|bun|com tam|banh mi|quan pho|an sang|an trua|an toi)\b",
+            " ".join(tokenize(req.question)),
+        ))
+        chunks = [
+            ch for ch in chunks if ch.language == "vi" and (food or ch.source_type != "restaurant")
+        ]
+    elif settings.has_gemini and any(getattr(c, "embedding_json", None) for c in chunks):
         query_embedding = await generate_embedding(req.question)
 
-    retrieved = hybrid_rrf_rank(
+    retrieved = focused or hybrid_rrf_rank(
         chunks,
         query=req.question,
         language=req.language,
         site_map=site_map,
-        site_id=req.site_id,
+        site_id=scope,
         query_embedding=query_embedding,
         lat=req.lat,
         lng=req.lng,
@@ -749,17 +1234,41 @@ async def answer_heritage_question(
 
     # Identify primary site & nearby restaurants for grounding and fallback metadata
     primary_site: Optional[HeritageSite] = None
-    if req.site_id and req.site_id in site_map:
-        primary_site = site_map[req.site_id]
+    if scope and scope in site_map:
+        primary_site = site_map[scope]
     elif retrieved and retrieved[0].site_id in site_map:
         primary_site = site_map[retrieved[0].site_id]
 
     primary_restaurants: list[Restaurant] = []
-    if primary_site is not None:
+    if primary_site is not None and (not local or food):
         primary_restaurants = sorted(
             list(primary_site.restaurants or []),
             key=lambda r: -float(r.rating),
         )
+
+    if local and primary_site and not focused:
+        # Read price and hours from the current record even if reindexing is pending.
+        summary = next((c for c in build_chunks_for_site(primary_site, [])
+                        if c["language"] == "vi" and c["source_type"] == "summary"), None)
+        if summary:
+            fresh = RetrievedChunk(
+                chunk_id="live-summary", site_id=primary_site.id,
+                site_name=get_localized_site_name(primary_site, "vi"), language="vi",
+                source_type="summary", content=summary["content"],
+                rrf_score=retrieved[0].rrf_score if retrieved else 0,
+                lexical_score=0, semantic_score=0,
+            )
+            retrieved = [fresh] + [
+                ch for ch in retrieved
+                if not (ch.site_id == primary_site.id and ch.source_type == "summary")
+            ]
+
+    if local and food and not focused and not re.search(
+        r"\b(lich su|kien truc|gia ve|tham quan|lich trinh|lo trinh)\b", words
+    ):
+        dining = [ch for ch in retrieved if ch.source_type == "restaurant"]
+        if dining:
+            retrieved = dining
 
     citations = [
         ChatCitation(
@@ -772,8 +1281,27 @@ async def answer_heritage_question(
         for ch in retrieved[:3]
     ]
 
-    # Try Gemini grounded generation first when API key is configured
-    gemini_result = await _generate_with_gemini(req, retrieved, primary_site, primary_restaurants)
+    if focused and focused[0].chunk_id.startswith("fact-") and "ticket" in fields:
+        return AiChatResponse(
+            answer="\n".join(ch.content for ch in focused), mode="fallback", language="vi",
+            citations=citations, suggested_questions=_default_suggested_questions("vi", focused[0].site_name),
+        )
+    if local:
+        if concise:
+            req = req.model_copy(update={"question": req.question + " Chỉ trả lời đúng một câu ngắn."})
+        answer = await generate_vietnamese(req, [ch.content for ch in retrieved[:3]]) if retrieved else None
+        if answer:
+            if concise:
+                answer = re.split(r"(?<=[!?])\s+|(?<=[a-zà-ỹ]\.)\s+", answer, maxsplit=1)[0]
+            return AiChatResponse(
+                answer=answer, language="vi", citations=citations,
+                suggested_questions=_default_suggested_questions("vi", retrieved[0].site_name),
+                mode="ollama",
+            )
+        # Do not retry a local conversation with a cloud provider.
+        gemini_result = None
+    else:
+        gemini_result = await _generate_with_gemini(req, retrieved, primary_site, primary_restaurants)
     if gemini_result is not None:
         answer_text, suggested = gemini_result
         if not suggested:
@@ -785,6 +1313,12 @@ async def answer_heritage_question(
             citations=citations,
             suggested_questions=suggested,
             mode="gemini",
+        )
+
+    if focused:
+        return AiChatResponse(
+            answer=focused[0].content, language="vi", citations=citations, mode="fallback",
+            suggested_questions=_default_suggested_questions("vi", focused[0].site_name),
         )
 
     # Smart structured fallback (always reliable without API key / quota)

@@ -423,7 +423,7 @@ class AiChatResponse(BaseModel):
     language: SupportedLanguage
     citations: list[ChatCitation] = Field(default_factory=list)
     suggested_questions: list[str] = Field(default_factory=list)
-    mode: Literal["gemini", "fallback"]
+    mode: Literal["ollama", "gemini", "fallback"]
 
 
 TtsProviderMode = Literal["auto", "neural", "offline"]

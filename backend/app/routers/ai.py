@@ -221,7 +221,7 @@ async def ai_chat(
     db: AsyncSession = Depends(get_db),
     current_user: Optional[Profile] = Depends(get_optional_user),
 ) -> AiChatResponse:
-    """Answer heritage & culinary questions using Hybrid RRF retrieval + Gemini Flash (with smart fallback)."""
+    """Answer heritage & culinary questions using RAG with Vietnamese Ollama, Gemini or catalog fallback."""
     _ = current_user  # Available for future personalization; Guests are fully supported
     return await answer_heritage_question(db, payload)
 
