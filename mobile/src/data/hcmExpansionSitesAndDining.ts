@@ -145,7 +145,7 @@ const RAW_EXPANSION_SITES: RawExpansionSite[] = [
     ticketPrice: 'Miễn phí tham quan',
     address: '870 Trường Sa, Phường 14, Quận 3, TP.HCM',
     coverImage:
-      'https://images.unsplash.com/photo-1583417319070-4a69db38a482?auto=format&fit=crop&w=1200&q=80',
+      'https://upload.wikimedia.org/wikipedia/commons/thumb/b/b9/Ch%C3%B9a_Ph%C3%A1p_Hoa%2C_k%C3%AAnh_Nhi%C3%AAu_L%E1%BB%99c.JPG/1280px-Ch%C3%B9a_Ph%C3%A1p_Hoa%2C_k%C3%AAnh_Nhi%C3%AAu_L%E1%BB%99c.JPG',
     viName: 'Chùa Pháp Hoa Ven Kênh Nhiêu Lộc',
     enName: 'Phap Hoa Pagoda along Nhieu Loc Canal',
     frName: 'Pagode Phap Hoa au bord du canal Nhieu Loc',
@@ -213,7 +213,7 @@ const RAW_EXPANSION_SITES: RawExpansionSite[] = [
     ticketPrice: 'Miễn phí tham quan',
     address: '25 Học Lạc, Phường 14, Quận 5, TP.HCM',
     coverImage:
-      'https://images.unsplash.com/photo-1555921015-5532091f6026?auto=format&fit=crop&w=1200&q=80',
+      'https://upload.wikimedia.org/wikipedia/commons/thumb/d/dc/Nh%C3%A0_th%E1%BB%9D_Cha_Tam_%28Ch%E1%BB%A3_L%E1%BB%9Bn%29.jpg/1280px-Nh%C3%A0_th%E1%BB%9D_Cha_Tam_%28Ch%E1%BB%A3_L%E1%BB%9Bn%29.jpg',
     viName: 'Nhà thờ Cha Tam (Thánh Phanxicô Xaviê)',
     enName: 'Cha Tam Church (St. Francis Xavier Parish)',
     frName: 'Église Cha Tam (Saint-François-Xavier)',
@@ -281,7 +281,7 @@ const RAW_EXPANSION_SITES: RawExpansionSite[] = [
     ticketPrice: 'Miễn phí tham quan',
     address: '89 Bà Huyện Thanh Quan, Phường Võ Thị Sáu, Quận 3, TP.HCM',
     coverImage:
-      'https://images.unsplash.com/photo-1528127269322-539801943592?auto=format&fit=crop&w=1200&q=80',
+      'https://upload.wikimedia.org/wikipedia/commons/thumb/d/de/ChuaXaLoi001.jpg/1280px-ChuaXaLoi001.jpg',
     viName: 'Chùa Xá Lợi (Phật học đường Nam Việt)',
     enName: 'Xa Loi Pagoda (District 3)',
     frName: 'Pagode Xa Loi (District 3)',
@@ -489,7 +489,7 @@ const RAW_EXPANSION_SITES: RawExpansionSite[] = [
     ticketPrice: '70.000đ / người lớn',
     address: 'Khu du lịch Lâm Viên Cần Giờ, Xã Long Hòa, Huyện Cần Giờ, TP.HCM',
     coverImage:
-      'https://images.unsplash.com/photo-1507525428034-b723cf961d3e?auto=format&fit=crop&w=1200&q=80',
+      'https://upload.wikimedia.org/wikipedia/commons/e/e5/Mangrove_in_Can_Gio_forest.jpg',
     unescoRecognized: true,
     viName: 'Đảo Khỉ – Khu Du lịch Lâm Viên Cần Giờ',
     enName: 'Can Gio Monkey Island & Mangrove Reserve',
@@ -558,7 +558,7 @@ const RAW_EXPANSION_SITES: RawExpansionSite[] = [
     ticketPrice: 'Miễn phí tham quan',
     address: 'Thị trấn Cần Thạnh, Huyện Cần Giờ, TP.HCM',
     coverImage:
-      'https://images.unsplash.com/photo-1583417319070-4a69db38a482?auto=format&fit=crop&w=1200&q=80',
+      'https://upload.wikimedia.org/wikipedia/commons/thumb/2/28/B%E1%BB%99_x%C6%B0%C6%A1ng_c%C3%A1_voi.jpg/1280px-B%E1%BB%99_x%C6%B0%C6%A1ng_c%C3%A1_voi.jpg',
     viName: 'Lăng Ông Thủy Tướng Cần Giờ (Di sản Nghinh Ông)',
     enName: 'Lang Ong Thuy Tuong Whale Temple (Can Gio)',
     frName: 'Temple de la Baleine Lang Ong (Can Gio)',
@@ -626,7 +626,7 @@ const RAW_EXPANSION_SITES: RawExpansionSite[] = [
     ticketPrice: '55.000đ – 250.000đ tùy gói ca-nô',
     address: 'Tiểu khu 15A, Xã Lý Nhơn, Huyện Cần Giờ, TP.HCM',
     coverImage:
-      'https://images.unsplash.com/photo-1441974231531-c6227db76b6e?auto=format&fit=crop&w=1200&q=80',
+      'https://upload.wikimedia.org/wikipedia/commons/f/f2/C%E1%BA%A7u_V%C3%A0m_S%C3%A1t%2C_C%E1%BA%A7n_Gi%E1%BB%9D.jpg',
     unescoRecognized: true,
     viName: 'Khu Du lịch Sinh thái Vàm Sát (Đầm Dơi · Tràm Chim)',
     enName: 'Vam Sat Mangrove Eco-Park (Can Gio)',
@@ -695,7 +695,7 @@ const RAW_EXPANSION_SITES: RawExpansionSite[] = [
     ticketPrice: 'Miễn phí vào đền',
     address: 'Ấp Phú Hiệp, Xã Phú Mỹ Hưng, Huyện Củ Chi, TP.HCM',
     coverImage:
-      'https://images.unsplash.com/photo-1583417319070-4a69db38a482?auto=format&fit=crop&w=1200&q=80',
+      'https://upload.wikimedia.org/wikipedia/commons/thumb/6/66/Ben_Duoc_Temple_Cu_Chi_tunnel_%2839514032832%29.jpg/1280px-Ben_Duoc_Temple_Cu_Chi_tunnel_%2839514032832%29.jpg',
     nationalSpecialMonument: true,
     viName: 'Đền Tưởng niệm Liệt sĩ Bến Dược (Củ Chi)',
     enName: 'Ben Duoc Martyrs Memorial Temple (Cu Chi)',
@@ -768,7 +768,7 @@ const RAW_EXPANSION_SITES: RawExpansionSite[] = [
     ticketPrice: 'Miễn phí tham quan',
     address: 'Xã Định Thành, Huyện Dầu Tiếng, Bình Dương (TP.HCM mở rộng)',
     coverImage:
-      'https://images.unsplash.com/photo-1501785888041-af3ef285b470?auto=format&fit=crop&w=1200&q=80',
+      'https://upload.wikimedia.org/wikipedia/commons/thumb/8/8f/Dau_Tieng_Lake_-_50767513742.png/1280px-Dau_Tieng_Lake_-_50767513742.png',
     viName: 'Hồ Dầu Tiếng – Chùa Thái Sơn Núi Cậu',
     enName: 'Dau Tieng Lake & Nui Cau Pagoda (Binh Duong)',
     frName: 'Lac Dau Tieng et Pagode Nui Cau',
@@ -836,7 +836,7 @@ const RAW_EXPANSION_SITES: RawExpansionSite[] = [
     ticketPrice: 'Miễn phí tham quan xưởng',
     address: 'Phường Tương Bình Hiệp, TP. Thủ Dầu Một, Bình Dương',
     coverImage:
-      'https://images.unsplash.com/photo-1513519245088-0e12902e5a38?auto=format&fit=crop&w=1200&q=80',
+      'https://upload.wikimedia.org/wikipedia/commons/thumb/e/eb/%C4%90%C3%ACnh_th%E1%BA%A7n_T%C6%B0%C6%A1ng_B%C3%ACnh_Hi%E1%BB%87p.jpg/1280px-%C4%90%C3%ACnh_th%E1%BA%A7n_T%C6%B0%C6%A1ng_B%C3%ACnh_Hi%E1%BB%87p.jpg',
     viName: 'Làng Sơn mài Truyền thống Tương Bình Hiệp',
     enName: 'Tuong Binh Hiep Traditional Lacquerware Village',
     frName: 'Village de Laque Traditionnelle Tuong Binh Hiep',
@@ -904,7 +904,7 @@ const RAW_EXPANSION_SITES: RawExpansionSite[] = [
     ticketPrice: 'Miễn phí vào vườn (tính theo món ăn)',
     address: 'Phường Hưng Định & An Thạnh, TP. Thuận An, Bình Dương',
     coverImage:
-      'https://images.unsplash.com/photo-1500382017468-9049fed747ef?auto=format&fit=crop&w=1200&q=80',
+      'https://upload.wikimedia.org/wikipedia/commons/thumb/0/06/VongxoaychoLaiThieu.jpg/1280px-VongxoaychoLaiThieu.jpg',
     viName: 'Vườn Cây Ăn Trái Lái Thiêu (Măng cụt trăm năm)',
     enName: 'Lai Thieu Century-Old Fruit Orchards',
     frName: 'Vergers Centenaires de Lai Thieu',
@@ -972,7 +972,7 @@ const RAW_EXPANSION_SITES: RawExpansionSite[] = [
     ticketPrice: 'Miễn phí tham quan',
     address: '46B Thích Quảng Đức, Phường Chánh Nghĩa, Thủ Dầu Một, Bình Dương',
     coverImage:
-      'https://images.unsplash.com/photo-1545569341-9eb8b30979d9?auto=format&fit=crop&w=1200&q=80',
+      'https://upload.wikimedia.org/wikipedia/commons/thumb/1/18/Ch%C3%B9a_T%C3%A2y_T%E1%BA%A1ng_%E1%BB%9F_B%C3%ACnh_D%C6%B0%C6%A1ng.jpg/1280px-Ch%C3%B9a_T%C3%A2y_T%E1%BA%A1ng_%E1%BB%9F_B%C3%ACnh_D%C6%B0%C6%A1ng.jpg',
     viName: 'Chùa Tây Tạng (Bức tượng Bồ Đề Đạt Ma bằng tóc)',
     enName: 'Tay Tang Pagoda (Binh Duong)',
     frName: 'Pagode Tay Tang (Binh Duong)',
@@ -1044,7 +1044,7 @@ const RAW_EXPANSION_SITES: RawExpansionSite[] = [
     ticketPrice: 'Miễn phí tham quan',
     address: 'Đường Bến Đầm, Đặc khu Côn Đảo',
     coverImage:
-      'https://images.unsplash.com/photo-1507525428034-b723cf961d3e?auto=format&fit=crop&w=1200&q=80',
+      'https://upload.wikimedia.org/wikipedia/commons/thumb/4/4f/Pulo_Condore_island_beach.jpg/1280px-Pulo_Condore_island_beach.jpg',
     viName: 'Mũi Cá Mập & Bãi Nhát (Hoàng hôn Đỉnh Tình Yêu)',
     enName: 'Shark Cape & Bai Nhat Beach (Con Dao)',
     frName: 'Cap du Requin et Plage Bai Nhat (Con Dao)',
@@ -1112,7 +1112,7 @@ const RAW_EXPANSION_SITES: RawExpansionSite[] = [
     ticketPrice: 'Miễn phí tham quan',
     address: 'Đường Hoàng Phi Yến, Khu dân cư số 3, Đặc khu Côn Đảo',
     coverImage:
-      'https://images.unsplash.com/photo-1583417319070-4a69db38a482?auto=format&fit=crop&w=1200&q=80',
+      'https://upload.wikimedia.org/wikipedia/commons/thumb/d/d5/An_S%C6%A1n_Mi%E1%BA%BFu_%E1%BB%9F_C%C3%B4n_%C4%90%E1%BA%A3o_n%C6%A1i_th%E1%BB%9D_b%C3%A0_Phi_Y%E1%BA%BFn.jpg/1280px-An_S%C6%A1n_Mi%E1%BA%BFu_%E1%BB%9F_C%C3%B4n_%C4%90%E1%BA%A3o_n%C6%A1i_th%E1%BB%9D_b%C3%A0_Phi_Y%E1%BA%BFn.jpg',
     viName: 'Miếu Bà Phi Yến (An Sơn Miếu · 1785)',
     enName: 'An Son Temple (Lady Phi Yen Shrine · 1785)',
     frName: 'Temple An Son de Dame Phi Yen (Con Dao)',
@@ -1180,7 +1180,7 @@ const RAW_EXPANSION_SITES: RawExpansionSite[] = [
     ticketPrice: '50.000đ / người lớn (vé liên tuyến)',
     address: '10 Nguyễn Huệ, Đặc khu Côn Đảo',
     coverImage:
-      'https://images.unsplash.com/photo-1518998053901-5348d3961a04?auto=format&fit=crop&w=1200&q=80',
+      'https://upload.wikimedia.org/wikipedia/commons/thumb/3/38/C%C3%B4n_%C4%90%E1%BA%A3o%2C_B%C3%A0_R%E1%BB%8Ba_-_V%C5%A9ng_T%C3%A0u%2C_Vietnam_-_panoramio_%2833%29.jpg/1280px-C%C3%B4n_%C4%90%E1%BA%A3o%2C_B%C3%A0_R%E1%BB%8Ba_-_V%C5%A9ng_T%C3%A0u%2C_Vietnam_-_panoramio_%2833%29.jpg',
     nationalSpecialMonument: true,
     viName: 'Bảo tàng Côn Đảo (Lịch sử & Di sản Hải đảo)',
     enName: 'Con Dao Museum (Island History & Heritage)',
@@ -1249,7 +1249,7 @@ const RAW_EXPANSION_SITES: RawExpansionSite[] = [
     ticketPrice: '60.000đ / người lớn (vé Vườn Quốc gia)',
     address: 'Vườn Quốc gia Côn Đảo, Đặc khu Côn Đảo',
     coverImage:
-      'https://images.unsplash.com/photo-1507525428034-b723cf961d3e?auto=format&fit=crop&w=1200&q=80',
+      'https://upload.wikimedia.org/wikipedia/commons/thumb/5/5d/ConDao_park_dam.jpg/1280px-ConDao_park_dam.jpg',
     viName: 'Bãi Ông Đụng & Rừng Nguyên sinh Côn Đảo',
     enName: 'Ong Dung Beach & Con Dao National Park Trail',
     frName: 'Plage Ong Dung et Forêt Primaire de Con Dao',
