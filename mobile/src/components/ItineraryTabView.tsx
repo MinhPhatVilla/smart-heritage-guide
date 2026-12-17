@@ -86,6 +86,18 @@ import {
   updateSavedItineraryRecord,
 } from '../services/savedItineraryService';
 import { WeatherSnapshot } from '../services/weatherService';
+import {
+  MonthCalendarModal,
+  WheelTimePickerModal,
+  addDaysIso,
+  formatMinutesToHhmm,
+  formatTripDateLabel,
+  formatVndInputDisplay,
+  getAllowedTagsForZone,
+  getZoneTagHint,
+  parseHhmmToMinutes,
+  toLocalDateIso,
+} from './ItinerarySchedulePickers';
 import { ADMIN_SANS_FONT, COLORS, RADII, SHADOWS, SPACING } from '../theme';
 
 export interface ItineraryTabViewProps {
@@ -202,8 +214,17 @@ export const ItineraryTabView: React.FC<ItineraryTabViewProps> = ({
   ]);
   const [includeMeals, setIncludeMeals] = useState<boolean>(true);
   const [excludeVisited, setExcludeVisited] = useState<boolean>(false);
-  const [timeWindowId, setTimeWindowId] = useState<string>('full');
+  const [startDateIso, setStartDateIso] = useState<string>(() =>
+    toLocalDateIso(new Date())
+  );
+  const [calendarModalOpen, setCalendarModalOpen] = useState<boolean>(false);
+  const [dayStartTime, setDayStartTime] = useState<string>('08:00');
+  const [dayEndTime, setDayEndTime] = useState<string>('19:30');
+  const [timePickerTarget, setTimePickerTarget] = useState<
+    'start' | 'end' | null
+  >(null);
   const [budgetVnd, setBudgetVnd] = useState<number | null>(null);
+  const [budgetInputText, setBudgetInputText] = useState<string>('');
   const [pickedSiteIds, setPickedSiteIds] = useState<string[]>([]);
   const [sitePickerQuery, setSitePickerQuery] = useState<string>('');
   const [isPlanning, setIsPlanning] = useState<boolean>(false);
@@ -597,15 +618,113 @@ export const ItineraryTabView: React.FC<ItineraryTabViewProps> = ({
     };
   };
 
+  const allowedTagsForZone = useMemo(
+    () => getAllowedTagsForZone(zonePath),
+    [zonePath]
+  );
+
+  const visibleExperienceTags = useMemo(
+    () =>
+      EXPERIENCE_TAG_OPTIONS.filter((tag) =>
+        allowedTagsForZone.includes(tag.id)
+      ),
+    [allowedTagsForZone]
+  );
+
+  const zoneTagHint = useMemo(() => getZoneTagHint(zonePath), [zonePath]);
+
+  const handleSelectZonePath = (nextZone: string) => {
+    setZonePath(nextZone);
+    const allowed = new Set<string>(getAllowedTagsForZone(nextZone));
+    setSelectedTags((prev) => prev.filter((t) => allowed.has(t)));
+    if (nextZone !== 'hcm') {
+      setPickedSiteIds((prev) => {
+        const kept = prev.filter((id) => {
+          const s = siteById.get(id);
+          if (!s) return false;
+          const meta =
+            s.tourMeta ||
+            inferSiteTourMeta({
+              siteId: s.id,
+              nameVi: s.translations.vi.name,
+              category: s.category,
+              city: s.city,
+              district: s.district,
+              lat: s.lat,
+              lng: s.lng,
+              openingHours: s.translations.vi.openingHours,
+              ticketPrice: s.ticketPrice,
+            });
+          return zonePathMatches(meta.zonePath, nextZone);
+        });
+        if (kept.length < prev.length) {
+          setToastMsg(
+            `Đã bỏ ${prev.length - kept.length} điểm ngoài khu vực vừa chọn.`
+          );
+        }
+        return kept;
+      });
+    }
+  };
+
+  const handleConfirmWheelTime = (hhmm: string) => {
+    if (timePickerTarget === 'start') {
+      setDayStartTime(hhmm);
+      const sMin = parseHhmmToMinutes(hhmm);
+      const eMin = parseHhmmToMinutes(dayEndTime);
+      if (eMin < sMin + 90) {
+        setDayEndTime(formatMinutesToHhmm(Math.min(23 * 60 + 45, sMin + 180)));
+      }
+    } else if (timePickerTarget === 'end') {
+      const sMin = parseHhmmToMinutes(dayStartTime);
+      const eMin = parseHhmmToMinutes(hhmm);
+      if (eMin < sMin + 60) {
+        setToastMsg('Giờ kết thúc phải sau giờ bắt đầu ít nhất 60 phút.');
+        setDayEndTime(formatMinutesToHhmm(Math.min(23 * 60 + 45, sMin + 120)));
+      } else {
+        setDayEndTime(hhmm);
+      }
+    }
+  };
+
+  const handleBudgetPresetPress = (val: number | null) => {
+    setBudgetVnd(val);
+    setBudgetInputText(val ? val.toLocaleString('vi-VN') : '');
+  };
+
+  const handleBudgetInputChange = (raw: string) => {
+    const digits = raw.replace(/\D/g, '').slice(0, 9);
+    if (!digits) {
+      setBudgetInputText('');
+      setBudgetVnd(null);
+      return;
+    }
+    const num = Number(digits);
+    setBudgetInputText(formatVndInputDisplay(digits));
+    setBudgetVnd(Number.isFinite(num) && num > 0 ? num : null);
+  };
+
+  const resolveWeatherVectorForTrip = (
+    isoStart: string,
+    daysCount: number
+  ): ItineraryWeather[] => {
+    const todayIso = toLocalDateIso(new Date());
+    return Array.from({ length: daysCount }, (_, i) => {
+      const dayIso = addDaysIso(isoStart, i);
+      if (dayIso === todayIso) return liveWeatherCondition;
+      return 'clear';
+    });
+  };
+
   const handleGenerateCustom = async () => {
-    const windowSpec =
-      TIME_WINDOW_PRESETS.find((w) => w.id === timeWindowId) ||
-      TIME_WINDOW_PRESETS[0];
-    const wVec: ItineraryWeather[] = Array.from({ length: numDays }, (_, i) =>
-      i === 0 ? liveWeatherCondition : 'clear'
-    );
+    const windowSpec = { start: dayStartTime, end: dayEndTime };
+    const wVec = resolveWeatherVectorForTrip(startDateIso, numDays);
     const zoneLabel =
       ZONE_PICKER_OPTIONS.find((z) => z.path === zonePath)?.label || 'TP.HCM';
+    const dateSuffix =
+      numDays === 1
+        ? formatTripDateLabel(startDateIso)
+        : `${formatTripDateLabel(startDateIso)} – ${formatTripDateLabel(addDaysIso(startDateIso, numDays - 1))}`;
 
     if (builderMode === 'manual') {
       const chosen = pickedSiteIds
@@ -620,7 +739,7 @@ export const ItineraryTabView: React.FC<ItineraryTabViewProps> = ({
       setActivePresetId(null);
       setActiveTitle(
         customTitle.trim() ||
-          `Lịch trình tự chọn (${chosen.length} điểm · ${numDays} ngày)`
+          `Lịch trình tự chọn · ${dateSuffix} (${chosen.length} điểm)`
       );
       setActiveStatus('planned');
       setActivePlan(plan);
@@ -638,6 +757,9 @@ export const ItineraryTabView: React.FC<ItineraryTabViewProps> = ({
     try {
       const hazardsNow = await fetchActiveHazards({ weather, zonePath });
       setActiveHazards(hazardsNow);
+      const validTags = selectedTags.filter((t) =>
+        allowedTagsForZone.includes(t as never)
+      );
       const { plan } = await requestMultiDayItinerary(
         {
           numDays,
@@ -646,7 +768,7 @@ export const ItineraryTabView: React.FC<ItineraryTabViewProps> = ({
           startLng: userLocation[1],
           transportMode,
           pace,
-          preferredTags: selectedTags,
+          preferredTags: validTags,
           dayStartTime: windowSpec.start,
           dayEndTime: windowSpec.end,
           budgetVnd,
@@ -664,7 +786,7 @@ export const ItineraryTabView: React.FC<ItineraryTabViewProps> = ({
       setActiveRecordId(null);
       setActivePresetId(null);
       setActiveTitle(
-        customTitle.trim() || `Lịch trình ${numDays} ngày · ${zoneLabel}`
+        customTitle.trim() || `Lịch trình ${zoneLabel} · ${dateSuffix}`
       );
       setActiveStatus('planned');
       setActivePlan(plan);
@@ -1268,6 +1390,9 @@ export const ItineraryTabView: React.FC<ItineraryTabViewProps> = ({
           >
             {activePlan.days.map((d) => {
               const active = d.dayIndex === activeDayIndex;
+              const dateTag = formatTripDateLabel(
+                addDaysIso(startDateIso, d.dayIndex - 1)
+              );
               return (
                 <TouchableOpacity
                   key={d.dayIndex}
@@ -1280,7 +1405,7 @@ export const ItineraryTabView: React.FC<ItineraryTabViewProps> = ({
                       active && styles.dayTabTextActive,
                     ]}
                   >
-                    Ngày {d.dayIndex}
+                    Ngày {d.dayIndex} · {dateTag}
                   </Text>
                   <Text
                     style={[
@@ -2033,6 +2158,65 @@ export const ItineraryTabView: React.FC<ItineraryTabViewProps> = ({
             </View>
 
             <View style={styles.block}>
+              <Text style={styles.label}>Ngày khởi hành trong tháng</Text>
+              <TouchableOpacity
+                activeOpacity={0.84}
+                onPress={() => setCalendarModalOpen(true)}
+                style={styles.datePickerTrigger}
+              >
+                <Calendar size={16} color={COLORS.accent} />
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.datePickerMainText}>
+                    {numDays === 1
+                      ? formatTripDateLabel(startDateIso, true)
+                      : `${formatTripDateLabel(startDateIso, true)} → ${formatTripDateLabel(
+                          addDaysIso(startDateIso, numDays - 1)
+                        )}`}
+                  </Text>
+                  <Text style={styles.datePickerSubText}>
+                    Chạm để mở lịch tháng &amp; chọn bất kỳ ngày nào
+                  </Text>
+                </View>
+                <View style={styles.datePickerBadge}>
+                  <Text style={styles.datePickerBadgeText}>Đổi ngày</Text>
+                </View>
+              </TouchableOpacity>
+
+              <View style={styles.chipWrap}>
+                {(() => {
+                  const today = toLocalDateIso(new Date());
+                  const tomorrow = addDaysIso(today, 1);
+                  const dNow = new Date();
+                  const daysUntilSat = (6 - dNow.getDay() + 7) % 7 || 7;
+                  const nextSat = addDaysIso(today, daysUntilSat);
+                  return [
+                    { label: 'Hôm nay', iso: today },
+                    { label: 'Ngày mai', iso: tomorrow },
+                    { label: 'Cuối tuần này', iso: nextSat },
+                  ].map((q) => {
+                    const active = startDateIso === q.iso;
+                    return (
+                      <TouchableOpacity
+                        key={q.label}
+                        onPress={() => setStartDateIso(q.iso)}
+                        style={[styles.chip, active && styles.chipActive]}
+                      >
+                        <Text
+                          style={[
+                            styles.chipText,
+                            active && styles.chipTextActive,
+                          ]}
+                        >
+                          {q.label}
+                        </Text>
+                      </TouchableOpacity>
+                    );
+                  });
+                })()}
+              </View>
+            </View>
+
+            <View style={styles.block}>
               <Text style={styles.label}>Số ngày du lịch (1 – 7 ngày)</Text>
               <View style={styles.chipWrap}>
                 {DAY_OPTIONS.map((d) => {
@@ -2058,14 +2242,45 @@ export const ItineraryTabView: React.FC<ItineraryTabViewProps> = ({
             </View>
 
             <View style={styles.block}>
-              <Text style={styles.label}>Khung giờ mỗi ngày</Text>
+              <Text style={styles.label}>
+                Khung giờ mỗi ngày (chạm để xoay giờ tự do)
+              </Text>
+              <View style={styles.timeWheelRow}>
+                <TouchableOpacity
+                  activeOpacity={0.84}
+                  onPress={() => setTimePickerTarget('start')}
+                  style={styles.timeSlotCard}
+                >
+                  <Text style={styles.timeSlotLabel}>Bắt đầu</Text>
+                  <View style={styles.timeSlotValRow}>
+                    <Clock size={14} color={COLORS.accent} />
+                    <Text style={styles.timeSlotValue}>{dayStartTime}</Text>
+                  </View>
+                </TouchableOpacity>
+                <Text style={styles.timeArrowText}>→</Text>
+                <TouchableOpacity
+                  activeOpacity={0.84}
+                  onPress={() => setTimePickerTarget('end')}
+                  style={styles.timeSlotCard}
+                >
+                  <Text style={styles.timeSlotLabel}>Kết thúc</Text>
+                  <View style={styles.timeSlotValRow}>
+                    <Clock size={14} color={COLORS.accent} />
+                    <Text style={styles.timeSlotValue}>{dayEndTime}</Text>
+                  </View>
+                </TouchableOpacity>
+              </View>
               <View style={styles.chipWrap}>
                 {TIME_WINDOW_PRESETS.map((tw) => {
-                  const active = timeWindowId === tw.id;
+                  const active =
+                    dayStartTime === tw.start && dayEndTime === tw.end;
                   return (
                     <TouchableOpacity
                       key={tw.id}
-                      onPress={() => setTimeWindowId(tw.id)}
+                      onPress={() => {
+                        setDayStartTime(tw.start);
+                        setDayEndTime(tw.end);
+                      }}
                       style={[styles.chip, active && styles.chipActive]}
                     >
                       <Text
@@ -2090,7 +2305,7 @@ export const ItineraryTabView: React.FC<ItineraryTabViewProps> = ({
                   return (
                     <TouchableOpacity
                       key={z.path}
-                      onPress={() => setZonePath(z.path)}
+                      onPress={() => handleSelectZonePath(z.path)}
                       style={[styles.chip, active && styles.chipActive]}
                     >
                       <Text
@@ -2105,6 +2320,9 @@ export const ItineraryTabView: React.FC<ItineraryTabViewProps> = ({
                   );
                 })}
               </View>
+              {zoneTagHint && (
+                <Text style={styles.zoneHintText}>{zoneTagHint}</Text>
+              )}
             </View>
 
             <View style={styles.block}>
@@ -2181,10 +2399,10 @@ export const ItineraryTabView: React.FC<ItineraryTabViewProps> = ({
 
                 <View style={styles.block}>
                   <Text style={styles.label}>
-                    Chủ đề trải nghiệm (thuật toán ưu tiên đúng sở thích đã chọn)
+                    Chủ đề trải nghiệm phù hợp khu vực (thuật toán ưu tiên đúng sở thích)
                   </Text>
                   <View style={styles.chipWrap}>
-                    {EXPERIENCE_TAG_OPTIONS.map((tag) => {
+                    {visibleExperienceTags.map((tag) => {
                       const active = selectedTags.includes(tag.id);
                       return (
                         <TouchableOpacity
@@ -2213,14 +2431,16 @@ export const ItineraryTabView: React.FC<ItineraryTabViewProps> = ({
                 </View>
 
                 <View style={styles.block}>
-                  <Text style={styles.label}>Ngân sách dự kiến</Text>
+                  <Text style={styles.label}>
+                    Ngân sách dự kiến (chọn nhanh hoặc nhập tay VNĐ)
+                  </Text>
                   <View style={styles.chipWrap}>
                     {BUDGET_PRESETS.map((b) => {
                       const active = budgetVnd === b.value;
                       return (
                         <TouchableOpacity
                           key={b.id}
-                          onPress={() => setBudgetVnd(b.value)}
+                          onPress={() => handleBudgetPresetPress(b.value)}
                           style={[styles.chip, active && styles.chipActive]}
                         >
                           <Text
@@ -2234,6 +2454,25 @@ export const ItineraryTabView: React.FC<ItineraryTabViewProps> = ({
                         </TouchableOpacity>
                       );
                     })}
+                  </View>
+                  <View style={styles.budgetInputRow}>
+                    <TextInput
+                      value={budgetInputText}
+                      onChangeText={handleBudgetInputChange}
+                      keyboardType="numeric"
+                      placeholder="Hoặc nhập số tiền mong muốn (VD: 750.000)"
+                      placeholderTextColor={COLORS.inkMuted}
+                      style={styles.budgetInput}
+                    />
+                    <Text style={styles.budgetSuffix}>VNĐ</Text>
+                    {budgetInputText.length > 0 && (
+                      <TouchableOpacity
+                        onPress={() => handleBudgetPresetPress(null)}
+                        hitSlop={{ top: 6, right: 6, bottom: 6, left: 6 }}
+                      >
+                        <X size={14} color={COLORS.inkMuted} />
+                      </TouchableOpacity>
+                    )}
                   </View>
                 </View>
               </>
@@ -2409,6 +2648,26 @@ export const ItineraryTabView: React.FC<ItineraryTabViewProps> = ({
           </View>
         )}
       </ScrollView>
+
+      <MonthCalendarModal
+        visible={calendarModalOpen}
+        selectedDateIso={startDateIso}
+        numDays={numDays}
+        onSelectDate={(iso) => setStartDateIso(iso)}
+        onClose={() => setCalendarModalOpen(false)}
+      />
+
+      <WheelTimePickerModal
+        visible={timePickerTarget !== null}
+        title={
+          timePickerTarget === 'start'
+            ? 'Chọn giờ bắt đầu buổi đi'
+            : 'Chọn giờ kết thúc buổi đi'
+        }
+        valueHhmm={timePickerTarget === 'start' ? dayStartTime : dayEndTime}
+        onConfirm={handleConfirmWheelTime}
+        onClose={() => setTimePickerTarget(null)}
+      />
     </View>
   );
 };
@@ -3503,6 +3762,111 @@ const styles = StyleSheet.create({
   pickerOptionSub: {
     fontFamily: ADMIN_SANS_FONT,
     fontSize: 11,
+    color: COLORS.inkMuted,
+  },
+  datePickerTrigger: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    borderRadius: RADII.lg,
+    backgroundColor: COLORS.accentSoft,
+    borderWidth: 1,
+    borderColor: COLORS.accentBorder,
+  },
+  datePickerMainText: {
+    fontFamily: ADMIN_SANS_FONT,
+    fontSize: 13.5,
+    fontWeight: '700',
+    color: COLORS.ink,
+  },
+  datePickerSubText: {
+    fontFamily: ADMIN_SANS_FONT,
+    fontSize: 11,
+    color: COLORS.inkSecondary,
+    marginTop: 1,
+  },
+  datePickerBadge: {
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: RADII.pill,
+    backgroundColor: COLORS.accent,
+  },
+  datePickerBadgeText: {
+    fontFamily: ADMIN_SANS_FONT,
+    fontSize: 11,
+    fontWeight: '700',
+    color: COLORS.white,
+  },
+  timeWheelRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+  },
+  timeSlotCard: {
+    flex: 1,
+    paddingHorizontal: 12,
+    paddingVertical: 9,
+    borderRadius: RADII.lg,
+    backgroundColor: COLORS.bg,
+    borderWidth: 1,
+    borderColor: COLORS.borderStrong,
+    gap: 3,
+  },
+  timeSlotLabel: {
+    fontFamily: ADMIN_SANS_FONT,
+    fontSize: 11,
+    fontWeight: '600',
+    color: COLORS.inkMuted,
+  },
+  timeSlotValRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  timeSlotValue: {
+    fontFamily: ADMIN_SANS_FONT,
+    fontSize: 16,
+    fontWeight: '800',
+    color: COLORS.accentDeep,
+  },
+  timeArrowText: {
+    fontFamily: ADMIN_SANS_FONT,
+    fontSize: 16,
+    fontWeight: '700',
+    color: COLORS.inkMuted,
+  },
+  zoneHintText: {
+    fontFamily: ADMIN_SANS_FONT,
+    fontSize: 11.5,
+    color: COLORS.inkSecondary,
+    lineHeight: 16,
+    marginTop: 2,
+  },
+  budgetInputRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    paddingHorizontal: 12,
+    height: 40,
+    borderRadius: RADII.md,
+    backgroundColor: COLORS.bg,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+  },
+  budgetInput: {
+    flex: 1,
+    fontFamily: ADMIN_SANS_FONT,
+    fontSize: 13,
+    fontWeight: '600',
+    color: COLORS.ink,
+    paddingVertical: 0,
+  },
+  budgetSuffix: {
+    fontFamily: ADMIN_SANS_FONT,
+    fontSize: 12,
+    fontWeight: '700',
     color: COLORS.inkMuted,
   },
 });
