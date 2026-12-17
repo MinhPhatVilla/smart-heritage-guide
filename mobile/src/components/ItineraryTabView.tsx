@@ -23,16 +23,21 @@ import {
   Car,
   Check,
   CheckCircle2,
+  ChevronDown,
+  ChevronUp,
   Clock,
   CloudRain,
   Compass,
   Footprints,
   ListChecks,
   Lock,
+  Minus,
   Navigation,
+  Plus,
   RefreshCw,
   Search,
   ShieldAlert,
+  SlidersHorizontal,
   Sparkles,
   Sun,
   Trash2,
@@ -227,6 +232,7 @@ export const ItineraryTabView: React.FC<ItineraryTabViewProps> = ({
   const [budgetInputText, setBudgetInputText] = useState<string>('');
   const [pickedSiteIds, setPickedSiteIds] = useState<string[]>([]);
   const [sitePickerQuery, setSitePickerQuery] = useState<string>('');
+  const [showAdvancedOptions, setShowAdvancedOptions] = useState<boolean>(false);
   const [isPlanning, setIsPlanning] = useState<boolean>(false);
 
   // Active detail workspace
@@ -2097,309 +2103,233 @@ export const ItineraryTabView: React.FC<ItineraryTabViewProps> = ({
           </>
         )}
 
-        {/* SUB-TAB 3: UNIFIED CUSTOM BUILDER (Đề xuất thông minh theo tùy chọn + Tự chọn thủ công) */}
+        {/* SUB-TAB 3: CALM APPLE-MINIMALIST BUILDER (Progressive Disclosure) */}
         {subTab === 'create' && (
-          <View style={styles.card}>
-            {/* Mode Switcher: Đề xuất thông minh vs Tự chọn thủ công */}
-            <View style={styles.modeSwitchRow}>
+          <View style={styles.builderStack}>
+            {/* Quiet 2-Segment Mode Switcher */}
+            <View style={styles.quietSegmentBar}>
               <TouchableOpacity
-                activeOpacity={0.85}
+                activeOpacity={0.82}
                 onPress={() => setBuilderMode('smart')}
                 style={[
-                  styles.modeSwitchBtn,
-                  builderMode === 'smart' && styles.modeSwitchBtnActive,
+                  styles.quietSegmentBtn,
+                  builderMode === 'smart' && styles.quietSegmentBtnActive,
                 ]}
               >
                 <Sparkles
                   size={13}
-                  color={builderMode === 'smart' ? COLORS.white : COLORS.accentDeep}
+                  color={builderMode === 'smart' ? COLORS.accent : COLORS.inkMuted}
                 />
                 <Text
                   style={[
-                    styles.modeSwitchText,
-                    builderMode === 'smart' && styles.modeSwitchTextActive,
+                    styles.quietSegmentText,
+                    builderMode === 'smart' && styles.quietSegmentTextActive,
                   ]}
                 >
-                  Đề xuất thông minh
+                  Đề xuất tự động
                 </Text>
               </TouchableOpacity>
               <TouchableOpacity
-                activeOpacity={0.85}
+                activeOpacity={0.82}
                 onPress={() => setBuilderMode('manual')}
                 style={[
-                  styles.modeSwitchBtn,
-                  builderMode === 'manual' && styles.modeSwitchBtnActive,
+                  styles.quietSegmentBtn,
+                  builderMode === 'manual' && styles.quietSegmentBtnActive,
                 ]}
               >
                 <ListChecks
                   size={13}
-                  color={builderMode === 'manual' ? COLORS.white : COLORS.accentDeep}
+                  color={builderMode === 'manual' ? COLORS.accent : COLORS.inkMuted}
                 />
                 <Text
                   style={[
-                    styles.modeSwitchText,
-                    builderMode === 'manual' && styles.modeSwitchTextActive,
+                    styles.quietSegmentText,
+                    builderMode === 'manual' && styles.quietSegmentTextActive,
                   ]}
                 >
-                  Tự chọn thủ công ({pickedSiteIds.length})
+                  Tự chọn điểm
+                  {pickedSiteIds.length > 0 ? ` (${pickedSiteIds.length})` : ''}
                 </Text>
               </TouchableOpacity>
             </View>
 
-            <View style={styles.block}>
-              <Text style={styles.label}>Tên chuyến đi (tùy chọn)</Text>
-              <TextInput
-                value={customTitle}
-                onChangeText={setCustomTitle}
-                placeholder="VD: Cuối tuần khám phá Sài Gòn – Vũng Tàu"
-                placeholderTextColor={COLORS.inkMuted}
-                style={styles.titleInput}
-              />
-            </View>
+            {/* CARD 1: WHEN & WHERE (Flat Apple Grouped Rows) */}
+            <View style={styles.appleGroupCard}>
+              {/* Row 1: Start Date (Calendar) + Inline Days Stepper (1–7) */}
+              <View style={styles.appleRow}>
+                <TouchableOpacity
+                  activeOpacity={0.75}
+                  onPress={() => setCalendarModalOpen(true)}
+                  style={styles.appleRowMain}
+                >
+                  <View style={styles.appleRowIcon}>
+                    <Calendar size={16} color={COLORS.accent} />
+                  </View>
+                  <View style={{ flex: 1 }}>
+                    <Text style={styles.appleRowLabel}>Ngày khởi hành</Text>
+                    <Text style={styles.appleRowValue} numberOfLines={1}>
+                      {formatTripDateLabel(startDateIso, true)}
+                    </Text>
+                  </View>
+                </TouchableOpacity>
+                <View style={styles.daysStepper}>
+                  <TouchableOpacity
+                    activeOpacity={0.75}
+                    disabled={numDays <= 1}
+                    onPress={() => setNumDays((d) => Math.max(1, d - 1))}
+                    style={[
+                      styles.daysStepBtn,
+                      numDays <= 1 && styles.daysStepBtnDisabled,
+                    ]}
+                    accessibilityLabel="Giảm số ngày"
+                  >
+                    <Minus size={13} color={COLORS.ink} />
+                  </TouchableOpacity>
+                  <Text style={styles.daysStepText}>{numDays} ngày</Text>
+                  <TouchableOpacity
+                    activeOpacity={0.75}
+                    disabled={numDays >= 7}
+                    onPress={() => setNumDays((d) => Math.min(7, d + 1))}
+                    style={[
+                      styles.daysStepBtn,
+                      numDays >= 7 && styles.daysStepBtnDisabled,
+                    ]}
+                    accessibilityLabel="Tăng số ngày"
+                  >
+                    <Plus size={13} color={COLORS.ink} />
+                  </TouchableOpacity>
+                </View>
+              </View>
 
-            <View style={styles.block}>
-              <Text style={styles.label}>Ngày khởi hành trong tháng</Text>
-              <TouchableOpacity
-                activeOpacity={0.84}
-                onPress={() => setCalendarModalOpen(true)}
-                style={styles.datePickerTrigger}
-              >
-                <Calendar size={16} color={COLORS.accent} />
+              <View style={styles.appleDivider} />
+
+              {/* Row 2: Freeform Wheel Time Range */}
+              <View style={styles.appleRow}>
+                <View style={styles.appleRowIcon}>
+                  <Clock size={16} color={COLORS.accent} />
+                </View>
                 <View style={{ flex: 1 }}>
-                  <Text style={styles.datePickerMainText}>
-                    {numDays === 1
-                      ? formatTripDateLabel(startDateIso, true)
-                      : `${formatTripDateLabel(startDateIso, true)} → ${formatTripDateLabel(
-                          addDaysIso(startDateIso, numDays - 1)
-                        )}`}
-                  </Text>
-                  <Text style={styles.datePickerSubText}>
-                    Chạm để mở lịch tháng &amp; chọn bất kỳ ngày nào
-                  </Text>
+                  <Text style={styles.appleRowLabel}>Khung giờ mỗi ngày</Text>
+                  <Text style={styles.appleRowHint}>Chạm giờ để xoay chọn</Text>
                 </View>
-                <View style={styles.datePickerBadge}>
-                  <Text style={styles.datePickerBadgeText}>Đổi ngày</Text>
+                <View style={styles.inlineTimePills}>
+                  <TouchableOpacity
+                    activeOpacity={0.8}
+                    onPress={() => setTimePickerTarget('start')}
+                    style={styles.inlineTimeBtn}
+                  >
+                    <Text style={styles.inlineTimeText}>{dayStartTime}</Text>
+                  </TouchableOpacity>
+                  <Text style={styles.inlineTimeDash}>–</Text>
+                  <TouchableOpacity
+                    activeOpacity={0.8}
+                    onPress={() => setTimePickerTarget('end')}
+                    style={styles.inlineTimeBtn}
+                  >
+                    <Text style={styles.inlineTimeText}>{dayEndTime}</Text>
+                  </TouchableOpacity>
                 </View>
-              </TouchableOpacity>
+              </View>
 
-              <View style={styles.chipWrap}>
-                {(() => {
-                  const today = toLocalDateIso(new Date());
-                  const tomorrow = addDaysIso(today, 1);
-                  const dNow = new Date();
-                  const daysUntilSat = (6 - dNow.getDay() + 7) % 7 || 7;
-                  const nextSat = addDaysIso(today, daysUntilSat);
-                  return [
-                    { label: 'Hôm nay', iso: today },
-                    { label: 'Ngày mai', iso: tomorrow },
-                    { label: 'Cuối tuần này', iso: nextSat },
-                  ].map((q) => {
-                    const active = startDateIso === q.iso;
+              <View style={styles.appleDivider} />
+
+              {/* Row 3: 1-Line Horizontal Scrollable Zone Strip */}
+              <View style={styles.appleZoneBlock}>
+                <View style={styles.appleZoneHeader}>
+                  <Text style={styles.appleRowLabel}>Khu vực</Text>
+                  {zoneTagHint && (
+                    <Text style={styles.appleZoneShortHint} numberOfLines={1}>
+                      {zonePath === 'hcm.core' || zonePath === 'hcm.binh_duong'
+                        ? 'Đã lọc bỏ chủ đề biển đảo'
+                        : 'Đã lọc chủ đề phù hợp vùng'}
+                    </Text>
+                  )}
+                </View>
+                <ScrollView
+                  horizontal
+                  showsHorizontalScrollIndicator={false}
+                  contentContainerStyle={styles.horizontalPills}
+                >
+                  {ZONE_PICKER_OPTIONS.map((z) => {
+                    const active = zonePath === z.path;
                     return (
                       <TouchableOpacity
-                        key={q.label}
-                        onPress={() => setStartDateIso(q.iso)}
-                        style={[styles.chip, active && styles.chipActive]}
+                        key={z.path}
+                        activeOpacity={0.8}
+                        onPress={() => handleSelectZonePath(z.path)}
+                        style={[
+                          styles.cleanPill,
+                          active && styles.cleanPillActive,
+                        ]}
                       >
                         <Text
                           style={[
-                            styles.chipText,
-                            active && styles.chipTextActive,
+                            styles.cleanPillText,
+                            active && styles.cleanPillTextActive,
                           ]}
                         >
-                          {q.label}
+                          {z.label}
                         </Text>
                       </TouchableOpacity>
                     );
-                  });
-                })()}
+                  })}
+                </ScrollView>
               </View>
             </View>
 
-            <View style={styles.block}>
-              <Text style={styles.label}>Số ngày du lịch (1 – 7 ngày)</Text>
-              <View style={styles.chipWrap}>
-                {DAY_OPTIONS.map((d) => {
-                  const active = numDays === d;
-                  return (
-                    <TouchableOpacity
-                      key={d}
-                      onPress={() => setNumDays(d)}
-                      style={[styles.chip, active && styles.chipActive]}
-                    >
-                      <Text
+            {/* CARD 2: TRANSPORT + INTERESTS (Smart) OR SITE PICKER (Manual) */}
+            <View style={styles.appleGroupCard}>
+              <View style={styles.appleSectionPad}>
+                <Text style={styles.appleSectionTitle}>Phương tiện</Text>
+                <View style={styles.quietSegmentBar}>
+                  {TRANSPORT_OPTIONS.map((t) => {
+                    const active = transportMode === t.id;
+                    return (
+                      <TouchableOpacity
+                        key={t.id}
+                        activeOpacity={0.82}
+                        onPress={() => setTransportMode(t.id)}
                         style={[
-                          styles.chipText,
-                          active && styles.chipTextActive,
+                          styles.quietSegmentBtn,
+                          active && styles.quietSegmentBtnActive,
                         ]}
                       >
-                        {d} ngày
-                      </Text>
-                    </TouchableOpacity>
-                  );
-                })}
-              </View>
-            </View>
-
-            <View style={styles.block}>
-              <Text style={styles.label}>
-                Khung giờ mỗi ngày (chạm để xoay giờ tự do)
-              </Text>
-              <View style={styles.timeWheelRow}>
-                <TouchableOpacity
-                  activeOpacity={0.84}
-                  onPress={() => setTimePickerTarget('start')}
-                  style={styles.timeSlotCard}
-                >
-                  <Text style={styles.timeSlotLabel}>Bắt đầu</Text>
-                  <View style={styles.timeSlotValRow}>
-                    <Clock size={14} color={COLORS.accent} />
-                    <Text style={styles.timeSlotValue}>{dayStartTime}</Text>
-                  </View>
-                </TouchableOpacity>
-                <Text style={styles.timeArrowText}>→</Text>
-                <TouchableOpacity
-                  activeOpacity={0.84}
-                  onPress={() => setTimePickerTarget('end')}
-                  style={styles.timeSlotCard}
-                >
-                  <Text style={styles.timeSlotLabel}>Kết thúc</Text>
-                  <View style={styles.timeSlotValRow}>
-                    <Clock size={14} color={COLORS.accent} />
-                    <Text style={styles.timeSlotValue}>{dayEndTime}</Text>
-                  </View>
-                </TouchableOpacity>
-              </View>
-              <View style={styles.chipWrap}>
-                {TIME_WINDOW_PRESETS.map((tw) => {
-                  const active =
-                    dayStartTime === tw.start && dayEndTime === tw.end;
-                  return (
-                    <TouchableOpacity
-                      key={tw.id}
-                      onPress={() => {
-                        setDayStartTime(tw.start);
-                        setDayEndTime(tw.end);
-                      }}
-                      style={[styles.chip, active && styles.chipActive]}
-                    >
-                      <Text
-                        style={[
-                          styles.chipText,
-                          active && styles.chipTextActive,
-                        ]}
-                      >
-                        {tw.label}
-                      </Text>
-                    </TouchableOpacity>
-                  );
-                })}
-              </View>
-            </View>
-
-            <View style={styles.block}>
-              <Text style={styles.label}>Khu vực</Text>
-              <View style={styles.chipWrap}>
-                {ZONE_PICKER_OPTIONS.map((z) => {
-                  const active = zonePath === z.path;
-                  return (
-                    <TouchableOpacity
-                      key={z.path}
-                      onPress={() => handleSelectZonePath(z.path)}
-                      style={[styles.chip, active && styles.chipActive]}
-                    >
-                      <Text
-                        style={[
-                          styles.chipText,
-                          active && styles.chipTextActive,
-                        ]}
-                      >
-                        {z.label}
-                      </Text>
-                    </TouchableOpacity>
-                  );
-                })}
-              </View>
-              {zoneTagHint && (
-                <Text style={styles.zoneHintText}>{zoneTagHint}</Text>
-              )}
-            </View>
-
-            <View style={styles.block}>
-              <Text style={styles.label}>Phương tiện</Text>
-              <View style={styles.chipWrap}>
-                {TRANSPORT_OPTIONS.map((t) => {
-                  const active = transportMode === t.id;
-                  return (
-                    <TouchableOpacity
-                      key={t.id}
-                      onPress={() => setTransportMode(t.id)}
-                      style={[
-                        styles.chip,
-                        styles.iconChip,
-                        active && styles.chipActive,
-                      ]}
-                    >
-                      {t.id === 'walking' ? (
-                        <Footprints
-                          size={13}
-                          color={active ? COLORS.white : COLORS.inkSecondary}
-                        />
-                      ) : t.id === 'car' ? (
-                        <Car
-                          size={13}
-                          color={active ? COLORS.white : COLORS.inkSecondary}
-                        />
-                      ) : (
-                        <Bike
-                          size={13}
-                          color={active ? COLORS.white : COLORS.inkSecondary}
-                        />
-                      )}
-                      <Text
-                        style={[
-                          styles.chipText,
-                          active && styles.chipTextActive,
-                        ]}
-                      >
-                        {t.label}
-                      </Text>
-                    </TouchableOpacity>
-                  );
-                })}
-              </View>
-            </View>
-
-            {builderMode === 'smart' && (
-              <>
-                <View style={styles.block}>
-                  <Text style={styles.label}>Nhịp độ</Text>
-                  <View style={styles.chipWrap}>
-                    {PACE_OPTIONS.map((p) => {
-                      const active = pace === p.id;
-                      return (
-                        <TouchableOpacity
-                          key={p.id}
-                          onPress={() => setPace(p.id)}
-                          style={[styles.chip, active && styles.chipActive]}
+                        {t.id === 'walking' ? (
+                          <Footprints
+                            size={13}
+                            color={active ? COLORS.accent : COLORS.inkMuted}
+                          />
+                        ) : t.id === 'car' ? (
+                          <Car
+                            size={13}
+                            color={active ? COLORS.accent : COLORS.inkMuted}
+                          />
+                        ) : (
+                          <Bike
+                            size={13}
+                            color={active ? COLORS.accent : COLORS.inkMuted}
+                          />
+                        )}
+                        <Text
+                          style={[
+                            styles.quietSegmentText,
+                            active && styles.quietSegmentTextActive,
+                          ]}
                         >
-                          <Text
-                            style={[
-                              styles.chipText,
-                              active && styles.chipTextActive,
-                            ]}
-                          >
-                            {p.label}
-                          </Text>
-                        </TouchableOpacity>
-                      );
-                    })}
-                  </View>
+                          {t.label}
+                        </Text>
+                      </TouchableOpacity>
+                    );
+                  })}
                 </View>
+              </View>
 
-                <View style={styles.block}>
-                  <Text style={styles.label}>
-                    Chủ đề trải nghiệm phù hợp khu vực (thuật toán ưu tiên đúng sở thích)
+              <View style={styles.appleDivider} />
+
+              {builderMode === 'smart' ? (
+                <View style={styles.appleSectionPad}>
+                  <Text style={styles.appleSectionTitle}>
+                    Sở thích chuyến đi
                   </Text>
                   <View style={styles.chipWrap}>
                     {visibleExperienceTags.map((tag) => {
@@ -2407,6 +2337,7 @@ export const ItineraryTabView: React.FC<ItineraryTabViewProps> = ({
                       return (
                         <TouchableOpacity
                           key={tag.id}
+                          activeOpacity={0.8}
                           onPress={() =>
                             setSelectedTags((prev) =>
                               prev.includes(tag.id)
@@ -2414,12 +2345,15 @@ export const ItineraryTabView: React.FC<ItineraryTabViewProps> = ({
                                 : [...prev, tag.id]
                             )
                           }
-                          style={[styles.chip, active && styles.chipActive]}
+                          style={[
+                            styles.cleanPill,
+                            active && styles.cleanPillActive,
+                          ]}
                         >
                           <Text
                             style={[
-                              styles.chipText,
-                              active && styles.chipTextActive,
+                              styles.cleanPillText,
+                              active && styles.cleanPillTextActive,
                             ]}
                           >
                             {tag.label}
@@ -2429,77 +2363,24 @@ export const ItineraryTabView: React.FC<ItineraryTabViewProps> = ({
                     })}
                   </View>
                 </View>
-
-                <View style={styles.block}>
-                  <Text style={styles.label}>
-                    Ngân sách dự kiến (chọn nhanh hoặc nhập tay VNĐ)
+              ) : (
+                <View style={styles.appleSectionPad}>
+                  <Text style={styles.appleSectionTitle}>
+                    Chọn địa điểm muốn đi ({pickedSiteIds.length})
                   </Text>
-                  <View style={styles.chipWrap}>
-                    {BUDGET_PRESETS.map((b) => {
-                      const active = budgetVnd === b.value;
-                      return (
-                        <TouchableOpacity
-                          key={b.id}
-                          onPress={() => handleBudgetPresetPress(b.value)}
-                          style={[styles.chip, active && styles.chipActive]}
-                        >
-                          <Text
-                            style={[
-                              styles.chipText,
-                              active && styles.chipTextActive,
-                            ]}
-                          >
-                            {b.label}
-                          </Text>
-                        </TouchableOpacity>
-                      );
-                    })}
-                  </View>
-                  <View style={styles.budgetInputRow}>
-                    <TextInput
-                      value={budgetInputText}
-                      onChangeText={handleBudgetInputChange}
-                      keyboardType="numeric"
-                      placeholder="Hoặc nhập số tiền mong muốn (VD: 750.000)"
-                      placeholderTextColor={COLORS.inkMuted}
-                      style={styles.budgetInput}
-                    />
-                    <Text style={styles.budgetSuffix}>VNĐ</Text>
-                    {budgetInputText.length > 0 && (
-                      <TouchableOpacity
-                        onPress={() => handleBudgetPresetPress(null)}
-                        hitSlop={{ top: 6, right: 6, bottom: 6, left: 6 }}
-                      >
-                        <X size={14} color={COLORS.inkMuted} />
-                      </TouchableOpacity>
-                    )}
-                  </View>
-                </View>
-              </>
-            )}
 
-            {/* Site Picker: Must-include sites (Smart mode) OR Ordered selected stops (Manual mode) */}
-            <View style={styles.block}>
-              <Text style={styles.label}>
-                {builderMode === 'manual'
-                  ? `Chọn địa điểm muốn đi (${pickedSiteIds.length} điểm đã chọn)`
-                  : `Ghim điểm bắt buộc phải có — tùy chọn (${pickedSiteIds.length})`}
-              </Text>
-
-              {pickedSiteIds.length > 0 && (
-                <View style={styles.pickedListBox}>
-                  {pickedSiteIds.map((id, idx) => {
-                    const s = siteById.get(id);
-                    if (!s) return null;
-                    return (
-                      <View key={id} style={styles.pickedItemRow}>
-                        <Text style={styles.pickedItemIdx}>{idx + 1}.</Text>
-                        <Text style={styles.pickedItemName} numberOfLines={1}>
-                          {s.translations[selectedLanguage]?.name ||
-                            s.translations.vi.name}
-                        </Text>
-                        {builderMode === 'manual' && (
-                          <>
+                  {pickedSiteIds.length > 0 && (
+                    <View style={styles.pickedListBox}>
+                      {pickedSiteIds.map((id, idx) => {
+                        const s = siteById.get(id);
+                        if (!s) return null;
+                        return (
+                          <View key={id} style={styles.pickedItemRow}>
+                            <Text style={styles.pickedItemIdx}>{idx + 1}.</Text>
+                            <Text style={styles.pickedItemName} numberOfLines={1}>
+                              {s.translations[selectedLanguage]?.name ||
+                                s.translations.vi.name}
+                            </Text>
                             <TouchableOpacity
                               onPress={() => movePickedSite(id, -1)}
                               disabled={idx === 0}
@@ -2526,128 +2407,397 @@ export const ItineraryTabView: React.FC<ItineraryTabViewProps> = ({
                                 }
                               />
                             </TouchableOpacity>
-                          </>
-                        )}
+                            <TouchableOpacity
+                              onPress={() => togglePickedSite(id)}
+                              style={styles.pickedMiniBtn}
+                            >
+                              <X size={12} color={COLORS.danger} />
+                            </TouchableOpacity>
+                          </View>
+                        );
+                      })}
+                    </View>
+                  )}
+
+                  <View style={styles.pickerSearchRow}>
+                    <Search size={14} color={COLORS.inkMuted} />
+                    <TextInput
+                      value={sitePickerQuery}
+                      onChangeText={setSitePickerQuery}
+                      placeholder="Tìm di tích theo tên hoặc quận..."
+                      placeholderTextColor={COLORS.inkMuted}
+                      style={styles.pickerSearchInput}
+                    />
+                    {sitePickerQuery.length > 0 && (
+                      <TouchableOpacity onPress={() => setSitePickerQuery('')}>
+                        <X size={14} color={COLORS.inkMuted} />
+                      </TouchableOpacity>
+                    )}
+                  </View>
+
+                  <ScrollView
+                    nestedScrollEnabled
+                    style={styles.pickerScrollBox}
+                    contentContainerStyle={{ gap: 6 }}
+                  >
+                    {filteredPickerSites.map((s) => {
+                      const selected = pickedSiteIds.includes(s.id);
+                      return (
                         <TouchableOpacity
-                          onPress={() => togglePickedSite(id)}
-                          style={styles.pickedMiniBtn}
+                          key={s.id}
+                          activeOpacity={0.8}
+                          onPress={() => togglePickedSite(s.id)}
+                          style={[
+                            styles.pickerOptionRow,
+                            selected && styles.pickerOptionRowActive,
+                          ]}
                         >
-                          <X size={12} color={COLORS.danger} />
+                          <View
+                            style={[
+                              styles.pickerCheckBox,
+                              selected && styles.pickerCheckBoxActive,
+                            ]}
+                          >
+                            {selected && (
+                              <Check
+                                size={11}
+                                color={COLORS.white}
+                                strokeWidth={3}
+                              />
+                            )}
+                          </View>
+                          <View style={{ flex: 1 }}>
+                            <Text
+                              style={styles.pickerOptionTitle}
+                              numberOfLines={1}
+                            >
+                              {s.translations[selectedLanguage]?.name ||
+                                s.translations.vi.name}
+                            </Text>
+                            <Text
+                              style={styles.pickerOptionSub}
+                              numberOfLines={1}
+                            >
+                              {s.city} · ★ {s.rating.toFixed(1)}
+                            </Text>
+                          </View>
                         </TouchableOpacity>
-                      </View>
-                    );
-                  })}
+                      );
+                    })}
+                  </ScrollView>
                 </View>
               )}
+            </View>
 
-              <View style={styles.pickerSearchRow}>
-                <Search size={14} color={COLORS.inkMuted} />
-                <TextInput
-                  value={sitePickerQuery}
-                  onChangeText={setSitePickerQuery}
-                  placeholder="Tìm nhanh di tích theo tên hoặc quận..."
-                  placeholderTextColor={COLORS.inkMuted}
-                  style={styles.pickerSearchInput}
-                />
-                {sitePickerQuery.length > 0 && (
-                  <TouchableOpacity onPress={() => setSitePickerQuery('')}>
-                    <X size={14} color={COLORS.inkMuted} />
-                  </TouchableOpacity>
-                )}
-              </View>
-
-              <ScrollView
-                nestedScrollEnabled
-                style={styles.pickerScrollBox}
-                contentContainerStyle={{ gap: 6 }}
+            {/* CARD 3: PROGRESSIVE DISCLOSURE — ADVANCED OPTIONS (Collapsed by default!) */}
+            <View style={styles.appleGroupCard}>
+              <TouchableOpacity
+                activeOpacity={0.78}
+                onPress={() => setShowAdvancedOptions((v) => !v)}
+                style={styles.advancedToggleRow}
               >
-                {filteredPickerSites.map((s) => {
-                  const selected = pickedSiteIds.includes(s.id);
-                  return (
-                    <TouchableOpacity
-                      key={s.id}
-                      activeOpacity={0.8}
-                      onPress={() => togglePickedSite(s.id)}
-                      style={[
-                        styles.pickerOptionRow,
-                        selected && styles.pickerOptionRowActive,
-                      ]}
-                    >
-                      <View
-                        style={[
-                          styles.pickerCheckBox,
-                          selected && styles.pickerCheckBoxActive,
-                        ]}
-                      >
-                        {selected && (
-                          <Check size={11} color={COLORS.white} strokeWidth={3} />
+                <View style={styles.appleRowIcon}>
+                  <SlidersHorizontal size={15} color={COLORS.inkSecondary} />
+                </View>
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.appleRowValue}>Tùy chọn nâng cao</Text>
+                  <Text style={styles.appleRowHint} numberOfLines={1}>
+                    {PACE_OPTIONS.find((p) => p.id === pace)?.label} ·{' '}
+                    {budgetVnd
+                      ? `≤ ${budgetVnd.toLocaleString('vi-VN')}đ`
+                      : 'Không giới hạn ngân sách'}
+                    {includeMeals ? ' · Có bữa ăn' : ''}
+                    {builderMode === 'smart' && pickedSiteIds.length > 0
+                      ? ` · Ghim ${pickedSiteIds.length} điểm`
+                      : ''}
+                  </Text>
+                </View>
+                {showAdvancedOptions ? (
+                  <ChevronUp size={16} color={COLORS.inkMuted} />
+                ) : (
+                  <ChevronDown size={16} color={COLORS.inkMuted} />
+                )}
+              </TouchableOpacity>
+
+              {showAdvancedOptions && (
+                <View style={styles.advancedBody}>
+                  <View style={styles.appleDivider} />
+
+                  {/* Optional Trip Title */}
+                  <View style={styles.appleSectionPad}>
+                    <Text style={styles.appleSectionTitle}>
+                      Tên chuyến đi (tùy chọn)
+                    </Text>
+                    <TextInput
+                      value={customTitle}
+                      onChangeText={setCustomTitle}
+                      placeholder="VD: Cuối tuần Sài Gòn – Vũng Tàu"
+                      placeholderTextColor={COLORS.inkMuted}
+                      style={styles.titleInput}
+                    />
+                  </View>
+
+                  {builderMode === 'smart' && (
+                    <>
+                      <View style={styles.appleDivider} />
+                      {/* Pace */}
+                      <View style={styles.appleSectionPad}>
+                        <Text style={styles.appleSectionTitle}>
+                          Nhịp độ di chuyển
+                        </Text>
+                        <View style={styles.quietSegmentBar}>
+                          {PACE_OPTIONS.map((p) => {
+                            const active = pace === p.id;
+                            return (
+                              <TouchableOpacity
+                                key={p.id}
+                                activeOpacity={0.82}
+                                onPress={() => setPace(p.id)}
+                                style={[
+                                  styles.quietSegmentBtn,
+                                  active && styles.quietSegmentBtnActive,
+                                ]}
+                              >
+                                <Text
+                                  style={[
+                                    styles.quietSegmentText,
+                                    active && styles.quietSegmentTextActive,
+                                  ]}
+                                  numberOfLines={1}
+                                >
+                                  {p.label}
+                                </Text>
+                              </TouchableOpacity>
+                            );
+                          })}
+                        </View>
+                      </View>
+
+                      <View style={styles.appleDivider} />
+                      {/* Budget (Quick Pills + Manual VNĐ Input) */}
+                      <View style={styles.appleSectionPad}>
+                        <Text style={styles.appleSectionTitle}>
+                          Ngân sách dự kiến
+                        </Text>
+                        <ScrollView
+                          horizontal
+                          showsHorizontalScrollIndicator={false}
+                          contentContainerStyle={styles.horizontalPills}
+                        >
+                          {BUDGET_PRESETS.map((b) => {
+                            const active = budgetVnd === b.value;
+                            return (
+                              <TouchableOpacity
+                                key={b.id}
+                                activeOpacity={0.8}
+                                onPress={() => handleBudgetPresetPress(b.value)}
+                                style={[
+                                  styles.cleanPill,
+                                  active && styles.cleanPillActive,
+                                ]}
+                              >
+                                <Text
+                                  style={[
+                                    styles.cleanPillText,
+                                    active && styles.cleanPillTextActive,
+                                  ]}
+                                >
+                                  {b.label}
+                                </Text>
+                              </TouchableOpacity>
+                            );
+                          })}
+                        </ScrollView>
+                        <View style={styles.budgetInputRow}>
+                          <TextInput
+                            value={budgetInputText}
+                            onChangeText={handleBudgetInputChange}
+                            keyboardType="numeric"
+                            placeholder="Nhập tay số tiền (VD: 750.000)"
+                            placeholderTextColor={COLORS.inkMuted}
+                            style={styles.budgetInput}
+                          />
+                          <Text style={styles.budgetSuffix}>VNĐ</Text>
+                          {budgetInputText.length > 0 && (
+                            <TouchableOpacity
+                              onPress={() => handleBudgetPresetPress(null)}
+                              hitSlop={{ top: 6, right: 6, bottom: 6, left: 6 }}
+                            >
+                              <X size={14} color={COLORS.inkMuted} />
+                            </TouchableOpacity>
+                          )}
+                        </View>
+                      </View>
+
+                      <View style={styles.appleDivider} />
+                      {/* Must-Include Sites Picker */}
+                      <View style={styles.appleSectionPad}>
+                        <Text style={styles.appleSectionTitle}>
+                          Ghim điểm bắt buộc phải ghé ({pickedSiteIds.length})
+                        </Text>
+                        {pickedSiteIds.length > 0 && (
+                          <View style={styles.pickedListBox}>
+                            {pickedSiteIds.map((id, idx) => {
+                              const s = siteById.get(id);
+                              if (!s) return null;
+                              return (
+                                <View key={id} style={styles.pickedItemRow}>
+                                  <Text style={styles.pickedItemIdx}>
+                                    {idx + 1}.
+                                  </Text>
+                                  <Text
+                                    style={styles.pickedItemName}
+                                    numberOfLines={1}
+                                  >
+                                    {s.translations[selectedLanguage]?.name ||
+                                      s.translations.vi.name}
+                                  </Text>
+                                  <TouchableOpacity
+                                    onPress={() => togglePickedSite(id)}
+                                    style={styles.pickedMiniBtn}
+                                  >
+                                    <X size={12} color={COLORS.danger} />
+                                  </TouchableOpacity>
+                                </View>
+                              );
+                            })}
+                          </View>
                         )}
+                        <View style={styles.pickerSearchRow}>
+                          <Search size={14} color={COLORS.inkMuted} />
+                          <TextInput
+                            value={sitePickerQuery}
+                            onChangeText={setSitePickerQuery}
+                            placeholder="Tìm điểm muốn ghim..."
+                            placeholderTextColor={COLORS.inkMuted}
+                            style={styles.pickerSearchInput}
+                          />
+                          {sitePickerQuery.length > 0 && (
+                            <TouchableOpacity
+                              onPress={() => setSitePickerQuery('')}
+                            >
+                              <X size={14} color={COLORS.inkMuted} />
+                            </TouchableOpacity>
+                          )}
+                        </View>
+                        <ScrollView
+                          nestedScrollEnabled
+                          style={styles.pickerScrollBox}
+                          contentContainerStyle={{ gap: 6 }}
+                        >
+                          {filteredPickerSites.map((s) => {
+                            const selected = pickedSiteIds.includes(s.id);
+                            return (
+                              <TouchableOpacity
+                                key={s.id}
+                                activeOpacity={0.8}
+                                onPress={() => togglePickedSite(s.id)}
+                                style={[
+                                  styles.pickerOptionRow,
+                                  selected && styles.pickerOptionRowActive,
+                                ]}
+                              >
+                                <View
+                                  style={[
+                                    styles.pickerCheckBox,
+                                    selected && styles.pickerCheckBoxActive,
+                                  ]}
+                                >
+                                  {selected && (
+                                    <Check
+                                      size={11}
+                                      color={COLORS.white}
+                                      strokeWidth={3}
+                                    />
+                                  )}
+                                </View>
+                                <View style={{ flex: 1 }}>
+                                  <Text
+                                    style={styles.pickerOptionTitle}
+                                    numberOfLines={1}
+                                  >
+                                    {s.translations[selectedLanguage]?.name ||
+                                      s.translations.vi.name}
+                                  </Text>
+                                  <Text
+                                    style={styles.pickerOptionSub}
+                                    numberOfLines={1}
+                                  >
+                                    {s.city} · ★ {s.rating.toFixed(1)}
+                                  </Text>
+                                </View>
+                              </TouchableOpacity>
+                            );
+                          })}
+                        </ScrollView>
                       </View>
-                      <View style={{ flex: 1 }}>
-                        <Text style={styles.pickerOptionTitle} numberOfLines={1}>
-                          {s.translations[selectedLanguage]?.name ||
-                            s.translations.vi.name}
+                    </>
+                  )}
+
+                  <View style={styles.appleDivider} />
+                  {/* Clean Toggle Switches */}
+                  <View style={styles.appleSectionPad}>
+                    <View style={styles.switchRow}>
+                      <Text style={styles.switchLabel}>
+                        Tự động gợi ý bữa ăn gần điểm tham quan
+                      </Text>
+                      <Switch
+                        value={includeMeals}
+                        onValueChange={setIncludeMeals}
+                        trackColor={{ false: COLORS.border, true: COLORS.accent }}
+                        thumbColor={COLORS.white}
+                      />
+                    </View>
+                    {builderMode === 'smart' && (
+                      <View style={styles.switchRow}>
+                        <Text style={styles.switchLabel}>
+                          Ẩn di tích đã check-in ({visitedSiteIds.length})
                         </Text>
-                        <Text style={styles.pickerOptionSub} numberOfLines={1}>
-                          {s.city} · ★ {s.rating.toFixed(1)}
-                        </Text>
+                        <Switch
+                          value={excludeVisited}
+                          onValueChange={setExcludeVisited}
+                          trackColor={{
+                            false: COLORS.border,
+                            true: COLORS.accent,
+                          }}
+                          thumbColor={COLORS.white}
+                        />
                       </View>
-                    </TouchableOpacity>
-                  );
-                })}
-              </ScrollView>
-            </View>
-
-            <View style={styles.switchRow}>
-              <Text style={styles.switchLabel}>
-                Tự động chèn quán ăn đặc sản gần điểm tham quan
-              </Text>
-              <Switch
-                value={includeMeals}
-                onValueChange={setIncludeMeals}
-                trackColor={{ false: COLORS.border, true: COLORS.accent }}
-                thumbColor={COLORS.white}
-              />
-            </View>
-
-            {builderMode === 'smart' && (
-              <View style={styles.switchRow}>
-                <Text style={styles.switchLabel}>
-                  Ẩn di tích đã check-in ({visitedSiteIds.length})
-                </Text>
-                <Switch
-                  value={excludeVisited}
-                  onValueChange={setExcludeVisited}
-                  trackColor={{ false: COLORS.border, true: COLORS.accent }}
-                  thumbColor={COLORS.white}
-                />
-              </View>
-            )}
-
-            <TouchableOpacity
-              activeOpacity={0.86}
-              disabled={isPlanning}
-              onPress={() => void handleGenerateCustom()}
-              style={styles.primaryBtn}
-            >
-              {isPlanning ? (
-                <ActivityIndicator size="small" color={COLORS.white} />
-              ) : builderMode === 'manual' ? (
-                <ListChecks size={15} color={COLORS.white} />
-              ) : (
-                <Sparkles size={15} color={COLORS.white} />
+                    )}
+                  </View>
+                </View>
               )}
-              <Text style={styles.primaryBtnText}>
-                {isPlanning
-                  ? 'Đang tối ưu lộ trình theo tùy chọn…'
-                  : builderMode === 'manual'
-                    ? `Tạo lịch trình từ ${pickedSiteIds.length} điểm đã chọn`
-                    : 'Đề xuất lịch trình theo tùy chọn'}
-              </Text>
-            </TouchableOpacity>
+            </View>
           </View>
         )}
       </ScrollView>
+
+      {/* Sticky Minimal Footer CTA (only on Create sub-tab) */}
+      {subTab === 'create' && (
+        <View style={styles.stickyFooterBar}>
+          <TouchableOpacity
+            activeOpacity={0.86}
+            disabled={isPlanning}
+            onPress={() => void handleGenerateCustom()}
+            style={styles.primaryBtn}
+          >
+            {isPlanning ? (
+              <ActivityIndicator size="small" color={COLORS.white} />
+            ) : builderMode === 'manual' ? (
+              <ListChecks size={15} color={COLORS.white} />
+            ) : (
+              <Sparkles size={15} color={COLORS.white} />
+            )}
+            <Text style={styles.primaryBtnText}>
+              {isPlanning
+                ? 'Đang tối ưu lộ trình…'
+                : builderMode === 'manual'
+                  ? `Tạo lịch trình (${pickedSiteIds.length} điểm)`
+                  : `Tạo lịch trình · ${numDays} ngày`}
+            </Text>
+          </TouchableOpacity>
+        </View>
+      )}
 
       <MonthCalendarModal
         visible={calendarModalOpen}
@@ -3868,6 +4018,219 @@ const styles = StyleSheet.create({
     fontSize: 12,
     fontWeight: '700',
     color: COLORS.inkMuted,
+  },
+  builderStack: {
+    gap: 12,
+  },
+  quietSegmentBar: {
+    flexDirection: 'row',
+    backgroundColor: COLORS.surfaceMuted,
+    borderRadius: RADII.lg,
+    padding: 3,
+    gap: 3,
+  },
+  quietSegmentBtn: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 5,
+    paddingVertical: 8,
+    paddingHorizontal: 8,
+    borderRadius: RADII.md,
+  },
+  quietSegmentBtnActive: {
+    backgroundColor: COLORS.surface,
+    ...SHADOWS.card,
+  },
+  quietSegmentText: {
+    fontFamily: ADMIN_SANS_FONT,
+    fontSize: 12.5,
+    fontWeight: '600',
+    color: COLORS.inkMuted,
+  },
+  quietSegmentTextActive: {
+    color: COLORS.ink,
+    fontWeight: '700',
+  },
+  appleGroupCard: {
+    backgroundColor: COLORS.surface,
+    borderRadius: RADII.xl,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    overflow: 'hidden',
+  },
+  appleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+    gap: 10,
+  },
+  appleRowMain: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+  },
+  appleRowIcon: {
+    width: 32,
+    height: 32,
+    borderRadius: RADII.md,
+    backgroundColor: COLORS.accentSoft,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  appleRowLabel: {
+    fontFamily: ADMIN_SANS_FONT,
+    fontSize: 11.5,
+    fontWeight: '600',
+    color: COLORS.inkMuted,
+  },
+  appleRowValue: {
+    fontFamily: ADMIN_SANS_FONT,
+    fontSize: 13.5,
+    fontWeight: '700',
+    color: COLORS.ink,
+    marginTop: 1,
+  },
+  appleRowHint: {
+    fontFamily: ADMIN_SANS_FONT,
+    fontSize: 11,
+    color: COLORS.inkMuted,
+    marginTop: 1,
+  },
+  appleDivider: {
+    height: 1,
+    backgroundColor: COLORS.hairline,
+    marginHorizontal: 14,
+  },
+  daysStepper: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    backgroundColor: COLORS.bg,
+    borderRadius: RADII.pill,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    paddingHorizontal: 4,
+    paddingVertical: 3,
+  },
+  daysStepBtn: {
+    width: 26,
+    height: 26,
+    borderRadius: RADII.pill,
+    backgroundColor: COLORS.surface,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  daysStepBtnDisabled: {
+    opacity: 0.35,
+  },
+  daysStepText: {
+    fontFamily: ADMIN_SANS_FONT,
+    fontSize: 12.5,
+    fontWeight: '700',
+    color: COLORS.ink,
+    minWidth: 46,
+    textAlign: 'center',
+  },
+  inlineTimePills: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  inlineTimeBtn: {
+    paddingHorizontal: 11,
+    paddingVertical: 6,
+    borderRadius: RADII.md,
+    backgroundColor: COLORS.accentSoft,
+    borderWidth: 1,
+    borderColor: COLORS.accentBorder,
+  },
+  inlineTimeText: {
+    fontFamily: ADMIN_SANS_FONT,
+    fontSize: 13.5,
+    fontWeight: '800',
+    color: COLORS.accentDeep,
+  },
+  inlineTimeDash: {
+    fontFamily: ADMIN_SANS_FONT,
+    fontSize: 13,
+    fontWeight: '700',
+    color: COLORS.inkMuted,
+  },
+  appleZoneBlock: {
+    paddingVertical: 12,
+    gap: 8,
+  },
+  appleZoneHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 14,
+    gap: 8,
+  },
+  appleZoneShortHint: {
+    fontFamily: ADMIN_SANS_FONT,
+    fontSize: 11,
+    color: COLORS.accentDeep,
+    fontWeight: '600',
+  },
+  horizontalPills: {
+    paddingHorizontal: 14,
+    gap: 7,
+  },
+  cleanPill: {
+    paddingHorizontal: 12,
+    paddingVertical: 7,
+    borderRadius: RADII.pill,
+    backgroundColor: COLORS.bg,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+  },
+  cleanPillActive: {
+    backgroundColor: COLORS.accent,
+    borderColor: COLORS.accent,
+  },
+  cleanPillText: {
+    fontFamily: ADMIN_SANS_FONT,
+    fontSize: 12,
+    fontWeight: '600',
+    color: COLORS.inkSecondary,
+  },
+  cleanPillTextActive: {
+    color: COLORS.white,
+    fontWeight: '700',
+  },
+  appleSectionPad: {
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+    gap: 9,
+  },
+  appleSectionTitle: {
+    fontFamily: ADMIN_SANS_FONT,
+    fontSize: 12,
+    fontWeight: '700',
+    color: COLORS.inkSecondary,
+  },
+  advancedToggleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+    gap: 10,
+  },
+  advancedBody: {
+    backgroundColor: COLORS.surface,
+  },
+  stickyFooterBar: {
+    paddingHorizontal: 16,
+    paddingTop: 10,
+    paddingBottom: 14,
+    backgroundColor: COLORS.surface,
+    borderTopWidth: 1,
+    borderTopColor: COLORS.border,
   },
 });
 
