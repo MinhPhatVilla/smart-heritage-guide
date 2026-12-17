@@ -80,6 +80,7 @@ import {
   formatTravelDuration,
   formatWalkingDuration,
 } from '../utils/geoUtils';
+import { getOptimizedThumbUrl } from '../utils/imageUtils';
 import {
   BaseMapStyle,
   MAPBOX_TOKEN_STORAGE_KEY,
@@ -106,7 +107,12 @@ import {
 } from '../data/vietnamMapBounds';
 import { COLORS, RADII, SERIF_FONT, SHADOWS, SPACING } from '../theme';
 
+import type { RestaurantSelection } from '../utils/mapSearch';
+
 export interface MapExplorerProps {
+  restaurants?: RestaurantSelection[];
+  focusedRestaurant?: RestaurantSelection | null;
+  setFocusedRestaurant?: (selection: RestaurantSelection | null) => void;
   userLocation: [number, number];
   userHeading?: number | null;
   sites: HeritageSite[];
@@ -175,14 +181,15 @@ interface SerializedSiteMarker {
   index: number;
   isVisited: boolean;
   isSelected: boolean;
-  restaurants: Array<{
-    id: string;
-    lat: number;
-    lng: number;
-    rating: number;
-    name: string;
-    source?: 'curated' | 'overture';
-  }>;
+}
+
+interface RestaurantMarker {
+  siteId: string;
+  id: string;
+  lat: number;
+  lng: number;
+  rating: number;
+  source?: NearbyRestaurant['source'];
 }
 
 interface MapStatePayload {
@@ -197,6 +204,7 @@ interface MapStatePayload {
   searchRadiusMeters: number;
   focusHcmcOnly: boolean;
   sites: SerializedSiteMarker[];
+  restaurants: RestaurantMarker[];
   showRestaurants: boolean;
   showTraffic: boolean;
   showHazards: boolean;
@@ -2481,6 +2489,7 @@ function buildExplorerMapHtml(
         }
 
         var lastShowRestaurants = true;
+        var lastRestaurants = [];
 
         function syncSitesSourceOnly(sites) {
           if (!styleReady || !map.getSource('shg-sites-src')) return;
@@ -2524,32 +2533,26 @@ function buildExplorerMapHtml(
           syncSitesSourceOnly(sites);
 
           // Chỉ cập nhật GeoJSON 250+ quán ăn khi danh sách/bộ lọc/điểm chọn thực sự thay đổi (không chạy lại khi tải ảnh!)
-          var resSig = (showRestaurants ? '1' : '0') + '|' + (selectedSiteObj ? selectedSiteObj.id : '') + '|' + sites.length;
+          var resSig = JSON.stringify([showRestaurants, selectedSiteObj && selectedSiteObj.id, lastRestaurants]);
           if (forceRestaurants || resSig !== lastRestaurantsSig) {
             lastRestaurantsSig = resSig;
             var resFeatures = [];
             if (showRestaurants) {
-              for (var sIdx = 0; sIdx < sites.length; sIdx++) {
-                var st = sites[sIdx];
-                if (!Array.isArray(st.restaurants)) continue;
-                var selFlag = st.isSelected ? 1 : 0;
-                for (var rIdx = 0; rIdx < st.restaurants.length; rIdx++) {
-                  var res = st.restaurants[rIdx];
-                  var ratingNum = Number(res.rating) || 4.5;
-                  resFeatures.push({
-                    type: 'Feature',
-                    geometry: { type: 'Point', coordinates: [res.lng, res.lat] },
-                    properties: {
-                      id: res.id,
-                      siteId: st.id,
-                      rating: ratingNum,
-                      ratingText: ratingNum.toFixed(1),
-                      isOverture: res.source === 'overture' ? 1 : 0,
-                      isSelectedSite: selFlag
-                    }
-                  });
-                }
-              }
+              lastRestaurants.forEach(function(res) {
+                var ratingNum = Number(res.rating) || 4.5;
+                resFeatures.push({
+                  type: 'Feature',
+                  geometry: { type: 'Point', coordinates: [res.lng, res.lat] },
+                  properties: {
+                    id: res.id,
+                    siteId: res.siteId,
+                    rating: ratingNum,
+                    ratingText: ratingNum.toFixed(1),
+                    isOverture: res.source === 'overture' ? 1 : 0,
+                    isSelectedSite: selectedSiteObj && selectedSiteObj.id === res.siteId ? 1 : 0
+                  }
+                });
+              });
             }
             try {
               if (map.getSource('shg-restaurants-src')) {
@@ -2585,6 +2588,7 @@ function buildExplorerMapHtml(
           lastShowRestaurants = !!showRestaurants;
           var sig = JSON.stringify({
             showRestaurants: lastShowRestaurants,
+            restaurants: lastRestaurants,
             sites: sites.map(function(s) {
               return [s.id, s.label, s.index, s.isVisited, s.isSelected];
             })
@@ -2627,7 +2631,7 @@ function buildExplorerMapHtml(
           syncRadiusLayer(lastKnownUser, lastRadiusMeters, true);
           syncRouteLayer(lastRouteData, false);
           syncTrafficAndHazardLayers(lastShowTraffic, lastShowHazards, lastHazardsList);
-          if (lastKnownSites.length) {
+          if (lastKnownSites.length || lastRestaurants.length) {
             syncGpuMarkers(lastKnownSites, lastShowRestaurants, true);
           }
         });
@@ -2927,6 +2931,7 @@ function buildExplorerMapHtml(
 
           if (Array.isArray(state.sites)) {
             lastKnownSites = state.sites;
+            lastRestaurants = state.restaurants || [];
             renderSites(state.sites, !!state.showRestaurants);
           }
 
@@ -3203,6 +3208,16 @@ function buildExplorerMapHtml(
             if (Array.isArray(state.sites)) {
               lastKnownSites = state.sites;
               sitesLayer.clearLayers();
+              if (state.showRestaurants) {
+                (state.restaurants || []).forEach(function(res) {
+                  L.circleMarker([res.lat, res.lng], {
+                    radius: 7, color: '#fff', weight: 2, fillColor: '#b65c12', fillOpacity: 1,
+                    bubblingMouseEvents: false
+                  }).addTo(sitesLayer).on('click', function() {
+                    postToHost({ type: 'RESTAURANT_CLICK', siteId: res.siteId, restaurantId: res.id });
+                  });
+                });
+              }
               state.sites.forEach(function(site) {
                 var m = L.marker([site.lat, site.lng], {
                   icon: L.divIcon({
@@ -3317,6 +3332,7 @@ function renderStepIcon(maneuverType: RouteStep['maneuverType']) {
 }
 
 interface MapUiCopy {
+  directions: string;
   mapScope: string;
   hcmcLabel: string;
   vietnamLabel: string;
@@ -3340,6 +3356,7 @@ interface MapUiCopy {
 
 const MAP_UI_COPY: Record<SupportedLanguage, MapUiCopy> = {
   vi: {
+    directions: 'Dẫn đường',
     mapScope: 'Phạm vi bản đồ',
     hcmcLabel: 'TP.HCM',
     vietnamLabel: 'Việt Nam',
@@ -3375,6 +3392,7 @@ const MAP_UI_COPY: Record<SupportedLanguage, MapUiCopy> = {
     },
   },
   en: {
+    directions: 'Directions',
     mapScope: 'Map area',
     hcmcLabel: 'HCMC',
     vietnamLabel: 'Vietnam',
@@ -3410,6 +3428,7 @@ const MAP_UI_COPY: Record<SupportedLanguage, MapUiCopy> = {
     },
   },
   fr: {
+    directions: 'Itinéraire',
     mapScope: 'Zone de carte',
     hcmcLabel: 'HCMC',
     vietnamLabel: 'Vietnam',
@@ -3445,6 +3464,7 @@ const MAP_UI_COPY: Record<SupportedLanguage, MapUiCopy> = {
     },
   },
   zh: {
+    directions: '导航',
     mapScope: '地图范围',
     hcmcLabel: '胡志明市',
     vietnamLabel: '越南全境',
@@ -3480,6 +3500,7 @@ const MAP_UI_COPY: Record<SupportedLanguage, MapUiCopy> = {
     },
   },
   ja: {
+    directions: '経路案内',
     mapScope: '表示エリア',
     hcmcLabel: 'ホーチミン',
     vietnamLabel: 'ベトナム',
@@ -3520,6 +3541,9 @@ export const MapExplorer: React.FC<MapExplorerProps> = React.memo(({
   userLocation,
   userHeading = null,
   sites,
+  restaurants,
+  focusedRestaurant: restaurantSelection,
+  setFocusedRestaurant: onRestaurantSelection,
   selectedSiteId,
   visitedRecords,
   selectedLanguage,
@@ -3611,10 +3635,16 @@ export const MapExplorer: React.FC<MapExplorerProps> = React.memo(({
     lng: number;
   } | null>(null);
   const [focusedSite, setFocusedSite] = useState<HeritageSite | null>(null);
-  const [focusedRestaurant, setFocusedRestaurant] = useState<{
-    restaurant: NearbyRestaurant;
-    parentSite: HeritageSite;
-  } | null>(null);
+  const [localRestaurant, setLocalRestaurant] = useState<RestaurantSelection | null>(null);
+  const focusedRestaurant = restaurantSelection === undefined ? localRestaurant : restaurantSelection;
+  const setFocusedRestaurant = onRestaurantSelection ?? setLocalRestaurant;
+  useEffect(() => {
+    if (focusedRestaurant || selectedSiteId) {
+      setTappedPlace(null);
+      setFocusedHazard(null);
+      if (focusedRestaurant) setFocusedSite(null);
+    }
+  }, [focusedRestaurant, selectedSiteId]);
   const [stepsExpanded, setStepsExpanded] = useState<boolean>(false);
   const [isFollowingNav, setIsFollowingNav] = useState<boolean>(true);
   const [isMapReady, setIsMapReady] = useState<boolean>(false);
@@ -3735,22 +3765,26 @@ export const MapExplorer: React.FC<MapExplorerProps> = React.memo(({
         lat: site.lat,
         lng: site.lng,
         label: localName,
-        coverImage: site.coverImage,
+        coverImage: getOptimizedThumbUrl(site.coverImage, 240),
         index: idx + 1,
         isVisited: visitedIdSet.has(site.id),
         isSelected:
-          selectedSiteId === site.id || focusedSite?.id === site.id,
-        restaurants: site.nearbyRestaurants.map((res) => ({
-          id: res.id,
-          lat: res.lat,
-          lng: res.lng,
-          rating: res.rating,
-          name: res.name,
-          source: res.source,
-        })),
+          selectedSiteId === site.id || (!hideInternalSitePreview && focusedSite?.id === site.id),
       };
     });
-  }, [sites, visitedRecords, selectedLanguage, selectedSiteId, focusedSite?.id]);
+  }, [sites, visitedRecords, selectedLanguage, selectedSiteId, focusedSite?.id, hideInternalSitePreview]);
+
+  const restaurantEntries = useMemo(() => restaurants ?? sites.flatMap(parentSite =>
+    parentSite.nearbyRestaurants.map(restaurant => ({ parentSite, restaurant }))
+  ), [restaurants, sites]);
+  const restaurantMarkers = useMemo(() => restaurantEntries.map(({ restaurant, parentSite }) => ({
+    siteId: parentSite.id,
+    id: restaurant.id,
+    lat: restaurant.lat,
+    lng: restaurant.lng,
+    rating: restaurant.rating,
+    source: restaurant.source,
+  })), [restaurantEntries]);
 
   // Ref giữ trạng thái GPS/la bàn mới nhất cho full sync đầu tiên mà không ép re-build payload nặng
   const liveUserStateRef = useRef({
@@ -3848,6 +3882,7 @@ export const MapExplorer: React.FC<MapExplorerProps> = React.memo(({
       searchRadiusMeters: u.searchRadiusMeters,
       focusHcmcOnly,
       sites: serializedSites,
+      restaurants: restaurantMarkers,
       showRestaurants: showRestaurantsOnMap,
       showTraffic: showTrafficLayer,
       showHazards: showHazardsLayer,
@@ -3870,6 +3905,7 @@ export const MapExplorer: React.FC<MapExplorerProps> = React.memo(({
     selectedLanguage,
     focusHcmcOnly,
     serializedSites,
+    restaurantMarkers,
     showRestaurantsOnMap,
     showTrafficLayer,
     showHazardsLayer,
@@ -3999,17 +4035,16 @@ export const MapExplorer: React.FC<MapExplorerProps> = React.memo(({
           break;
         }
         case 'RESTAURANT_CLICK': {
-          const parentSite = sites.find((s) => s.id === msg.siteId);
-          const restaurant = parentSite?.nearbyRestaurants.find(
-            (r) => r.id === msg.restaurantId
+          const entry = restaurantEntries.find(({ parentSite, restaurant }) =>
+            parentSite.id === msg.siteId && restaurant.id === msg.restaurantId
           );
-          if (parentSite && restaurant) {
+          if (entry) {
             setShowStyleMenu(false);
             setTappedPlace(null);
             setFocusedSite(null);
             onPinSelectSite?.(null);
             setFocusedHazard(null);
-            setFocusedRestaurant({ restaurant, parentSite });
+            setFocusedRestaurant(entry);
           }
           break;
         }
@@ -4046,7 +4081,7 @@ export const MapExplorer: React.FC<MapExplorerProps> = React.memo(({
           break;
       }
     },
-    [mapId, sites, hazards, onMoveUserLocation, onPinSelectSite]
+    [mapId, sites, restaurantEntries, setFocusedRestaurant, hazards, onMoveUserLocation, onPinSelectSite]
   );
 
   useEffect(() => {
@@ -4805,7 +4840,7 @@ export const MapExplorer: React.FC<MapExplorerProps> = React.memo(({
       {/* Focused Restaurant Quick Card */}
       {focusedRestaurant && !activeRoute && !isRoutingLoading && (
         <View style={styles.bottomCardWrap} pointerEvents="box-none">
-          <View style={styles.previewCard}>
+          <View style={[styles.previewCard, { maxWidth: 404 }]}>
             <View style={styles.previewTopMeta}>
               <View style={{ flex: 1 }}>
                 <View style={styles.previewTagRow}>
@@ -4850,9 +4885,12 @@ export const MapExplorer: React.FC<MapExplorerProps> = React.memo(({
               </Text>
             </View>
 
-            <Text style={styles.restaurantDishes} numberOfLines={1}>
-              {focusedRestaurant.restaurant.address ||
-                focusedRestaurant.restaurant.specialtyDishes.join(' · ')}
+            <Text style={styles.restaurantDishes} numberOfLines={2}>
+              {focusedRestaurant.restaurant.address}
+            </Text>
+            <Text style={styles.restaurantDishes} numberOfLines={2}>
+              {[focusedRestaurant.restaurant.openHours, ...focusedRestaurant.restaurant.specialtyDishes]
+                .filter(Boolean).join(' · ')}
             </Text>
 
             <TouchableOpacity
@@ -4866,7 +4904,9 @@ export const MapExplorer: React.FC<MapExplorerProps> = React.memo(({
               style={[styles.btnAccent, { marginTop: SPACING.sm, paddingVertical: 10 }]}
             >
               <Navigation size={14} color={COLORS.onAccent} />
-              <Text style={styles.btnAccentText}>Chỉ đường đi bộ tới quán</Text>
+              <Text style={styles.btnAccentText}>
+                {MAP_UI_COPY[selectedLanguage].directions}
+              </Text>
             </TouchableOpacity>
           </View>
         </View>

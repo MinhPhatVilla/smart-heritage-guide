@@ -8,6 +8,7 @@ from typing import AsyncIterator
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.staticfiles import StaticFiles
 
 from app.core.config import settings
@@ -25,7 +26,7 @@ Hệ thống Backend FastAPI + Supabase (PostgreSQL + PostGIS + `pgvector` + Aut
    - Chấm điểm đa tiêu chí giải thích được (`distance`, `novelty`, `category`, `rating`, `status`).
    - Tối ưu tuyến đi bộ nhiều điểm bằng **Nearest-Neighbor + 2-Opt Local Search** và tự động chèn điểm dừng ẩm thực theo khung giờ ăn.
 2. **Trợ lý AI Hỏi–Đáp RAG Đa ngôn ngữ (`vi | en | fr | zh | ja`)**:
-   - Truy xuất lai **Hybrid Retrieval (pgvector Cosine + BM25/Trigram RRF)** + sinh câu trả lời chống bịa đặt qua **Gemini 2.5 Flash** kèm cơ chế fallback có cấu trúc khi thiếu API key.
+   - Truy xuất tư liệu theo từ khóa và ngữ cảnh. Dùng Ollama cho tiếng Việt khi bật, Gemini cho các ngôn ngữ còn lại và trả lời từ danh mục nếu mô hình không khả dụng.
 3. **Vision AI Nhận diện Di tích & Anti-Fake GPS/Walking Verifier**:
    - Lọc ứng viên GPS gần nhất + Gemini Vision nhận diện kiến trúc di tích.
    - Chấm điểm xác thực hành trình đi bộ (0–100) theo Geofence, vận tốc đi bộ vật lý, tính liên tục quỹ đạo & thưởng ảnh Vision AI.
@@ -88,6 +89,7 @@ def create_app() -> FastAPI:
         allow_methods=["*"],
         allow_headers=["*"],
     )
+    application.add_middleware(GZipMiddleware, minimum_size=1024)
 
     # Local storage fallback static mount (`/uploads/{user_id}/{journey_id}/{file}`)
     application.mount(

@@ -31,6 +31,7 @@ import {
   formatDistance,
   normalizeVietnamese,
 } from '../../utils/geoUtils';
+import { getOptimizedThumbUrl } from '../../utils/imageUtils';
 import { ADMIN_SANS_FONT, COLORS, RADII, SHADOWS, SPACING } from '../../theme';
 import {
   AdminRegionFilter,
@@ -85,7 +86,7 @@ const AdminSiteRow = memo<SiteRowProps>(
     return (
       <View style={[styles.card, isGrid && styles.cardGrid]}>
         <Image
-          source={{ uri: site.coverImage }}
+          source={{ uri: getOptimizedThumbUrl(site.coverImage, 240) }}
           style={styles.thumb}
           resizeMode="cover"
         />

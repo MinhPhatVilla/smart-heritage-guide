@@ -3,12 +3,14 @@
 from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
+import time
 from typing import Optional
 
 from fastapi import APIRouter, Depends, Query
 from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.config import settings
 from app.core.database import get_db
 from app.core.security import get_current_user, get_optional_user
 from app.models.entities import (
@@ -31,6 +33,9 @@ from app.services.badge_service import list_badges_for_user
 router = APIRouter(tags=["Leaderboard & Badges"])
 
 SortMetric = LeaderboardSortMetric
+
+_LEADERBOARD_CACHE: dict[tuple[str, str, int], tuple[float, GlobalLeaderboardResponse]] = {}
+_LEADERBOARD_CACHE_TTL_SECONDS = 30.0
 
 
 def _compute_effort_score(walking_seconds: int, walking_meters: int, sites_count: int) -> int:
@@ -238,13 +243,23 @@ async def get_global_leaderboard(
     db: AsyncSession = Depends(get_db),
 ) -> GlobalLeaderboardResponse:
     """Return global community leaderboard strictly aggregated from verified journeys."""
+    cache_key = (str(sort_by), str(period), int(limit))
+    now_mono = time.monotonic()
+    if settings.is_postgres and cache_key in _LEADERBOARD_CACHE:
+        exp, cached_resp = _LEADERBOARD_CACHE[cache_key]
+        if now_mono < exp:
+            return cached_resp
+
     entries = await _build_ranked_entries(db, sort_by, period)
-    return GlobalLeaderboardResponse(
+    resp = GlobalLeaderboardResponse(
         sort_by=sort_by,
         period=period,
         total_users=len(entries),
         entries=entries[:limit],
     )
+    if settings.is_postgres:
+        _LEADERBOARD_CACHE[cache_key] = (now_mono + _LEADERBOARD_CACHE_TTL_SECONDS, resp)
+    return resp
 
 
 @router.get(
