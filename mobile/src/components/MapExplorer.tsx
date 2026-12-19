@@ -2103,8 +2103,8 @@ function buildExplorerMapHtml(
                 type: 'line',
                 source: 'shg-mapbox-traffic',
                 'source-layer': 'traffic',
-                // Chỉ tô màu đoạn đường ĐÔNG / KẸT (vàng-cam-đỏ), không tô xanh đường thông thoáng
-                filter: ['in', ['get', 'congestion'], ['literal', ['moderate', 'heavy', 'severe']]],
+                // 3 mức gọn nhẹ: Thông (xanh) · Đông (vàng) · Kẹt (đỏ)
+                filter: ['in', ['get', 'congestion'], ['literal', ['low', 'moderate', 'heavy', 'severe']]],
                 layout: {
                   'visibility': lastShowTraffic ? 'visible' : 'none',
                   'line-join': 'round',
@@ -2114,12 +2114,13 @@ function buildExplorerMapHtml(
                   'line-color': [
                     'match',
                     ['get', 'congestion'],
+                    'low', '#22C55E',
                     'moderate', '#F59E0B',
                     'heavy', '#EF4444',
-                    'severe', '#991B1B',
-                    '#F59E0B'
+                    'severe', '#EF4444',
+                    '#22C55E'
                   ],
-                  'line-width': ['interpolate', ['linear'], ['zoom'], 10, 1.8, 14, 3.6, 17, 5.8],
+                  'line-width': ['interpolate', ['linear'], ['zoom'], 10, 1.5, 14, 3.0, 17, 4.8],
                   'line-opacity': 0.9
                 }
               }, slotProps));
@@ -2138,10 +2139,9 @@ function buildExplorerMapHtml(
               // Place traffic lines ABOVE all base roads/landcover/satellite, and strictly UNDER the HCMC spotlight mask, routes & site pins
               var trafficBeforeId = map.getLayer('shg-hcmc-mask-fill') ? 'shg-hcmc-mask-fill' : undefined;
 
-              var congestedFilter = [
+              var trafficFlowFilter = [
                 'all',
                 ['has', 'traffic_level'],
-                ['<=', ['get', 'traffic_level'], 0.80],
                 ['!', ['==', ['get', 'road_closure'], true]]
               ];
 
@@ -2151,16 +2151,16 @@ function buildExplorerMapHtml(
                 source: 'shg-tomtom-traffic-flow',
                 'source-layer': 'Traffic flow',
                 minzoom: 10,
-                filter: congestedFilter,
+                filter: trafficFlowFilter,
                 layout: {
                   'line-cap': 'round',
                   'line-join': 'round',
                   'visibility': lastShowTraffic ? 'visible' : 'none'
                 },
                 paint: {
-                  'line-color': currentTile.id === 'satellite' ? 'rgba(15, 23, 42, 0.78)' : 'rgba(255, 255, 255, 0.90)',
-                  'line-width': ['interpolate', ['linear'], ['zoom'], 10, 2.8, 12, 4.0, 14, 5.4, 16, 7.0, 18, 8.6],
-                  'line-opacity': 0.88
+                  'line-color': currentTile.id === 'satellite' ? 'rgba(15, 23, 42, 0.72)' : 'rgba(255, 255, 255, 0.85)',
+                  'line-width': ['interpolate', ['linear'], ['zoom'], 10, 2.4, 12, 3.4, 14, 4.6, 16, 6.0, 18, 7.6],
+                  'line-opacity': 0.82
                 }
               }, slotProps), trafficBeforeId);
 
@@ -2170,7 +2170,7 @@ function buildExplorerMapHtml(
                 source: 'shg-tomtom-traffic-flow',
                 'source-layer': 'Traffic flow',
                 minzoom: 10,
-                filter: congestedFilter,
+                filter: trafficFlowFilter,
                 layout: {
                   'line-cap': 'round',
                   'line-join': 'round',
@@ -2180,12 +2180,12 @@ function buildExplorerMapHtml(
                   'line-color': [
                     'step',
                     ['get', 'traffic_level'],
-                    '#991B1B',
-                    0.28, '#EF4444',
-                    0.55, '#F59E0B'
+                    '#EF4444',
+                    0.40, '#F59E0B',
+                    0.72, '#22C55E'
                   ],
-                  'line-width': ['interpolate', ['linear'], ['zoom'], 10, 1.8, 12, 2.6, 14, 3.6, 16, 4.8, 18, 5.8],
-                  'line-opacity': 0.94
+                  'line-width': ['interpolate', ['linear'], ['zoom'], 10, 1.5, 12, 2.2, 14, 3.1, 16, 4.2, 18, 5.2],
+                  'line-opacity': 0.9
                 }
               }, slotProps), trafficBeforeId);
             } catch (e) {}
@@ -5162,16 +5162,16 @@ export const MapExplorer: React.FC<MapExplorerProps> = React.memo(({
             {showTrafficLayer && (
               <View style={styles.trafficLegendRow}>
                 <View style={styles.trafficLegendItem}>
+                  <View style={[styles.trafficDot, { backgroundColor: '#22C55E' }]} />
+                  <Text style={styles.trafficLegendText}>Thông</Text>
+                </View>
+                <View style={styles.trafficLegendItem}>
                   <View style={[styles.trafficDot, { backgroundColor: '#F59E0B' }]} />
                   <Text style={styles.trafficLegendText}>Đông</Text>
                 </View>
                 <View style={styles.trafficLegendItem}>
                   <View style={[styles.trafficDot, { backgroundColor: '#EF4444' }]} />
                   <Text style={styles.trafficLegendText}>Kẹt</Text>
-                </View>
-                <View style={styles.trafficLegendItem}>
-                  <View style={[styles.trafficDot, { backgroundColor: '#991B1B' }]} />
-                  <Text style={styles.trafficLegendText}>Tắc</Text>
                 </View>
               </View>
             )}
