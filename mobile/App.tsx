@@ -19,7 +19,6 @@ import {
   Pressable,
   ScrollView,
   StyleSheet,
-  Switch,
   TouchableOpacity,
   View,
   useWindowDimensions,
@@ -176,13 +175,6 @@ type MainTab = 'explore' | 'map' | 'journey' | 'ranking';
 const PROXIMITY_TRIGGER_METERS = 150;
 const PROXIMITY_RESET_METERS = 220;
 
-const RADIUS_OPTIONS: Array<{ value: number; label: string }> = [
-  { value: 0, label: 'Toàn TP.HCM' },
-  { value: 3000, label: '3 km' },
-  { value: 8000, label: '8 km' },
-  { value: 20000, label: '20 km' },
-];
-
 const CATEGORY_FILTERS: Array<{
   id: 'all' | HeritageCategory;
   label: string;
@@ -247,12 +239,10 @@ function SmartHeritageAppContent() {
   const [area, setArea] = useState<Point>();
   const [focusHcmcOnly, setFocusHcmcOnly] = useState<boolean>(true);
   const guestVisits = useMemo<VisitedSiteRecord[]>(() => [], []);
-  const [gpsStatus, setGpsStatus] = useState<string>('Quận 1');
   const [isLocatingGps, setIsLocatingGps] = useState<boolean>(false);
 
   const [selectedLanguage, setSelectedLanguage] =
     useState<SupportedLanguage>('vi');
-  const [searchRadiusMeters, setSearchRadiusMeters] = useState<number>(0);
   const [selectedCategory, setSelectedCategory] = useState<
     'all' | HeritageCategory
   >('all');
@@ -286,16 +276,12 @@ function SmartHeritageAppContent() {
   const [savedItinerariesCount, setSavedItinerariesCount] = useState<number>(0);
   const focusSeqRef = useRef<number>(0);
 
-  useEffect(() => {
-    void listSavedItineraries().then((items) =>
-      setSavedItinerariesCount(items.length)
-    );
-  }, []);
+  const [itineraryOrder, setItineraryOrder] = useState<ReadonlyMap<string, number>>(new Map());
 
   // Floating ☰ Menu Popover & Clean Sheets
   const [menuPopoverVisible, setMenuPopoverVisible] = useState<boolean>(false);
   const [menuLangExpanded, setMenuLangExpanded] = useState<boolean>(false);
-  const [filterSheetVisible, setFilterSheetVisible] = useState<boolean>(false);
+  const [referenceChoice, setReferenceChoice] = useState<string | null>(null);
   const [weatherSheetVisible, setWeatherSheetVisible] = useState<boolean>(false);
 
   const weatherSheetDrag = useSheetDragGesture({
@@ -342,6 +328,28 @@ function SmartHeritageAppContent() {
     isGuest: true,
     profile: null,
   });
+
+  // Re-read the active plan after the visitor closes the itinerary editor.
+  const editingItinerary = avatarSubModal === 'itinerary';
+  useEffect(() => {
+    if (editingItinerary) return;
+    let current = true;
+    void listSavedItineraries().then(items => {
+      if (!current) return;
+      setSavedItinerariesCount(items.length);
+      const order = new Map<string, number>();
+      const active = items.find(item => item.isActive);
+      for (const day of active?.plan?.days || []) {
+        for (const stop of day.timeline || []) {
+          if (stop.itemType === 'site' && stop.siteId && !order.has(stop.siteId)) {
+            order.set(stop.siteId, order.size + 1);
+          }
+        }
+      }
+      setItineraryOrder(order);
+    });
+    return () => { current = false; };
+  }, [editingItinerary, authState.profile?.id]);
   const [authModalVisible, setAuthModalVisible] = useState<boolean>(false);
   const [adminPreviewAsUser, setAdminPreviewAsUser] = useState<boolean>(false);
   const [smartTourVisible, setSmartTourVisible] = useState<boolean>(false);
@@ -353,52 +361,43 @@ function SmartHeritageAppContent() {
   const lastWeatherCoordsRef = useRef<[number, number] | null>(null);
 
   const walkTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
-  const gpsWatchRef = useRef<LocationWatchHandle | null>(null);
+  const gpsRequest = useRef(0);
   const lastAutoTriggeredSiteIdRef = useRef<string | null>(null);
   const usedSimulatedWalkRef = useRef<boolean>(false);
-  const autoGpsAttemptedRef = useRef<boolean>(false);
   const returnDetailAfterPhotoRef = useRef<HeritageSite | null>(null);
-  const returnDetailAfterAiChatRef = useRef<HeritageSite | null>(null);
 
-  // Tự động xin quyền GPS thực tế ngay khi mở app (từ chối sẽ giữ fallback an toàn tại Quận 1)
+  // Ignore a late GPS response if the visitor has already chosen another origin.
   useEffect(() => {
-    if (autoGpsAttemptedRef.current) return;
-    autoGpsAttemptedRef.current = true;
-    let cancelled = false;
-
-    void (async () => {
-      setIsLocatingGps(true);
-      const res = await getCurrentLocation({ timeoutMs: 7000 });
-      if (cancelled) return;
+    const request = ++gpsRequest.current;
+    setIsLocatingGps(true);
+    void getCurrentLocation({ timeoutMs: 7000 }).then(result => {
+      if (request !== gpsRequest.current) return;
       setIsLocatingGps(false);
-
-      if (res.ok && res.tuple) {
-        const [lat, lng] = res.tuple;
-        setGpsLocation([lat, lng]);
-        setActiveCityId(prev => prev === 'ALL_HCM' ? 'GPS' : prev);
-        setGpsStatus('Vị trí của bạn');
-
-        const handle = await watchLocation({
-          distanceIntervalMeters: 20,
-          timeIntervalMs: 6000,
-          onUpdate: (_coords, tuple) => {
-            if (!cancelled) {
-              setGpsLocation(tuple);
-            }
-          },
-        });
-        if (cancelled) {
-          handle?.remove();
-        } else {
-          gpsWatchRef.current = handle;
-        }
+      if (result.ok && result.tuple) {
+        setGpsLocation(result.tuple);
+        setActiveCityId('GPS');
       }
-    })();
+    });
+    return () => { gpsRequest.current++; };
+  }, [setGpsLocation]);
 
+  useEffect(() => {
+    if (activeCityId !== 'GPS') return;
+    let cancelled = false;
+    let subscription: LocationWatchHandle | null = null;
+    void watchLocation({
+      distanceIntervalMeters: 15,
+      timeIntervalMs: 5000,
+      onUpdate: (_, tuple) => { if (!cancelled) setGpsLocation(tuple); },
+    }).then(handle => {
+      if (cancelled) handle?.remove();
+      else subscription = handle;
+    });
     return () => {
       cancelled = true;
+      subscription?.remove();
     };
-  }, []);
+  }, [activeCityId, setGpsLocation]);
 
   const lastCatalogSyncAtRef = useRef<number>(0);
   const catalogSyncInFlightRef = useRef<boolean>(false);
@@ -519,10 +518,6 @@ function SmartHeritageAppContent() {
       if (walkTimerRef.current) {
         clearInterval(walkTimerRef.current);
         walkTimerRef.current = null;
-      }
-      if (gpsWatchRef.current) {
-        gpsWatchRef.current.remove();
-        gpsWatchRef.current = null;
       }
       speechService.stop();
     };
@@ -659,13 +654,6 @@ function SmartHeritageAppContent() {
     setSimulation(null);
   }, []);
 
-  const stopGpsWatch = useCallback(() => {
-    if (gpsWatchRef.current) {
-      gpsWatchRef.current.remove();
-      gpsWatchRef.current = null;
-    }
-  }, []);
-
   const allSitesWithMetrics = useMemo(
     () =>
       getNearbySitesWithMetrics(
@@ -694,21 +682,20 @@ function SmartHeritageAppContent() {
   const searchWith = useCallback((f: MapFilters) => searchMap(allSitesWithMetrics, userLocation,
     selectedLanguage, searchQuery, 'all', f.radius, f.food, f, visitedMap, preference, clock),
     [allSitesWithMetrics, userLocation, selectedLanguage, searchQuery, visitedMap, preference, clock]);
-  const { sites: nearbySitesWithMetrics, restaurants: mapRestaurants, suggestions } = useMemo(
+  const { sites: nearbySitesWithMetrics, restaurants: mapRestaurants, items: mapItems, suggestions } = useMemo(
     () => searchWith(filters), [filters, searchWith]);
   const applyFilters = (f: MapFilters, mode: Preference) => {
     clearMapSelection();
     nearbyState.current = { level: 1, offset: 0, index: 0 };
     setFilters(f);
-    setSearchRadiusMeters(f.radius);
     if (mode !== preference) changePreference(mode);
   };
 
-  function clearMapSelection() {
+  const clearMapSelection = useCallback(() => {
     setSheetSite(null);
     setFocusedRestaurant(null);
     setProximityTriggeredSiteId(null);
-  }
+  }, []);
 
   // Escape key on Web closes Smart Search dropdown cleanly
   useEffect(() => {
@@ -782,60 +769,6 @@ function SmartHeritageAppContent() {
     handleFocusSiteOnMap,
     selectedLanguage,
   ]);
-
-  const handleDetectRealGps = useCallback(async () => {
-    stopWalkSimulation();
-    stopGpsWatch();
-    setIsLocatingGps(true);
-    setGpsStatus('Đang định vị…');
-
-    const result = await getCurrentLocation({ timeoutMs: 8000 });
-    setIsLocatingGps(false);
-
-    if (result.ok && result.tuple) {
-      const [lat, lng] = result.tuple;
-      setGpsLocation([lat, lng]);
-      setSearchRadiusMeters(0);
-      setFilters(f => ({ ...f, radius: 0, area: undefined }));
-      setArea(undefined);
-      setActiveCityId('GPS');
-      setGpsStatus('Vị trí của bạn');
-      setToastMessage('Đã cập nhật vị trí GPS thực tế.');
-      triggerHaptic('light');
-
-      const handle = await watchLocation({
-        distanceIntervalMeters: 15,
-        timeIntervalMs: 5000,
-        onUpdate: (_coords, tuple) => {
-          setGpsLocation(tuple);
-        },
-      });
-      gpsWatchRef.current = handle;
-    } else {
-      setGpsStatus('Chưa cập nhật được GPS');
-      setToastMessage(
-        result.error ||
-          'Chưa lấy được GPS. Giữ nguyên điểm xuất phát trước đó.'
-      );
-    }
-  }, [stopGpsWatch, stopWalkSimulation]);
-
-  const handleSelectCityPreset = useCallback(
-    (presetId: string) => {
-      const preset = CITY_PRESETS.find((c) => c.id === presetId);
-      if (!preset) return;
-      stopWalkSimulation();
-      setActiveCityId(preset.id);
-      setFocusHcmcOnly(true);
-      setReference([preset.lat, preset.lng]);
-      setSearchRadiusMeters(preset.defaultRadius);
-      setFilters(f => ({ ...f, radius: preset.defaultRadius, area: undefined }));
-      setActiveRoute(null);
-      setGpsStatus(preset.label);
-      triggerHaptic('selection');
-    },
-    [stopGpsWatch, stopWalkSimulation]
-  );
 
   // Đồng bộ lịch sử hash (#home / #explore / #map / #journey / #ranking) trên Web
   useEffect(() => {
@@ -1030,7 +963,7 @@ function SmartHeritageAppContent() {
       setSimulation(nextCoord);
       setActiveWalkSeconds((prev) => prev + stepDurationIncrement);
     }, 260);
-  }, [activeRoute, autoAudioGuide, catalogSites, isSimulatingWalk, stopGpsWatch, travelMode]);
+  }, [activeRoute, autoAudioGuide, catalogSites, isSimulatingWalk, travelMode]);
 
   const handleCancelRoute = useCallback(() => {
     setMinimized(false);
@@ -1043,6 +976,51 @@ function SmartHeritageAppContent() {
     setActiveWalkSeconds(0);
   }, [stopWalkSimulation]);
 
+  const applyReference = useCallback((id: string, point: Point, radius: number) => {
+    gpsRequest.current++;
+    setIsLocatingGps(false);
+    handleCancelRoute();
+    clearMapSelection();
+    nearbyState.current = { level: 1, offset: 0, index: 0 };
+    setArea(undefined);
+    setFilters(f => ({ ...f, area: undefined, radius }));
+    setActiveCityId(id);
+    if (id === 'GPS') setGpsLocation(point);
+    else setReference(point);
+    setMapFocusTarget({
+      lat: point[0], lng: point[1], seq: ++focusSeqRef.current,
+      zoom: id === 'GPS' ? 16 : radius > 10000 ? 11 : 14,
+    });
+    triggerHaptic('selection');
+  }, [clearMapSelection, handleCancelRoute, setGpsLocation]);
+
+  const handleDetectRealGps = useCallback(async () => {
+    const request = ++gpsRequest.current;
+    setIsLocatingGps(true);
+    const result = await getCurrentLocation({ timeoutMs: 8000 });
+    if (request !== gpsRequest.current) return;
+    setIsLocatingGps(false);
+    if (result.ok && result.tuple) {
+      applyReference('GPS', result.tuple, 0);
+      setToastMessage('Đã cập nhật vị trí GPS thực tế.');
+    } else {
+      setToastMessage(result.error || 'Chưa lấy được GPS. Giữ nguyên vị trí tham chiếu.');
+    }
+  }, [applyReference]);
+
+  function confirmReference() {
+    setReferenceChoice(null);
+    if (referenceChoice === 'CUSTOM') {
+      applyReference('CUSTOM', reference, filters.radius);
+      return;
+    }
+    if (referenceChoice === 'GPS') {
+      void handleDetectRealGps();
+      return;
+    }
+    const preset = CITY_PRESETS.find(city => city.id === referenceChoice);
+    if (preset) applyReference(preset.id, [preset.lat, preset.lng], preset.defaultRadius);
+  }
 
   const routeVisible = (!!activeRoute && !minimized) || isRoutingLoading;
   const tripContext = useMemo(() => ({
@@ -1060,7 +1038,9 @@ function SmartHeritageAppContent() {
     detailOffset.current = 0;
   }
   function goBack() {
-    if (routeVisible) {
+    if (referenceChoice !== null) setReferenceChoice(null);
+    else if (aiChatVisible) setAiChatVisible(false);
+    else if (routeVisible) {
       if (isRoutingLoading) handleCancelRoute();
       else setMinimized(true);
       if (focusedRestaurant && selectedSite) {
@@ -1084,7 +1064,8 @@ function SmartHeritageAppContent() {
   }
   useMapBack(Number(!!sheetSite) + Number(searchFocused) + Number(!!selectedSite)
     + Number(!!selectedSite && selectedSiteInitialTab !== 'overview')
-    + Number(!!focusedRestaurant) + Number(routeVisible), goBack);
+    + Number(!!focusedRestaurant) + Number(routeVisible)
+    + Number(referenceChoice !== null) + Number(aiChatVisible), goBack);
 
   const handleRequestPhotoCheckIn = useCallback(
     (site: HeritageSite) => {
@@ -1512,12 +1493,13 @@ function SmartHeritageAppContent() {
 
   const handleMoveUserLocation = useCallback(
     (lat: number, lng: number) => {
+      gpsRequest.current++;
+      setIsLocatingGps(false);
       stopWalkSimulation();
       if (minimized) handleCancelRoute();
       triggerHaptic('selection');
       setReference([lat, lng]);
       setActiveCityId('CUSTOM');
-      setGpsStatus('Vị trí đã chọn');
     },
     [minimized, handleCancelRoute, stopWalkSimulation]
   );
@@ -1544,15 +1526,12 @@ function SmartHeritageAppContent() {
   ]);
 
   const handleOpenGlobalAiChat = useCallback(() => {
-    returnDetailAfterAiChatRef.current = null;
     setAiChatContextSite(null);
     setAiChatVisible(true);
     triggerHaptic('light');
   }, []);
 
   const handleAskAiAboutSite = useCallback((site: HeritageSite) => {
-    returnDetailAfterAiChatRef.current = site;
-    setSelectedSite(null);
     setAiChatContextSite(site);
     setAiChatVisible(true);
     triggerHaptic('light');
@@ -1579,7 +1558,7 @@ function SmartHeritageAppContent() {
   }, []);
 
   const activeFilterCount =
-    (activeCityId !== 'ALL_HCM' ? 1 : 0) + (searchRadiusMeters > 0 ? 1 : 0);
+    (activeCityId !== 'ALL_HCM' ? 1 : 0) + (filters.radius > 0 ? 1 : 0);
 
   const activeSheetSite = useMemo(() => {
     if (!sheetSite) return null;
@@ -1695,10 +1674,16 @@ function SmartHeritageAppContent() {
       .slice(0, 12);
   }, [isAdminWorkspaceActive, nearbySitesWithMetrics, selectedLanguage, userLocation]);
 
-  const mapSites = useMemo(
-    () => nearbySitesWithMetrics.map((i) => i.site),
-    [nearbySitesWithMetrics]
-  );
+  const mapSites = useMemo(() => {
+    const sites = nearbySitesWithMetrics.map(item => item.site);
+    // A destination opened from a saved itinerary can be outside the current filter.
+    if (activeRoute?.targetType === 'heritage' && !minimized &&
+        !sites.some(site => site.id === activeRoute.targetId)) {
+      const destination = catalogSites.find(site => site.id === activeRoute.targetId);
+      if (destination) sites.push(destination);
+    }
+    return sites;
+  }, [nearbySitesWithMetrics, activeRoute, minimized, catalogSites]);
 
   const isWithinProximity =
     activeCityId === 'GPS' && !!closestSiteItem &&
@@ -1714,7 +1699,7 @@ function SmartHeritageAppContent() {
       : activeCityId === 'ALL_HCM'
         ? 'Quận 1'
         : (
-            CITY_PRESETS.find((c) => c.id === activeCityId)?.label || gpsStatus
+            CITY_PRESETS.find((c) => c.id === activeCityId)?.label || 'Vị trí đã chọn'
           )
             .split('·')[0]
             .trim();
@@ -1889,11 +1874,9 @@ function SmartHeritageAppContent() {
               <TouchableOpacity
                 activeOpacity={0.8}
                 onPress={() => {
-                  setActiveCityId('ALL_HCM');
-                  setSearchRadiusMeters(0);
+                  applyReference('ALL_HCM', [CITY_PRESETS[0].lat, CITY_PRESETS[0].lng], 0);
                   setSelectedCategory('all');
                   setSearchQuery('');
-                  setGpsStatus('Quận 1');
                 }}
                 style={styles.quickResetPill}
               >
@@ -2043,7 +2026,7 @@ function SmartHeritageAppContent() {
         : 84;
   const maxGpsBottomOffset = Math.max(
     safeBottom + 104,
-    viewportHeight - (safeTop + 186) - 56
+    viewportHeight - (safeTop + 194) - (44 * 2 + 10)
   );
   const gpsBottomOffset = isWideWeb
     ? 24
@@ -2062,6 +2045,7 @@ function SmartHeritageAppContent() {
           onCameraChange={rememberCamera}
           userHeading={userHeading}
           sites={mapSites}
+          itineraryOrder={itineraryOrder}
           restaurants={mapRestaurants}
           focusedRestaurant={focusedRestaurant}
           setFocusedRestaurant={setFocusedRestaurant}
@@ -2109,6 +2093,7 @@ function SmartHeritageAppContent() {
             if (selectedSite) closeDetail();
           }}
           onDetectRealGps={handleDetectRealGps}
+          onOpenGlobalAiChat={searchFocused ? undefined : handleOpenGlobalAiChat}
           onMoveUserLocation={handleMoveUserLocation}
           weather={weather}
         />
@@ -2127,7 +2112,13 @@ function SmartHeritageAppContent() {
             onFocusChange={setSearchFocused}
             suggestions={suggestions}
             selectedLanguage={selectedLanguage}
-            locationLabel={isLocatingGps ? 'Đang định vị…' : activeCityId === 'GPS' ? '' : activeCityId === 'ALL_HCM' ? 'Tham chiếu · Quận 1' : gpsStatus}
+            locationLabel={isLocatingGps ? 'Đang định vị…' :
+              activeCityId === 'ALL_HCM' && viewportWidth >= 380 ? 'Tham chiếu · Quận 1' : activeCityLabel}
+            onChooseReference={() => {
+              Keyboard.dismiss();
+              setSearchFocused(false);
+              setReferenceChoice(activeCityId);
+            }}
             searchArea={area ? () => {
               applyFilters({ ...filters, area }, preference);
               setArea(undefined);
@@ -2156,7 +2147,7 @@ function SmartHeritageAppContent() {
         {/* Step 3: "Nghe & Hiểu trong 1 chạm" Bottom Sheet / Left Card */}
         {!routeVisible && !focusedRestaurant && !searchFocused && (
           <MapHeritageSheet
-            key={JSON.stringify(filters) + searchQuery}
+            key={JSON.stringify([activeCityId, filters, searchQuery])}
             nearbyState={nearbyState}
             heading={filters.sort === 'rating' ? 'Đánh giá cao' : filters.sort === 'time' ? 'Thời gian dự kiến' :
               filters.area ? 'Quanh tâm bản đồ' : 'Gần điểm xuất phát'}
@@ -2174,8 +2165,7 @@ function SmartHeritageAppContent() {
               Boolean(activeSheetSite) &&
               proximityTriggeredSiteId === activeSheetSite?.id
             }
-            nearbySites={nearbySitesWithMetrics}
-            restaurants={mapRestaurants}
+            items={mapItems}
             onSelectFood={({ restaurant, parentSite }) => previewRestaurant(restaurant, parentSite)}
             visitedMap={visitedMap}
             selectedLanguage={selectedLanguage}
@@ -2205,7 +2195,6 @@ function SmartHeritageAppContent() {
                 null;
               if (target) setPhotoCaptureSite(target);
             }}
-            onOpenGlobalAiChat={handleOpenGlobalAiChat}
             onSheetHeightChange={(nextHeight) => {
               setHeritageSheetHeight((prev) =>
                 Math.abs(prev - nextHeight) >= 1 ? nextHeight : prev
@@ -2596,151 +2585,86 @@ function SmartHeritageAppContent() {
         </View>
       )}
 
-      {/* Filter & Location Bottom Sheet */}
       <Modal
-        visible={filterSheetVisible}
+        visible={referenceChoice !== null}
         transparent
         animationType="slide"
-        onRequestClose={() => setFilterSheetVisible(false)}
+        onRequestClose={() => setReferenceChoice(null)}
       >
-        <TouchableOpacity
-          activeOpacity={1}
-          onPress={() => setFilterSheetVisible(false)}
-          style={styles.sheetBackdrop}
-        >
-          <TouchableOpacity
-            activeOpacity={1}
-            onPress={() => {}}
-            style={[
-              styles.sheetCard,
-              { paddingBottom: Math.max(insets.bottom, 16) + 8 },
-            ]}
-          >
+        <View style={styles.sheetBackdrop}>
+          <Pressable
+            style={StyleSheet.absoluteFill}
+            onPress={() => setReferenceChoice(null)}
+            accessibilityLabel="Đóng bảng chọn vị trí"
+          />
+          <View style={[styles.sheetCard, { paddingBottom: Math.max(insets.bottom, 16) + 8 }]}>
             <View style={styles.sheetHandle} />
             <View style={styles.sheetHeader}>
-              <Text style={styles.sheetTitle}>Khu vực & Bộ lọc</Text>
+              <Text style={styles.sheetTitle}>Chọn vị trí tham chiếu</Text>
               <TouchableOpacity
-                onPress={() => setFilterSheetVisible(false)}
+                accessibilityRole="button"
+                accessibilityLabel="Đóng"
+                hitSlop={8}
+                onPress={() => setReferenceChoice(null)}
                 style={styles.sheetCloseBtn}
               >
                 <X size={18} color={COLORS.inkSecondary} />
               </TouchableOpacity>
             </View>
-
-            <ScrollView
-              showsVerticalScrollIndicator={false}
-              style={styles.sheetScroll}
-            >
-              {/* Real GPS Button */}
+            <ScrollView style={styles.sheetScroll}>
               <TouchableOpacity
-                activeOpacity={0.85}
-                onPress={() => {
-                  void handleDetectRealGps();
-                  setFilterSheetVisible(false);
-                }}
-                style={styles.sheetGpsBtn}
+                accessibilityRole="radio"
+                accessibilityState={{ checked: referenceChoice === 'GPS' }}
+                onPress={() => setReferenceChoice('GPS')}
+                style={[styles.sheetGpsBtn, referenceChoice === 'GPS' && styles.sheetChipActive]}
               >
-                <LocateFixed size={16} color={COLORS.gpsBlue} />
-                <Text style={styles.sheetGpsBtnText}>
-                  Dùng vị trí GPS thực tế của tôi
+                <LocateFixed size={16} color={referenceChoice === 'GPS' ? COLORS.onAccent : COLORS.gpsBlue} />
+                <Text style={[styles.sheetGpsBtnText, referenceChoice === 'GPS' && styles.sheetChipTextActive]}>
+                  Dùng vị trí GPS của tôi
                 </Text>
               </TouchableOpacity>
-
-              {/* District Presets */}
               <Text style={styles.sheetSectionLabel}>Khu vực tại TP.HCM</Text>
               <View style={styles.sheetWrapGrid}>
-                {CITY_PRESETS.map((city) => {
-                  const active = activeCityId === city.id;
+                {activeCityId === 'CUSTOM' && (
+                  <TouchableOpacity
+                    accessibilityRole="radio"
+                    accessibilityState={{ checked: referenceChoice === 'CUSTOM' }}
+                    onPress={() => setReferenceChoice('CUSTOM')}
+                    style={[styles.sheetChip, referenceChoice === 'CUSTOM' && styles.sheetChipActive]}
+                  >
+                    <Text style={[styles.sheetChipText, referenceChoice === 'CUSTOM' && styles.sheetChipTextActive]}>
+                      Vị trí đã chọn trên bản đồ
+                    </Text>
+                  </TouchableOpacity>
+                )}
+                {CITY_PRESETS.map(city => {
+                  const active = referenceChoice === city.id;
                   return (
                     <TouchableOpacity
                       key={city.id}
-                      activeOpacity={0.8}
-                      onPress={() => handleSelectCityPreset(city.id)}
-                      style={[
-                        styles.sheetChip,
-                        active && styles.sheetChipActive,
-                      ]}
+                      accessibilityRole="radio"
+                      accessibilityState={{ checked: active }}
+                      onPress={() => setReferenceChoice(city.id)}
+                      style={[styles.sheetChip, active && styles.sheetChipActive]}
                     >
-                      <Text
-                        style={[
-                          styles.sheetChipText,
-                          active && styles.sheetChipTextActive,
-                        ]}
-                      >
+                      <Text style={[styles.sheetChipText, active && styles.sheetChipTextActive]}>
                         {city.label}
                       </Text>
                     </TouchableOpacity>
                   );
                 })}
               </View>
-
-              {/* Radius Options */}
-              <Text style={styles.sheetSectionLabel}>Bán kính tìm kiếm</Text>
-              <View style={styles.sheetWrapGrid}>
-                {RADIUS_OPTIONS.map((opt) => {
-                  const active = searchRadiusMeters === opt.value;
-                  return (
-                    <TouchableOpacity
-                      key={opt.value}
-                      activeOpacity={0.8}
-                      onPress={() => {
-                        setSearchRadiusMeters(opt.value);
-                        triggerHaptic('selection');
-                      }}
-                      style={[
-                        styles.sheetChip,
-                        active && styles.sheetChipActive,
-                      ]}
-                    >
-                      <Text
-                        style={[
-                          styles.sheetChipText,
-                          active && styles.sheetChipTextActive,
-                        ]}
-                      >
-                        {opt.label}
-                      </Text>
-                    </TouchableOpacity>
-                  );
-                })}
-              </View>
-
-              {/* Focus HCMC Map Mask Switch */}
-              <View style={styles.sheetSwitchRow}>
-                <View style={styles.sheetSwitchTextCol}>
-                  <Text style={styles.sheetSwitchTitle}>
-                    Chỉ tập trung bản đồ TP.HCM
-                  </Text>
-                  <Text style={styles.sheetSwitchSub}>
-                    Làm mờ các tỉnh xung quanh (giới hạn toàn bản đồ trong lãnh thổ Việt Nam)
-                  </Text>
-                </View>
-                <Switch
-                  value={focusHcmcOnly}
-                  onValueChange={(val) => {
-                    setFocusHcmcOnly(val);
-                    triggerHaptic('selection');
-                  }}
-                  trackColor={{
-                    false: COLORS.borderStrong,
-                    true: COLORS.accent,
-                  }}
-                  thumbColor={COLORS.white}
-                />
-              </View>
             </ScrollView>
-
             <TouchableOpacity
+              accessibilityRole="button"
               activeOpacity={0.85}
-              onPress={() => setFilterSheetVisible(false)}
+              onPress={confirmReference}
               style={styles.sheetApplyBtn}
             >
-              <Text style={styles.sheetApplyText}>
-                Xem {nearbySitesWithMetrics.length} di tích phù hợp
-              </Text>
+              <Text style={styles.sheetApplyText}>Xác nhận</Text>
             </TouchableOpacity>
-          </TouchableOpacity>
-        </TouchableOpacity>
+          </View>
+        </View>
       </Modal>
 
       {/* Live Weather Detail Sheet (Apple Flat Sheet + Swipe-Down + 5 Languages) */}
@@ -3207,7 +3131,7 @@ function SmartHeritageAppContent() {
       {/* Heritage Detail Modal */}
       {selectedSite && (
         <HeritageDetailModal
-          visible={!routeVisible && !focusedRestaurant}
+          visible={!routeVisible && !focusedRestaurant && !aiChatVisible}
           scrollOffset={detailOffset}
           onBack={goBack}
           onTabChange={tab => { detailOffset.current = 0; setSelectedSiteInitialTab(tab); }}
@@ -3289,16 +3213,8 @@ function SmartHeritageAppContent() {
         onLanguageChange={setSelectedLanguage}
         contextSite={aiChatContextSite}
         userLocation={userLocation}
-        onClose={() => {
-          setAiChatVisible(false);
-          if (returnDetailAfterAiChatRef.current) {
-            const prevSite = returnDetailAfterAiChatRef.current;
-            returnDetailAfterAiChatRef.current = null;
-            setSelectedSite(prevSite);
-          }
-        }}
+        onClose={() => setAiChatVisible(false)}
         onOpenSiteById={(siteId) => {
-          returnDetailAfterAiChatRef.current = null;
           const target = catalogSites.find((s) => s.id === siteId);
           if (target) setSelectedSite(target);
         }}
@@ -4477,6 +4393,9 @@ const styles = StyleSheet.create({
     justifyContent: 'flex-end',
   },
   sheetCard: {
+    alignSelf: 'center',
+    width: '100%',
+    maxWidth: 560,
     backgroundColor: COLORS.surface,
     borderTopLeftRadius: 24,
     borderTopRightRadius: 24,
@@ -4513,6 +4432,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   sheetScroll: {
+    flexShrink: 1,
     maxHeight: 420,
   },
   sheetGpsBtn: {
@@ -4548,6 +4468,9 @@ const styles = StyleSheet.create({
     marginBottom: 16,
   },
   sheetChip: {
+    maxWidth: '100%',
+    minHeight: 42,
+    justifyContent: 'center',
     paddingHorizontal: 13,
     paddingVertical: 8,
     borderRadius: RADII.pill,
@@ -4567,31 +4490,6 @@ const styles = StyleSheet.create({
   },
   sheetChipTextActive: {
     color: COLORS.onAccent,
-  },
-  sheetSwitchRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: 12,
-    paddingVertical: 12,
-    borderTopWidth: 1,
-    borderTopColor: COLORS.border,
-    marginBottom: 8,
-  },
-  sheetSwitchTextCol: {
-    flex: 1,
-  },
-  sheetSwitchTitle: {
-    fontFamily: SERIF_FONT,
-    fontSize: 14,
-    fontWeight: '700',
-    color: COLORS.ink,
-  },
-  sheetSwitchSub: {
-    fontFamily: SERIF_FONT,
-    fontSize: 12,
-    color: COLORS.inkMuted,
-    marginTop: 2,
   },
   sheetApplyBtn: {
     backgroundColor: COLORS.accent,

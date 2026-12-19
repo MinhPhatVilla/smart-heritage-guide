@@ -9,9 +9,11 @@ import {
   ScrollView,
   StyleSheet,
   TouchableOpacity,
+  useWindowDimensions,
   View,
 } from 'react-native';
 import {
+  ChevronDown,
   MapPin,
   Route,
   User,
@@ -42,6 +44,7 @@ export interface MapSearchOverlayProps {
   selectedLanguage: SupportedLanguage;
   panel: Omit<FilterProps, 'categories' | 'wide'>;
   locationLabel: string;
+  onChooseReference: () => void;
   searchArea?: () => void;
   onOpenSmartTour: () => void;
   savedItinerariesCount?: number;
@@ -189,7 +192,7 @@ export const MapSearchOverlay: React.FC<MapSearchOverlayProps> = ({
   onFocusChange,
   suggestions,
   selectedLanguage,
-  panel, locationLabel, searchArea,
+  panel, locationLabel, onChooseReference, searchArea,
   onOpenSmartTour,
   savedItinerariesCount = 0,
   onSelectSite,
@@ -198,6 +201,8 @@ export const MapSearchOverlay: React.FC<MapSearchOverlayProps> = ({
   onOpenAvatarMenu,
 }) => {
   const copy = SEARCH_OVERLAY_COPY[selectedLanguage] || SEARCH_OVERLAY_COPY.vi;
+  const { width } = useWindowDimensions();
+  const compact = width < 410;
 
   const avatarInitial = authState.isAuthenticated
     ? (authState.profile?.display_name || authState.profile?.email || 'D')
@@ -378,28 +383,33 @@ export const MapSearchOverlay: React.FC<MapSearchOverlayProps> = ({
             contentContainerStyle={styles.chipsRow}
             style={styles.chipsScroll}
           >
-            <MapFiltersPanel {...panel} categories={copy.categories} wide={isWideWeb} />
-            {searchArea && <TouchableOpacity style={styles.chip} onPress={searchArea}>
-              <Text style={styles.chipText}>Tìm trong khu vực này</Text>
-            </TouchableOpacity>}
-            {!!locationLabel && <View style={styles.chip}><Text style={styles.chipText}>{locationLabel}</Text></View>}
-            {/* Single Unified Highlighted CTA Chip: Lập lịch trình */}
-            <TouchableOpacity
-              activeOpacity={0.84}
-              onPress={onOpenSmartTour}
-              style={[styles.chip, styles.chipTourAi]}
-            >
-              <Route
-                size={12.5}
-                color={COLORS.onAccent}
-                strokeWidth={2.2}
-              />
-              <Text style={styles.chipTourAiText}>
-                {copy.aiTourChip}
-                {savedItinerariesCount > 0 ? ` (${savedItinerariesCount})` : ''}
-              </Text>
-            </TouchableOpacity>
-
+            <MapFiltersPanel {...panel} categories={copy.categories} wide={isWideWeb}>
+              {searchArea && <TouchableOpacity style={styles.chip} onPress={searchArea}>
+                <Text style={styles.chipText}>Tìm trong khu vực này</Text>
+              </TouchableOpacity>}
+              <TouchableOpacity
+                style={[styles.chip, styles.referenceChip]}
+                accessibilityRole="button"
+                accessibilityLabel={`Chọn vị trí tham chiếu, ${locationLabel}`}
+                onPress={onChooseReference}
+              >
+                <Text numberOfLines={1} style={[styles.chipText, { maxWidth: Math.max(72, Math.min(146, width - 255)) }]}>
+                  {locationLabel}
+                </Text>
+                <ChevronDown size={14} color={COLORS.inkSecondary} />
+              </TouchableOpacity>
+              <TouchableOpacity
+                activeOpacity={0.84}
+                onPress={onOpenSmartTour}
+                style={[styles.chip, styles.chipTourAi]}
+              >
+                {!compact && <Route size={12.5} color={COLORS.onAccent} strokeWidth={2.2} />}
+                <Text style={styles.chipTourAiText}>
+                  {copy.aiTourChip}
+                  {savedItinerariesCount > 0 ? ` (${savedItinerariesCount})` : ''}
+                </Text>
+              </TouchableOpacity>
+            </MapFiltersPanel>
           </ScrollView>
         )}
       </View>
@@ -634,7 +644,12 @@ const styles = StyleSheet.create({
   chipTextActive: {
     color: COLORS.onAccent,
   },
+  referenceChip: {
+    gap: 3,
+    paddingHorizontal: 8,
+  },
   chipTourAi: {
+    paddingHorizontal: 9,
     backgroundColor: COLORS.accent,
     borderColor: COLORS.accent,
   },

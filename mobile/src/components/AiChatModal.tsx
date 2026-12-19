@@ -466,6 +466,7 @@ export const AiChatModal: React.FC<AiChatModalProps> = ({
 
   useEffect(() => {
     session.current++;
+    setInputText('');
     setIsSending(false);
     setMessages([]);
     setFollowUpQuestions([]);
@@ -597,7 +598,7 @@ export const AiChatModal: React.FC<AiChatModalProps> = ({
           <View style={styles.header}>
             <View style={styles.headerLeft}>
               <Text style={styles.headerTitle} numberOfLines={1}>
-                {copy.title}
+                {scopedSiteName && selectedLanguage === 'vi' ? 'Hỏi về di tích' : copy.title}
               </Text>
               {scopedSite && scopedSiteName ? (
                 <TouchableOpacity
@@ -636,6 +637,7 @@ export const AiChatModal: React.FC<AiChatModalProps> = ({
               <TouchableOpacity
                 onPress={handleClose}
                 style={styles.closeBtn}
+                accessibilityRole="button"
                 accessibilityLabel={copy.closeA11y}
                 activeOpacity={0.75}
               >

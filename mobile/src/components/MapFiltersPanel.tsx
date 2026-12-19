@@ -24,7 +24,9 @@ function Chip({ label, active, press }: { label: string; active?: boolean; press
   </Pressable>;
 }
 
-export function MapFiltersPanel({ filters, preference, apply, count, categories, wide }: FilterProps) {
+export function MapFiltersPanel({
+  filters, preference, apply, count, categories, wide, children,
+}: React.PropsWithChildren<FilterProps>) {
   const [open, show] = useState(false);
   const [draft, set] = useState(filters);
   const [mode, choose] = useState(preference);
@@ -47,6 +49,7 @@ export function MapFiltersPanel({ filters, preference, apply, count, categories,
       <SlidersHorizontal size={15} color={COLORS.accentDeep} />
       <Text style={styles.label}>Bộ lọc{chips.length ? ' (' + chips.length + ')' : ''}</Text>
     </Pressable>
+    {children}
     {chips.map(([title, patch]) => <Chip key={title} label={title + ' ×'} active press={() => apply({ ...filters, ...patch }, preference)} />)}
     <Modal transparent visible={open} animationType="fade" onRequestClose={() => show(false)}>
       <View style={[styles.backdrop, wide && { alignItems: 'flex-start', justifyContent: 'flex-start', padding: 18 }]}>

@@ -25,7 +25,7 @@ import {
 } from 'lucide-react-native';
 import { Text } from './Typography';
 import { AudioGuidePlayer } from './AudioGuidePlayer';
-import type { SiteWithMetrics, RestaurantSelection } from '../utils/mapSearch';
+import type { MapSuggestion, RestaurantSelection } from '../utils/mapSearch';
 import { useSheetDragGesture } from '../hooks/useSheetDragGesture';
 import {
   HeritageSite,
@@ -47,8 +47,7 @@ export interface MapHeritageSheetProps {
   isVisited?: boolean;
   isGps: boolean;
   isProximityTriggered?: boolean;
-  nearbySites: SiteWithMetrics[];
-  restaurants: RestaurantSelection[];
+  items: MapSuggestion[];
   onSelectFood: (item: RestaurantSelection) => void;
   visitedMap: Map<string, VisitedSiteRecord>;
   selectedLanguage: SupportedLanguage;
@@ -60,7 +59,6 @@ export interface MapHeritageSheetProps {
   onOpenPhotoCheckIn: (site: HeritageSite) => void;
   onOpenFullDetails: (site: HeritageSite) => void;
   onOpenCameraVision: () => void;
-  onOpenGlobalAiChat: () => void;
   onSheetHeightChange?: (height: number) => void;
 }
 
@@ -181,7 +179,7 @@ export const MapHeritageSheet: React.FC<MapHeritageSheetProps> = ({
   siteDistanceMeters = 0,
   isVisited = false,
   isGps, isProximityTriggered = false,
-  nearbySites, restaurants, onSelectFood,
+  items, onSelectFood,
   noResults,
   visitedMap,
   selectedLanguage,
@@ -193,7 +191,6 @@ export const MapHeritageSheet: React.FC<MapHeritageSheetProps> = ({
   onOpenPhotoCheckIn,
   onOpenFullDetails,
   onOpenCameraVision,
-  onOpenGlobalAiChat,
   onSheetHeightChange,
 }) => {
   const copy = HERITAGE_SHEET_COPY[selectedLanguage] || HERITAGE_SHEET_COPY.vi;
@@ -204,18 +201,15 @@ export const MapHeritageSheet: React.FC<MapHeritageSheetProps> = ({
   const onRowsChanged = React.useCallback(({ viewableItems }: { viewableItems: { index?: number | null }[] }) => {
     setVisibleRows(new Set(viewableItems.map(row => row.index ?? -1)));
   }, []);
-  const items: (SiteWithMetrics | RestaurantSelection)[] = React.useMemo(() => {
-    if (nearbySites.length === 0) return restaurants;
-    if (restaurants.length === 0) return nearbySites;
-    return [...nearbySites, ...restaurants];
-  }, [nearbySites, restaurants]);
   const closestItem = items[index] || items[0];
   const select = (item: typeof closestItem) =>
     'site' in item ? onSelectSite(item.site) : onSelectFood(item);
   const nameOf = (item: typeof closestItem) => 'site' in item
     ? (item.site.translations[selectedLanguage] || item.site.translations.vi).name : item.restaurant.name;
   const imageOf = (item: typeof closestItem) => 'site' in item ? item.site.coverImage : item.restaurant.imageUrl;
-  const maxHeight = Math.max(145, Math.min(height * 0.78, height - topInset - bottomInset - 132));
+  // Reserve room above the sheet for the search bar, map layers, chat and GPS.
+  const maxHeight = Math.max(145, Math.min(height * 0.78,
+    height - topInset - bottomInset - (isWideWeb ? 132 : 318)));
   const stops = [96, Math.min(maxHeight, Math.max(196, height * 0.34)), maxHeight];
   const [level, setLevel] = useState(nearbyState.current.level);
   const target = items.length > 1 ? stops[level] : stops[0];
@@ -240,10 +234,14 @@ export const MapHeritageSheet: React.FC<MapHeritageSheetProps> = ({
     },
     onTap: () => settle((level + 1) % 3),
   });
+  // Browsers can emit a click on the newly displayed card after a swipe.
+  const swiped = React.useRef(false);
   const horizontal = React.useMemo(() => PanResponder.create({
+    onStartShouldSetPanResponderCapture: () => { swiped.current = false; return false; },
     onMoveShouldSetPanResponderCapture: (_, g) => Math.abs(g.dx) > 12 && Math.abs(g.dx) > Math.abs(g.dy) * 1.5,
     onPanResponderRelease: (_, g) => {
       if (Math.abs(g.dx) < 30) return;
+      swiped.current = true;
       setIndex(prev => nearbyState.current.index = Math.max(0, Math.min(items.length - 1, prev + (g.dx < 0 ? 1 : -1))));
     },
   }), [items.length, nearbyState]);
@@ -296,7 +294,7 @@ export const MapHeritageSheet: React.FC<MapHeritageSheetProps> = ({
             {closestItem ? (
               <TouchableOpacity
                 activeOpacity={0.8}
-                onPress={() => select(closestItem)}
+                onPress={() => { if (!swiped.current) select(closestItem); }}
                 style={styles.peekSiteTapArea}
               >
                 <Image
@@ -339,18 +337,17 @@ export const MapHeritageSheet: React.FC<MapHeritageSheetProps> = ({
                 <Camera size={17} color={COLORS.ink} strokeWidth={1.85} />
               </TouchableOpacity>
 
-              <TouchableOpacity
-                activeOpacity={0.78}
-                onPress={onOpenGlobalAiChat}
-                style={styles.peekIconBtn}
-                accessibilityLabel={copy.askAiBtn}
-              >
-                <MessageSquareText
-                  size={17}
-                  color={COLORS.ink}
-                  strokeWidth={1.85}
-                />
-              </TouchableOpacity>
+              {closestItem && 'site' in closestItem && (
+                <TouchableOpacity
+                  activeOpacity={0.78}
+                  onPress={() => onAskAiAboutSite(closestItem.site)}
+                  style={styles.peekIconBtn}
+                  accessibilityRole="button"
+                  accessibilityLabel={`${copy.askAiBtn} · ${nameOf(closestItem)}`}
+                >
+                  <MessageSquareText size={17} color={COLORS.ink} strokeWidth={1.85} />
+                </TouchableOpacity>
+              )}
             </View>
           </View>
 
@@ -409,12 +406,15 @@ export const MapHeritageSheet: React.FC<MapHeritageSheetProps> = ({
   const within150m = isGps && (isProximityTriggered || siteDistanceMeters < 150);
 
   return (
-    <View pointerEvents="box-none" style={[styles.wrapper, ...positionStyle]}>
+    <View
+      key="site-details"
+      pointerEvents="box-none"
+      style={[styles.wrapper, ...positionStyle]}
+      onLayout={e => onSheetHeightChange?.(Math.round(e.nativeEvent.layout.height))}
+    >
       <Animated.View
-        onLayout={(e) =>
-          onSheetHeightChange?.(Math.round(e.nativeEvent.layout.height))
-        }
-        style={[styles.detailSheetCard, detailDrag.animatedSheetStyle]}
+        style={[styles.detailSheetCard, { maxHeight: Math.min(500, Math.max(260, maxHeight)) },
+          detailDrag.animatedSheetStyle]}
       >
         {!isWideWeb && (
           <View
@@ -768,7 +768,6 @@ const styles = StyleSheet.create({
     borderRadius: RADII.xxl,
     borderWidth: 1,
     borderColor: COLORS.border,
-    maxHeight: 500,
     overflow: 'hidden',
     ...(Platform.OS === 'web'
       ? ({

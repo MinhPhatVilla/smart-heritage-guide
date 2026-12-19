@@ -12,13 +12,17 @@ export function tripMode(meters: number, preference: Preference): TravelMode {
   return 'car';
 }
 
-export function tripInfo(origin: Point, place: Place, preference: Preference) {
-  const straight = calculateDistanceMeters(...origin, place.lat, place.lng);
+export function estimateTrip(straight: number, preference: Preference) {
   const mode = tripMode(straight, preference);
   const meters = Math.round(straight * (mode === 'walking' ? 1.25 : 1.3));
+  return { mode, meters, seconds: roadSeconds(meters, mode), straight };
+}
+
+export function tripInfo(origin: Point, place: Place, preference: Preference) {
+  const estimate = estimateTrip(calculateDistanceMeters(...origin, place.lat, place.lng), preference);
   const type = 'translations' in place ? 'heritage' : 'restaurant';
-  const key = [...origin, place.lat, place.lng, mode, type, place.id].join('|');
-  return { mode, meters, seconds: roadSeconds(meters, mode), key, straight };
+  const key = [...origin, place.lat, place.lng, estimate.mode, type, place.id].join('|');
+  return { ...estimate, key };
 }
 
 const cache = new Map<string, { expires: number; route: Promise<WalkingRouteResult> }>();

@@ -1,5 +1,6 @@
 import type { HeritageCategory, HeritageSite, NearbyRestaurant, SupportedLanguage } from '../types/heritage';
 import { calculateDistanceMeters, normalizeVietnamese } from './geoUtils';
+import { estimateTrip, type Preference, type Point } from '../services/trip';
 
 export interface SiteWithMetrics {
   site: HeritageSite;
@@ -16,9 +17,6 @@ export type MapSuggestion = SiteWithMetrics | (RestaurantSelection & {
   distanceMeters: number;
   parentName: string;
 });
-
-import { roadSeconds } from './geoUtils';
-import { tripMode, type Preference, type Point } from '../services/trip';
 
 export interface MapFilters {
   categories: HeritageCategory[];
@@ -66,32 +64,39 @@ export function searchMap(
 ) {
   const minutes = (Math.floor(now / 60000) + 420) % 1440;
   const q = normalizeVietnamese(query);
-  const sites: SiteWithMetrics[] = [];
-  const restaurants: RestaurantSelection[] = [];
-  const ranked: Array<{ rank: number; item: MapSuggestion }> = [];
+  const matches: { item: MapSuggestion; rank: number; distance: number; sortValue: number }[] = [];
   const seen = new Set<string>();
-  const within = (meters: number, place: HeritageSite | NearbyRestaurant) => {
-    const centerDistance = filters?.area
-      ? calculateDistanceMeters(...filters.area, place.lat, place.lng) : meters;
-    return (radius <= 0 || centerDistance <= radius) &&
-      (!filters?.rating || place.rating >= filters.rating) &&
-      (!filters?.open || isOpen(('translations' in place ? place.translations.vi.openingHours : place.openHours) || '', minutes));
-  };
+
+  // Keep GPS metrics intact for check-ins. The sheet and trip labels use the selected center.
+  function addMatch(item: MapSuggestion, rank: number): boolean {
+    const place = 'site' in item ? item.site : item.restaurant;
+    const distance = filters?.area
+      ? calculateDistanceMeters(...filters.area, place.lat, place.lng)
+      : item.distanceMeters;
+    if (radius > 0 && distance > radius) return false;
+    if (filters?.rating && !(place.rating >= filters.rating)) return false;
+    if (filters?.open) {
+      const hours = 'site' in item ? item.site.translations.vi.openingHours : item.restaurant.openHours;
+      if (!isOpen(hours || '', minutes)) return false;
+    }
+    let sortValue = distance;
+    if (filters?.sort === 'rating') sortValue = -place.rating;
+    if (filters?.sort === 'time') sortValue = estimateTrip(distance, preference).seconds;
+    matches.push({ item, rank, distance, sortValue });
+    return true;
+  }
+
   for (const entry of entries) {
     const { site } = entry;
     if (category !== 'all' && site.category !== category) continue;
     const local = site.translations[language] || site.translations.vi;
     if (!filters?.foodOnly && (!filters?.categories.length || filters.categories.includes(site.category))
       && (!filters?.unvisited || !visited?.has(site.id))
-      && (!filters?.audio || local.audioScript?.some(line => line.trim()))
-      && within(entry.distanceMeters, site)) {
+      && (!filters?.audio || local.audioScript?.some(line => line.trim()))) {
       const rank = !q ? 1 : Math.max(nameRank(local.name, q), nameRank(site.translations.vi.name, q))
         || Number([site.district, site.city, site.address, local.shortSummary]
           .some(value => normalizeVietnamese(value || '').includes(q)));
-      if (rank) {
-        sites.push(entry);
-        if (q) ranked.push({ rank, item: entry });
-      }
+      if (rank) addMatch(entry, rank);
     }
 
     // A restaurant's parent landmark may be outside the selected radius.
@@ -101,53 +106,26 @@ export function searchMap(
         || Number([restaurant.cuisine, restaurant.address, ...restaurant.specialtyDishes]
           .some(value => normalizeVietnamese(value).includes(q)));
       if (!rank) continue;
-      const distanceMeters = calculateDistanceMeters(...location, restaurant.lat, restaurant.lng);
-      if (!within(distanceMeters, restaurant)) continue;
       const key = [normalizeVietnamese(restaurant.name), restaurant.lat.toFixed(4), restaurant.lng.toFixed(4)].join('|');
       if (seen.has(key)) continue;
-      seen.add(key);
-      const food = { restaurant, parentSite: site };
-      restaurants.push(food);
-      if (q || filters?.foodOnly) ranked.push({ rank, item: { ...food, distanceMeters, parentName: local.name } });
+      const distanceMeters = calculateDistanceMeters(...location, restaurant.lat, restaurant.lng);
+      const item = { restaurant, parentSite: site, distanceMeters, parentName: local.name };
+      if (addMatch(item, rank)) seen.add(key);
     }
   }
-  function score(item: MapSuggestion) {
-    const place = 'site' in item ? item.site : item.restaurant;
-    if (filters?.sort === 'rating') return -place.rating;
-    if (filters?.sort === 'time') {
-      const mode = tripMode(item.distanceMeters, preference);
-      return roadSeconds(item.distanceMeters * (mode === 'walking' ? 1.25 : 1.3), mode);
-    }
-    return filters?.area ? calculateDistanceMeters(...filters.area, place.lat, place.lng) : item.distanceMeters;
+
+  matches.sort((a, b) => a.sortValue - b.sortValue || a.distance - b.distance);
+  const items = matches.map(match => match.item);
+  const sites: SiteWithMetrics[] = [];
+  const restaurants: RestaurantSelection[] = [];
+  for (const item of items) {
+    if ('site' in item) sites.push(item);
+    else restaurants.push(item);
   }
-  const compare = (a: MapSuggestion, b: MapSuggestion) => score(a) - score(b) || a.distanceMeters - b.distanceMeters;
-  if (filters) {
-    sites.sort(compare);
-    const refPoint = filters.area || location;
-    restaurants.sort((a, b) => {
-      if (filters.sort === 'rating') return b.restaurant.rating - a.restaurant.rating;
-      const da = calculateDistanceMeters(...refPoint, a.restaurant.lat, a.restaurant.lng);
-      const db = calculateDistanceMeters(...refPoint, b.restaurant.lat, b.restaurant.lng);
-      if (filters.sort === 'time') {
-        const ma = tripMode(da, preference);
-        const mb = tripMode(db, preference);
-        return (
-          roadSeconds(da * (ma === 'walking' ? 1.25 : 1.3), ma) -
-          roadSeconds(db * (mb === 'walking' ? 1.25 : 1.3), mb)
-        );
-      }
-      return da - db;
-    });
-  }
-  ranked.sort((a, b) => b.rank - a.rank || compare(a.item, b.item));
-  if (filters?.foodOnly) {
-    restaurants.length = 0;
-    for (const { item } of ranked) {
-      if ('restaurant' in item) restaurants.push(item);
-    }
-  }
-  const suggestions: MapSuggestion[] = q || filters?.foodOnly
-    ? ranked.slice(0, 6).map(result => result.item)
-    : sites.slice(0, 5);
-  return { sites, restaurants, suggestions };
+
+  // Stable sorting preserves the selected order within each text relevance tier.
+  const suggestions = q
+    ? matches.sort((a, b) => b.rank - a.rank).slice(0, 6).map(match => match.item)
+    : items.slice(0, filters?.foodOnly ? 6 : 5);
+  return { sites, restaurants, items, suggestions };
 }

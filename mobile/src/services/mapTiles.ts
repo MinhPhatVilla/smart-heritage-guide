@@ -19,6 +19,9 @@ export type BaseMapStyle =
   | 'osm_hot'
   | 'satellite';
 
+// Both engines keep their existing markers on aerial imagery.
+export const SATELLITE_STYLES: readonly BaseMapStyle[] = ['satellite', 'mapbox_satellite'];
+
 export type MapEngine = 'mapbox' | 'maplibre';
 
 export type MapRenderMode = 'mapbox' | 'vector' | 'raster' | 'hybrid';

@@ -20,6 +20,7 @@ import {
   resolveMapboxAccessToken,
 } from '../services/mapTiles';
 import { calculateDistanceMeters } from '../utils/geoUtils';
+import { mapPhotoSources, PHOTO_PIN_CSS, PHOTO_PIN_SCRIPT } from '../utils/imageUtils';
 import { COLORS, RADII, SHADOWS, SPACING } from '../theme';
 
 export interface SiteMiniMapProps {
@@ -34,7 +35,8 @@ interface MiniMapPayload {
   site: {
     lat: number;
     lng: number;
-    name: string;
+    label: string;
+    photos: string[];
   };
   userLocation: [number, number];
   includeUserInBounds: boolean;
@@ -112,6 +114,17 @@ function buildMiniMapHtml(
       background: transparent !important;
       border: none !important;
     }
+    ${PHOTO_PIN_CSS}
+    .digo-pin { cursor: default; z-index: 3; pointer-events: none; }
+    .digo-pin.offset .digo-face { transform: translateX(var(--shift)); z-index: 1; }
+    .digo-pin.offset::before {
+      width: 110px; height: 2px; margin: 0; border: 0; background: #12634c;
+      transform-origin: left center; transform: rotate(var(--angle));
+    }
+    .digo-pin.offset::after {
+      content: ''; position: absolute; left: 50%; bottom: 0; transform: translate(-50%, 50%);
+      width: 8px; height: 8px; border-radius: 50%; border: 2px solid white; background: #12634c;
+    }
   </style>
 </head>
 <body>
@@ -126,6 +139,37 @@ function buildMiniMapHtml(
       var INITIAL_LIGHT_PRESET = ${safeLightPreset};
       var MAPBOX_TOKEN = ${safeToken};
       var USE_MAPBOX = Boolean(MAPBOX_TOKEN);
+
+      ${PHOTO_PIN_SCRIPT}
+      function miniPin(site) {
+        // The detail header already names the site. Leave room for restaurant labels.
+        var pin = photoPin(site, 56, 1, false);
+        pin.disabled = true;
+        return pin;
+      }
+
+      // Move only the photo away from crowded labels. Keep the dot at the real coordinates.
+      function positionMiniPhoto() {
+        var pin = document.querySelector('.digo-pin');
+        if (!pin) return;
+        var rect = pin.getBoundingClientRect();
+        var x = rect.left + rect.width / 2, y = rect.bottom - 36;
+        var labels = Array.from(document.querySelectorAll('.custom-restaurant-marker'),
+          function(el) { return el.getBoundingClientRect(); });
+        function overlaps(cx) {
+          return labels.some(function(b) {
+            return b.left < cx+32 && b.right > cx-32 && b.top < y+32 && b.bottom > y-32;
+          });
+        }
+        var offset = 0;
+        if (overlaps(x)) {
+          if (x > 142 && !overlaps(x-104)) offset = -104;
+          else if (x+142 < window.innerWidth && !overlaps(x+104)) offset = 104;
+        }
+        pin.classList.toggle('offset', offset !== 0);
+        pin.style.setProperty('--shift', offset + 'px');
+        pin.style.setProperty('--angle', offset < 0 ? '-161deg' : '-19deg');
+      }
 
       function postToHost(payload) {
         try {
@@ -267,11 +311,12 @@ function buildMiniMapHtml(
           }
         }
 
+        map.on('moveend', positionMiniPhoto);
         function fitAll() {
           if (lastBoundsPoints.length > 1) {
             var b = new gl.LngLatBounds(lastBoundsPoints[0], lastBoundsPoints[0]);
             lastBoundsPoints.forEach(function(p) { b.extend(p); });
-            map.fitBounds(b, { padding: 38, maxZoom: 16.5, duration: 500 });
+            map.fitBounds(b, { padding: { top: 68, bottom: 30, left: 38, right: 38 }, maxZoom: 16.5, duration: 500 });
           } else {
             map.easeTo({ center: lastBoundsPoints[0], zoom: 16, duration: 400 });
           }
@@ -284,13 +329,8 @@ function buildMiniMapHtml(
           markers = [];
 
           var site = payload.site;
-          var shortSiteName = site.name.length > 24 ? site.name.slice(0, 22) + '…' : site.name;
-          var siteEl = document.createElement('div');
-          siteEl.innerHTML = '<div style="display:inline-flex;align-items:center;gap:6px;padding:4px 10px 4px 6px;border-radius:999px;background:#FFFFFF;color:#142E26;border:2px solid #166E53;box-shadow:0 6px 16px rgba(20,46,38,0.16),0 0 0 4px rgba(22,110,83,0.16);font-weight:700;font-size:11px;white-space:nowrap;">'
-            + '<span style="width:7px;height:7px;border-radius:999px;background:#166E53;flex-shrink:0;"></span>'
-            + '<span>' + escapeHtml(shortSiteName) + '</span>'
-            + '</div>';
-          markers.push(new gl.Marker({ element: siteEl, anchor: 'center' }).setLngLat([site.lng, site.lat]).addTo(map));
+          markers.push(new gl.Marker({ element: miniPin(site), anchor: 'bottom' })
+            .setLngLat([site.lng, site.lat]).addTo(map));
 
           var boundsPoints = [[site.lng, site.lat]];
 
@@ -308,6 +348,7 @@ function buildMiniMapHtml(
             boundsPoints.push([res.lng, res.lat]);
             var shortRes = res.name.length > 16 ? res.name.slice(0, 14) + '…' : res.name;
             var rEl = document.createElement('div');
+            rEl.className = 'custom-restaurant-marker';
             rEl.style.cursor = 'pointer';
             rEl.innerHTML = '<div style="display:inline-flex;align-items:center;gap:4px;padding:3px 8px;border-radius:999px;background:#FFFFFF;color:#142E26;border:1.5px solid #B4DFCD;box-shadow:0 4px 10px rgba(20,46,38,0.14);font-size:10px;font-weight:700;white-space:nowrap;">'
               + '<span style="color:#D99B26;">★ ' + Number(res.rating).toFixed(1) + '</span>'
@@ -389,9 +430,10 @@ function buildMiniMapHtml(
           var overlay = L.layerGroup().addTo(map);
           var lastBoundsPoints = [INITIAL_CENTER];
 
+          map.on('moveend', positionMiniPhoto);
           function fitAll() {
             if (lastBoundsPoints.length > 1) {
-              map.fitBounds(L.latLngBounds(lastBoundsPoints), { padding: [34, 34], maxZoom: 16 });
+              map.fitBounds(L.latLngBounds(lastBoundsPoints), { paddingTopLeft: [38, 68], paddingBottomRight: [38, 30], maxZoom: 16 });
             } else {
               map.setView(lastBoundsPoints[0], 16);
             }
@@ -401,13 +443,13 @@ function buildMiniMapHtml(
             if (!payload || !payload.site) return;
             overlay.clearLayers();
             var site = payload.site;
-            var shortSiteName = site.name.length > 24 ? site.name.slice(0, 22) + '…' : site.name;
             L.marker([site.lat, site.lng], {
+              interactive: false, zIndexOffset: 100,
               icon: L.divIcon({
                 className: 'custom-heritage-marker',
-                html: '<div style="display:inline-flex;align-items:center;gap:6px;padding:4px 10px 4px 6px;border-radius:999px;background:#FFFFFF;color:#142E26;border:2px solid #166E53;font-weight:700;font-size:11px;white-space:nowrap;"><span style="width:6px;height:6px;border-radius:999px;background:#166E53;"></span>' + escapeHtml(shortSiteName) + '</div>',
-                iconSize: [190, 28],
-                iconAnchor: [95, 14]
+                html: miniPin(site),
+                iconSize: [56, 64],
+                iconAnchor: [28, 64]
               })
             }).addTo(overlay);
 
@@ -549,7 +591,8 @@ export const SiteMiniMap: React.FC<SiteMiniMapProps> = ({
       site: {
         lat: site.lat,
         lng: site.lng,
-        name: site.translations.vi.name,
+        label: site.translations.vi.name,
+        photos: mapPhotoSources(site),
       },
       userLocation,
       includeUserInBounds: userDistanceToSite <= 2500,

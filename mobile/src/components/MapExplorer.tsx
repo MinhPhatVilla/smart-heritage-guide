@@ -39,6 +39,7 @@ import {
   LocateFixed,
   MapPin,
   Maximize2,
+  MessageSquareText,
   Moon,
   Navigation,
   Play,
@@ -83,10 +84,11 @@ import {
   formatTravelDuration,
   formatWalkingDuration,
 } from '../utils/geoUtils';
-import { getOptimizedThumbUrl } from '../utils/imageUtils';
+import { getOptimizedThumbUrl, mapPhotoSources, PHOTO_PIN_CSS, PHOTO_PIN_SCRIPT } from '../utils/imageUtils';
 import {
   BaseMapStyle,
   MAPBOX_TOKEN_STORAGE_KEY,
+  SATELLITE_STYLES,
   MapTileConfig,
   MapboxLightPreset,
   buildOsmWalkingUrl,
@@ -119,6 +121,7 @@ export interface MapExplorerProps {
   userLocation: [number, number];
   userHeading?: number | null;
   sites: HeritageSite[];
+  itineraryOrder?: ReadonlyMap<string, number>;
   selectedSiteId?: string | null;
   visitedRecords: VisitedSiteRecord[];
   selectedLanguage: SupportedLanguage;
@@ -146,6 +149,7 @@ export interface MapExplorerProps {
   radiusCenter?: [number, number];
   onMoveUserLocation: (lat: number, lng: number) => void;
   onDetectRealGps?: () => void;
+  onOpenGlobalAiChat?: () => void;
   externalFocusTarget?: {
     lat: number;
     lng: number;
@@ -184,6 +188,9 @@ interface SerializedSiteMarker {
   lng: number;
   label: string;
   coverImage: string;
+  photos: string[];
+  stopNumber?: number;
+  landmark: boolean;
   index: number;
   isVisited: boolean;
   isSelected: boolean;
@@ -222,6 +229,7 @@ interface MapStatePayload {
     coordinates: [number, number][];
     destination: [number, number];
     targetName: string;
+    destinationSite?: SerializedSiteMarker;
   } | null;
 }
 
@@ -234,7 +242,7 @@ type MapCommand =
   | { type: 'SET_3D'; enabled: boolean }
   | { type: 'SET_LIGHT'; preset: MapboxLightPreset }
   | { type: 'FIT_SCOPE'; focusHcmcOnly: boolean }
-  | { type: 'FLY_TO'; lat: number; lng: number; zoom?: number }
+  | { type: 'FLY_TO'; lat: number; lng: number; zoom?: number; focusSite?: boolean }
   | { type: 'RESIZE' }
   | {
       type: 'UPDATE_USER';
@@ -420,6 +428,17 @@ function buildExplorerMapHtml(
       background: transparent !important;
       border: none !important;
     }
+    ${PHOTO_PIN_CSS}
+    .digo-choices {
+      position: absolute; left: 50%; top: 38%; transform: translate(-50%,-50%); z-index: 950;
+      width: min(270px, 72vw); max-height: 32vh; overflow-y: auto; border-radius: 16px;
+      background: white; box-shadow: 0 6px 24px #173e3238;
+    }
+    .digo-choices button {
+      width: 100%; padding: 12px; background: transparent; border: 0; border-bottom: 1px solid #e5eee9;
+      font: 600 13px/1.4 system-ui, sans-serif; color: #104c3b; cursor: pointer;
+    }
+    .digo-choices button:hover { background: #eaf5ef; }
   </style>
 </head>
 <body>
@@ -615,6 +634,206 @@ function buildExplorerMapHtml(
           return tileCfg.vectorStyleUrl;
         }
         return buildRasterStyleJson(tileCfg);
+      }
+
+      ${PHOTO_PIN_SCRIPT}
+      var satelliteStyles = ${JSON.stringify(SATELLITE_STYLES)};
+      function usePhotos(tile) {
+        return satelliteStyles.indexOf(tile.id) < 0;
+      }
+
+      // The two engines share layout in screen pixels, including tilted 3D views.
+      // Map-native markers keep their true anchor during a pan, rotation or zoom.
+      function createPhotoLayer(map, gl) {
+        var root = map.getContainer();
+        var markers = new Map();
+        var sites = [];
+        var user;
+        var menu;
+        var pending = false;
+        var measure = document.createElement('canvas').getContext('2d');
+        measure.font = '700 12px system-ui, sans-serif';
+
+        function closeMenu() {
+          if (menu) menu.remove();
+          menu = null;
+        }
+        function fly(site, zoom, selected) {
+          var w = root.clientWidth, h = root.clientHeight;
+          var dx = w >= 720 ? 190 : 0;
+          var dy = selected && w < 720 ? Math.min(0, Math.max(215, h - 445) - h / 2) : 0;
+          zoom = Math.min(map.getMaxZoom(), zoom);
+          if (gl) {
+            map.easeTo({ center: [site.lng, site.lat], zoom: zoom, offset: [dx, dy], duration: 430 });
+          } else {
+            zoom = Math.ceil(zoom);
+            var p = map.project([site.lat, site.lng], zoom).subtract([dx, dy]);
+            map.flyTo(map.unproject(p, zoom), zoom, { duration: .43 });
+          }
+        }
+        function select(site) {
+          closeMenu();
+          postToHost({ type: 'SITE_CLICK', siteId: site.id });
+          fly(site, Math.max(15.8, map.getZoom()), true);
+        }
+        function expand(group) {
+          var zoom = map.getZoom();
+          if (zoom < Math.min(18, map.getMaxZoom()) - .1) {
+            var center = { lat: 0, lng: 0 };
+            group.members.forEach(function(site) {
+              center.lat += site.lat / group.members.length;
+              center.lng += site.lng / group.members.length;
+            });
+            fly(center, zoom + (gl ? 1.5 : 1), false);
+            return;
+          }
+          // Even at maximum zoom two entrances may share exactly the same coordinates.
+          closeMenu();
+          menu = document.createElement('div');
+          menu.className = 'digo-choices';
+          menu.onclick = function(e) { e.stopPropagation(); };
+          group.members.forEach(function(site) {
+            var option = document.createElement('button');
+            option.textContent = site.label;
+            option.onclick = function() { select(site); };
+            menu.appendChild(option);
+          });
+          root.appendChild(menu);
+          menu.querySelector('button').focus({ preventScroll: true });
+        }
+        function place(entry, size, muted) {
+          var site = entry.site;
+          var count = entry.members.length;
+          var record = markers.get(site.id);
+          if (!record) {
+            var host = document.createElement('div');
+            var marker;
+            if (gl) {
+              marker = new gl.Marker({ element: host, anchor: 'bottom' })
+                .setLngLat([site.lng, site.lat]).addTo(map);
+            } else {
+              host.style.transform = 'translate(-50%,-100%)';
+              host.style.width = 'max-content';
+              marker = L.marker([site.lat, site.lng], {
+                icon: L.divIcon({ className: 'custom-heritage-marker', html: host,
+                  iconSize: [0, 0], iconAnchor: [0, 0] }),
+                keyboard: false, zIndexOffset: site.isSelected ? 1000 : 100
+              }).addTo(map);
+              L.DomEvent.disableClickPropagation(host);
+            }
+            record = { host: host, marker: marker, lat: site.lat, lng: site.lng };
+            markers.set(site.id, record);
+            host.onclick = function(e) {
+              e.stopPropagation();
+              if (record.entry.members.length > 1) expand(record.entry);
+              else select(record.entry.site);
+            };
+          }
+          record.entry = entry;
+          if (record.lat !== site.lat || record.lng !== site.lng) {
+            if (gl) record.marker.setLngLat([site.lng, site.lat]);
+            else record.marker.setLatLng([site.lat, site.lng]);
+            record.lat = site.lat;
+            record.lng = site.lng;
+          }
+          var photoKey = site.photos.join('|');
+          var signature = JSON.stringify([site.label, photoKey, site.isSelected, site.isVisited,
+            site.stopNumber, count, entry.label, entry.near, muted]);
+          if (signature !== record.signature) {
+            record.signature = signature;
+            record.host.style.zIndex = site.isSelected ? '45' : '12';
+            var previousFace = record.photoKey === photoKey && record.pin.querySelector('.digo-face');
+            record.photoKey = photoKey;
+            record.pin = photoPin(site, size, count, entry.label, entry.near, muted, previousFace);
+            record.host.replaceChildren(record.pin);
+          } else {
+            record.pin.style.setProperty('--diameter', size + 'px');
+          }
+        }
+
+        function layout() {
+          pending = false;
+          var zoom = map.getZoom();
+          var size = Math.round(Math.max(36, Math.min(64, 56 + (zoom - 15.5) * 5.4)));
+          var width = root.clientWidth, height = root.clientHeight;
+          var points = [];
+          var chosen = false;
+          sites.forEach(function(site) {
+            var p = gl ? map.project([site.lng, site.lat]) : map.latLngToContainerPoint([site.lat, site.lng]);
+            if (p.x < -40 || p.x > width + 40 || p.y < -20 || p.y > height + 95) return;
+            var dist = Math.hypot(site.lat - user[0], (site.lng - user[1]) * .982) * 111195;
+            if (site.isSelected) chosen = true;
+            points.push({ site: site, x: p.x, y: p.y, near: dist < 150, distance: dist,
+              priority: site.isSelected ? 0 : site.stopNumber ? 1 : site.landmark ? 2 : 3,
+              size: site.isSelected ? 76 : size, members: [site] });
+          });
+          points.sort(function(a,b) {
+            return a.priority - b.priority || a.distance - b.distance || a.site.id.localeCompare(b.site.id);
+          });
+
+          var groups = [];
+          points.forEach(function(p) {
+            var overlap = groups.find(function(g) {
+              var gap = (g.size + p.size) / 2 + (zoom < 13 ? 16 : 9);
+              return Math.hypot(p.x - g.x, (p.y - p.size / 2) - (g.y - g.size / 2)) < gap;
+            });
+            if (!overlap) groups.push(p);
+            else if (!overlap.site.isSelected) overlap.members.push(p.site);
+          });
+
+          // Reserve the photos first. Optional captions may never displace another photo.
+          var occupied = groups.map(function(g) {
+            var r = g.size / 2 + 5;
+            return { left:g.x-r, right:g.x+r, top:g.y-g.size-13, bottom:g.y };
+          });
+          var visible = new Set();
+          groups.forEach(function(g) {
+            var s = g.site;
+            if (g.members.length === 1 && (s.isSelected || zoom >= 15 || (zoom >= 13 && g.priority <= 2))) {
+              var half = s.isSelected ? 104 : Math.min(72, measure.measureText(s.label).width / 2 + 10);
+              var box = { left:g.x-half, right:g.x+half, top:g.y+2, bottom:g.y+44 };
+              g.label = s.isSelected || (box.left > 2 && box.right < width-2 && !occupied.some(function(b) {
+                return b.right > box.left && b.left < box.right && b.top < box.bottom && b.bottom > box.top;
+              }));
+              if (g.label) occupied.push(box);
+            }
+            visible.add(s.id);
+            place(g, g.members.length > 1 ? (zoom < 10 ? 42 : Math.max(40, g.size)) : g.size,
+              chosen && !s.isSelected);
+          });
+          markers.forEach(function(record, id) {
+            if (!visible.has(id)) {
+              record.marker.remove();
+              markers.delete(id);
+            }
+          });
+        }
+        function schedule() {
+          if (pending || !sites.length) return;
+          pending = true;
+          requestAnimationFrame(layout);
+        }
+        map.on('movestart', closeMenu);
+        map.on('click', closeMenu);
+        map.on('moveend', schedule);
+        map.on('resize', schedule);
+        map.on('zoom', schedule);
+        return {
+          update: function(next, coords) {
+            closeMenu();
+            sites = next;
+            user = coords;
+            if (sites.length) schedule();
+            else if (markers.size) layout();
+          },
+          locate: function(coords) {
+            if (coords && (!user || coords[0] !== user[0] || coords[1] !== user[1])) {
+              user = coords;
+              schedule();
+            }
+          },
+          fly: fly
+        };
       }
 
       function createSiteMarkerElement(site, compactMode) {
@@ -1139,6 +1358,7 @@ function buildExplorerMapHtml(
           };
         }
         var map = new gl.Map(mapInitOpts);
+        var photos = createPhotoLayer(map, gl);
 
         // Giới hạn pixelRatio tối đa 1.75x (giảm ~40-65% tải GPU fragment shader trên Retina/3x để khóa 90-120fps mượt mà!)
         try {
@@ -2056,7 +2276,8 @@ function buildExplorerMapHtml(
             }, topSlotProps));
           }
 
-          if (!map.getSource('shg-sites-src')) {
+          // Satellite retains the original clustered GPU sprites and badges.
+          if (!usePhotos(currentTile) && !map.getSource('shg-sites-src')) {
             map.addSource('shg-sites-src', {
               type: 'geojson',
               data: { type: 'FeatureCollection', features: [] },
@@ -2340,9 +2561,16 @@ function buildExplorerMapHtml(
           } catch (e) {}
 
           if (route.destination) {
+            var photoDest = usePhotos(currentTile) && route.destinationSite;
+            var destinationEl = photoDest ? photoPin(photoDest, 76, 1, true) : createDestMarkerElement();
+            if (photoDest) {
+              destinationEl.disabled = true;
+              destinationEl.style.pointerEvents = 'none';
+              destinationEl.style.zIndex = '42';
+            }
             destMarker = new gl.Marker({
-              element: createDestMarkerElement(),
-              anchor: 'center'
+              element: destinationEl,
+              anchor: photoDest ? 'bottom' : 'center'
             })
               .setLngLat([route.destination[1], route.destination[0]])
               .addTo(map);
@@ -2359,7 +2587,7 @@ function buildExplorerMapHtml(
               map.stop();
               map.setPadding({ top: 0, bottom: 0, left: 0, right: 0 });
               map.fitBounds(bounds, {
-                padding: { top: 60, bottom: routeBottomInset(), left: 44, right: 56 },
+                padding: { top: photoDest ? 110 : 60, bottom: routeBottomInset(), left: 44, right: 56 },
                 pitch: 0, bearing: 0,
                 maxZoom: 16.5,
                 duration: 700
@@ -2576,7 +2804,7 @@ function buildExplorerMapHtml(
         var lastRestaurants = [];
 
         function syncSitesSourceOnly(sites) {
-          if (!styleReady || !map.getSource('shg-sites-src')) return;
+          if (usePhotos(currentTile) || !styleReady || !map.getSource('shg-sites-src')) return;
           ensureMarkerSprites();
           var siteFeatures = [];
           for (var i = 0; i < sites.length; i++) {
@@ -2603,6 +2831,7 @@ function buildExplorerMapHtml(
         }
 
         function syncGpuMarkers(sites, showRestaurants, forceRestaurants) {
+          if (usePhotos(currentTile)) photos.update(sites, lastKnownUser);
           if (!styleReady) return;
           ensureMarkerSprites();
 
@@ -2614,7 +2843,7 @@ function buildExplorerMapHtml(
             }
           }
 
-          syncSitesSourceOnly(sites);
+          if (!usePhotos(currentTile)) syncSitesSourceOnly(sites);
 
           // Chỉ cập nhật GeoJSON 250+ quán ăn khi danh sách/bộ lọc/điểm chọn thực sự thay đổi (không chạy lại khi tải ảnh!)
           var resSig = JSON.stringify([showRestaurants, selectedSiteObj && selectedSiteObj.id, lastRestaurants]);
@@ -2653,7 +2882,7 @@ function buildExplorerMapHtml(
             selectedSiteMarker.remove();
             selectedSiteMarker = null;
           }
-          if (selectedSiteObj) {
+          if (selectedSiteObj && !usePhotos(currentTile)) {
             var selEl = createSiteMarkerElement(selectedSiteObj, false);
             selEl.addEventListener('click', function(ev) {
               ev.stopPropagation();
@@ -2674,7 +2903,7 @@ function buildExplorerMapHtml(
             showRestaurants: lastShowRestaurants,
             restaurants: lastRestaurants,
             sites: sites.map(function(s) {
-              return [s.id, s.label, s.index, s.isVisited, s.isSelected];
+              return [s.id, s.label, s.lat, s.lng, s.photos, s.index, s.isVisited, s.isSelected, s.stopNumber, s.landmark];
             })
           });
           if (!forceRedraw && sig === lastSitesSignature) return;
@@ -2686,6 +2915,11 @@ function buildExplorerMapHtml(
           if (!cfg || currentStyleId === cfg.id) return;
           currentStyleId = cfg.id;
           currentTile = cfg;
+          photos.update(usePhotos(cfg) ? lastKnownSites : [], lastKnownUser);
+          if (selectedSiteMarker) {
+            selectedSiteMarker.remove();
+            selectedSiteMarker = null;
+          }
           styleReady = false;
           loadedPhotoSprites = {};
           loadingPhotoSprites = {};
@@ -3000,6 +3234,7 @@ function buildExplorerMapHtml(
 
           if (Array.isArray(state.userLocation) && state.userLocation.length === 2) {
             lastKnownUser = state.userLocation;
+            photos.locate(lastKnownUser);
             ensureUserMarker(state.userLocation, lastKnownHeading, hasRoute);
             syncRadiusLayer(state.radiusCenter || state.userLocation, hasRoute ? 0 : (state.searchRadiusMeters || 0));
 
@@ -3110,6 +3345,7 @@ function buildExplorerMapHtml(
             }
             if (Array.isArray(cmd.userLocation) && cmd.userLocation.length === 2) {
               lastKnownUser = cmd.userLocation;
+              photos.locate(lastKnownUser);
               ensureUserMarker(cmd.userLocation, lastKnownHeading, hasActiveRoute, Boolean(cmd.isSimulatingWalk));
               syncRadiusLayer(cmd.radiusCenter || cmd.userLocation, hasActiveRoute ? 0 : (cmd.searchRadiusMeters || 0), false);
               if (hasActiveRoute && isFollowingNav) {
@@ -3158,7 +3394,8 @@ function buildExplorerMapHtml(
             syncHcmcFocusLayer(Boolean(cmd.focusHcmcOnly), true);
           } else if (cmd.type === 'FLY_TO' && typeof cmd.lat === 'number' && typeof cmd.lng === 'number') {
             stopSpringCameraFollow();
-            map.flyTo({ center: [cmd.lng, cmd.lat], zoom: cmd.zoom || 16, duration: 600, easing: easeOutQuint });
+            if (cmd.focusSite && usePhotos(currentTile)) photos.fly(cmd, cmd.zoom || 16, true);
+            else map.flyTo({ center: [cmd.lng, cmd.lat], zoom: cmd.zoom || 16, duration: 600, easing: easeOutQuint });
           } else if (cmd.type === 'RESIZE') {
             try { map.resize(); } catch (e) {}
           }
@@ -3238,6 +3475,8 @@ function buildExplorerMapHtml(
           var userMarker = null;
           var lastKnownUser = INITIAL_CENTER;
           var lastKnownSites = [];
+          var photos = createPhotoLayer(map, null);
+          var tile = INITIAL_TILE;
 
           function renderLeafletHcmcMask(enabled, shouldAdjustCamera) {
             maskLayer.clearLayers();
@@ -3311,6 +3550,8 @@ function buildExplorerMapHtml(
               leafletFocusHcmc = state.focusHcmcOnly;
               renderLeafletHcmcMask(leafletFocusHcmc, true);
             }
+            var changedStyle = state.tileConfig && tile.id !== state.tileConfig.id;
+            if (state.tileConfig) tile = state.tileConfig;
             if (state.tileConfig && state.tileConfig.url && tileUrl !== state.tileConfig.url) {
               tileUrl = state.tileConfig.url;
               map.removeLayer(tileLayer);
@@ -3348,7 +3589,8 @@ function buildExplorerMapHtml(
                   });
                 });
               }
-              state.sites.forEach(function(site) {
+              photos.update(usePhotos(tile) ? state.sites : [], lastKnownUser);
+              if (!usePhotos(tile)) state.sites.forEach(function(site) {
                 var m = L.marker([site.lat, site.lng], {
                   icon: L.divIcon({
                     className: 'custom-heritage-marker',
@@ -3364,17 +3606,23 @@ function buildExplorerMapHtml(
               });
             }
             var next = state.route;
-            if ((next && next.key) === (leafletRoute && leafletRoute.key)) return;
+            if (!changedStyle && (next && next.key) === (leafletRoute && leafletRoute.key)) return;
             leafletRoute = next;
             following = false;
             routeLayer.clearLayers();
             if (next && next.coordinates.length > 1) {
               L.polyline(next.coordinates, { color: '#0E4D39', weight: 9, interactive: false }).addTo(routeLayer);
               L.polyline(next.coordinates, { color: '#20A478', weight: 5, interactive: false }).addTo(routeLayer);
+              var destinationSite = usePhotos(tile) && next.destinationSite;
               L.marker(next.destination, {
                 interactive: false,
-                icon: L.divIcon({ className: 'custom-dest-marker', html: createDestMarkerElement().outerHTML,
-                  iconSize: [34, 34], iconAnchor: [17, 17] })
+                icon: L.divIcon(destinationSite ? {
+                  className: 'custom-dest-marker', html: photoPin(destinationSite, 76, 1, true),
+                  iconSize: [76, 84], iconAnchor: [38, 84]
+                } : {
+                  className: 'custom-dest-marker', html: createDestMarkerElement().outerHTML,
+                  iconSize: [34, 34], iconAnchor: [17, 17]
+                })
               }).addTo(routeLayer);
               fitLeafletRoute();
             }
@@ -3387,7 +3635,8 @@ function buildExplorerMapHtml(
             bounds.extend(leafletRoute.origin);
             bounds.extend(leafletRoute.destination);
             map.fitBounds(bounds, {
-              paddingTopLeft: [44, 60], paddingBottomRight: [56, routeBottomInset()], maxZoom: 17, animate: false
+              paddingTopLeft: [44, usePhotos(tile) && leafletRoute.destinationSite ? 110 : 60],
+              paddingBottomRight: [56, routeBottomInset()], maxZoom: 17, animate: false
             });
           }
 
@@ -3395,9 +3644,13 @@ function buildExplorerMapHtml(
             if (!cmd) return;
             if (cmd.type === 'RESIZE') map.invalidateSize();
             if (cmd.type === 'RECENTER_NAV') { following = true; map.flyTo(lastKnownUser, 17); }
-            if (cmd.type === 'FLY_TO') map.flyTo([cmd.lat, cmd.lng], Math.round(cmd.zoom || 16), { duration: 0.45 });
+            if (cmd.type === 'FLY_TO') {
+              if (cmd.focusSite && usePhotos(tile)) photos.fly(cmd, cmd.zoom || 16, true);
+              else map.flyTo([cmd.lat, cmd.lng], Math.round(cmd.zoom || 16), { duration: 0.45 });
+            }
             if (cmd.type === 'UPDATE_USER' && cmd.userLocation) {
               lastKnownUser = cmd.userLocation;
+              photos.locate(lastKnownUser);
               if (userMarker) userMarker.setLatLng(lastKnownUser);
               following = !!leafletRoute && cmd.followNav;
               if (following) map.panTo(lastKnownUser, { animate: false });
@@ -3703,6 +3956,7 @@ export const MapExplorer: React.FC<MapExplorerProps> = React.memo(({
   userLocation,
   userHeading = null,
   sites,
+  itineraryOrder,
   restaurants,
   focusedRestaurant: restaurantSelection,
   setFocusedRestaurant: onRestaurantSelection,
@@ -3727,6 +3981,7 @@ export const MapExplorer: React.FC<MapExplorerProps> = React.memo(({
   onCancelRoute, onBack, onCameraChange, radiusCenter,
   onMoveUserLocation,
   onDetectRealGps,
+  onOpenGlobalAiChat,
   externalFocusTarget = null,
   hideInternalSitePreview = false,
   onPinSelectSite,
@@ -3931,13 +4186,16 @@ export const MapExplorer: React.FC<MapExplorerProps> = React.memo(({
         lng: site.lng,
         label: localName,
         coverImage: getOptimizedThumbUrl(site.coverImage, 240),
+        photos: mapPhotoSources(site),
+        stopNumber: itineraryOrder?.get(site.id),
+        landmark: Boolean(site.unescoRecognized || site.nationalSpecialMonument),
         index: idx + 1,
         isVisited: visitedIdSet.has(site.id),
         isSelected:
           selectedSiteId === site.id || (!hideInternalSitePreview && focusedSite?.id === site.id),
       };
     });
-  }, [sites, visitedRecords, selectedLanguage, selectedSiteId, focusedSite?.id, hideInternalSitePreview]);
+  }, [sites, itineraryOrder, visitedRecords, selectedLanguage, selectedSiteId, focusedSite?.id, hideInternalSitePreview]);
 
   const restaurantEntries = useMemo(() => restaurants ?? sites.flatMap(parentSite =>
     parentSite.nearbyRestaurants.map(restaurant => ({ parentSite, restaurant }))
@@ -4060,6 +4318,8 @@ export const MapExplorer: React.FC<MapExplorerProps> = React.memo(({
               coordinates: activeRoute.coordinates,
               destination: activeRoute.destination,
               targetName: activeRoute.targetName,
+              destinationSite: activeRoute.targetType === 'heritage'
+                ? serializedSites.find(site => site.id === activeRoute.targetId) : undefined,
               travelMode: activeRoute.travelMode || travelMode,
             }
           : null,
@@ -4140,9 +4400,11 @@ export const MapExplorer: React.FC<MapExplorerProps> = React.memo(({
         lat: externalFocusTarget.lat,
         lng: externalFocusTarget.lng,
         zoom: externalFocusTarget.zoom ?? 16.5,
+        focusSite: serializedSites.some(site => site.isSelected &&
+          site.lat === externalFocusTarget.lat && site.lng === externalFocusTarget.lng),
       },
     });
-  }, [externalFocusTarget, isMapReady, sendToMap, activeRoute, setIsFollowingNav]);
+  }, [externalFocusTarget, serializedSites, isMapReady, sendToMap, activeRoute, setIsFollowingNav]);
 
   const handleIncomingBridgeMessage = useCallback(
     (raw: unknown) => {
@@ -4883,7 +5145,7 @@ export const MapExplorer: React.FC<MapExplorerProps> = React.memo(({
         )}
       </View>
 
-      {/* Minimalist Bottom-Right GPS Anchor (Apple Maps Style — Native Pinch/Scroll Zoom) */}
+      {/* Move both map actions together as the bottom sheet changes height. */}
       <View
         style={[
           styles.rightControls,
@@ -4897,6 +5159,17 @@ export const MapExplorer: React.FC<MapExplorerProps> = React.memo(({
         ]}
         pointerEvents="box-none"
       >
+        {onOpenGlobalAiChat && !activeRoute && !isRoutingLoading && (
+          <TouchableOpacity
+            activeOpacity={0.85}
+            accessibilityRole="button"
+            accessibilityLabel="Chat tổng với DiGo"
+            onPress={onOpenGlobalAiChat}
+            style={[styles.roundControlBtn, styles.roundControlBtnActive]}
+          >
+            <MessageSquareText size={21} color={COLORS.onAccent} />
+          </TouchableOpacity>
+        )}
         <TouchableOpacity
           activeOpacity={0.85}
           onPress={handleCenterOnGps}
@@ -5736,7 +6009,7 @@ const styles = StyleSheet.create({
     right: SPACING.md,
     bottom: SPACING.lg,
     zIndex: 10,
-    gap: SPACING.sm,
+    gap: 10,
     alignItems: 'flex-end',
   },
   rightControlsRaised: {
