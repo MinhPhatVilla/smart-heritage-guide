@@ -1,6 +1,6 @@
 import type { HeritageCategory, HeritageSite, NearbyRestaurant, SupportedLanguage } from '../types/heritage';
 import { calculateDistanceMeters, normalizeVietnamese } from './geoUtils';
-import { estimateTrip, type Preference, type Point } from '../services/trip';
+import { tripInfo, type Preference, type Point } from '../services/trip';
 
 export interface SiteWithMetrics {
   site: HeritageSite;
@@ -81,7 +81,7 @@ export function searchMap(
     }
     let sortValue = distance;
     if (filters?.sort === 'rating') sortValue = -place.rating;
-    if (filters?.sort === 'time') sortValue = estimateTrip(distance, preference).seconds;
+    if (filters?.sort === 'time') sortValue = tripInfo(filters.area ?? location, place, preference).seconds;
     matches.push({ item, rank, distance, sortValue });
     return true;
   }

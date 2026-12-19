@@ -1,6 +1,7 @@
 import type { HeritageSite, NearbyRestaurant, TravelMode, WalkingRouteResult } from '../types/heritage';
 import { calculateDistanceMeters, formatDistance, roadSeconds } from '../utils/geoUtils';
 import { fetchWalkingRoute } from './routingService';
+import { siteEntrance } from '../utils/siteCoordinates';
 
 export type Preference = 'auto' | TravelMode;
 export type Point = [number, number];
@@ -19,19 +20,20 @@ export function estimateTrip(straight: number, preference: Preference) {
 }
 
 export function tripInfo(origin: Point, place: Place, preference: Preference) {
-  const estimate = estimateTrip(calculateDistanceMeters(...origin, place.lat, place.lng), preference);
   const type = 'translations' in place ? 'heritage' : 'restaurant';
-  const key = [...origin, place.lat, place.lng, estimate.mode, type, place.id].join('|');
-  return { ...estimate, key };
+  const destination: Point = (type === 'heritage' && siteEntrance(place)) || [place.lat, place.lng];
+  const estimate = estimateTrip(calculateDistanceMeters(...origin, ...destination), preference);
+  const key = [...origin, ...destination, estimate.mode, type, place.id].join('|');
+  return { ...estimate, destination, key };
 }
 
 const cache = new Map<string, { expires: number; route: Promise<WalkingRouteResult> }>();
 export function routeFor(origin: Point, place: Place, preference: Preference) {
-  const { mode, key } = tripInfo(origin, place, preference);
+  const { mode, key, destination } = tripInfo(origin, place, preference);
   const hit = cache.get(key);
   if (hit && hit.expires > Date.now()) return hit.route;
   const heritage = 'translations' in place;
-  const route = fetchWalkingRoute(origin, [place.lat, place.lng],
+  const route = fetchWalkingRoute(origin, destination,
     heritage ? place.translations.vi.name : place.name,
     heritage ? 'heritage' : 'restaurant', place.id, mode);
   const entry = { expires: Date.now() + 120000, route };

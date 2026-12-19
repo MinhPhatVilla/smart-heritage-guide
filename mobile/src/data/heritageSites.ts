@@ -1,4 +1,5 @@
 import { HeritageSite } from '../types/heritage';
+import { reviewedSite } from '../utils/siteCoordinates';
 import {
   inferRestaurantMealSlots,
   inferSiteTourMeta,
@@ -523,7 +524,7 @@ export const BASE_HERITAGE_SITES: HeritageSite[] = [
   ...HCM_VUNG_TAU_DETAILED_SITES,
   ...HCM_VUNG_TAU_TOURISM_SITES,
   ...HCM_EXPANSION_SITES,
-];
+].map(reviewedSite);
 
 export const HERITAGE_SITES: HeritageSite[] = BASE_HERITAGE_SITES.map((site) => {
   const extraCurated = EXTRA_CURATED_RESTAURANTS_BY_SITE[site.id] ?? [];

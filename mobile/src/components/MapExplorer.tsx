@@ -1291,6 +1291,7 @@ function buildExplorerMapHtml(
         var userMarker = null;
         var userMarkerEl = null;
         var destMarker = null;
+        var entranceMarker = null;
         var selectedSiteMarker = null;
         var isFollowingNav = false;
         var lastKnownHeading = null;
@@ -2509,6 +2510,10 @@ function buildExplorerMapHtml(
             destMarker.remove();
             destMarker = null;
           }
+          if (entranceMarker) {
+            entranceMarker.remove();
+            entranceMarker = null;
+          }
 
           if (!route || !Array.isArray(route.coordinates) || route.coordinates.length < 2) {
             map.getSource('shg-route').setData({ type: 'FeatureCollection', features: [] });
@@ -2568,11 +2573,16 @@ function buildExplorerMapHtml(
               destinationEl.style.pointerEvents = 'none';
               destinationEl.style.zIndex = '42';
             }
+            var arrival = [route.destination[1], route.destination[0]];
+            if (photoDest && (photoDest.lng !== arrival[0] || photoDest.lat !== arrival[1])) {
+              entranceMarker = new gl.Marker({ element: createDestMarkerElement() })
+                .setLngLat(arrival).addTo(map);
+            }
             destMarker = new gl.Marker({
               element: destinationEl,
               anchor: photoDest ? 'bottom' : 'center'
             })
-              .setLngLat([route.destination[1], route.destination[0]])
+              .setLngLat(photoDest ? [photoDest.lng, photoDest.lat] : arrival)
               .addTo(map);
           }
 
@@ -2584,6 +2594,7 @@ function buildExplorerMapHtml(
               lngLatCoords.forEach(function(c) { bounds.extend(c); });
               bounds.extend([route.origin[1], route.origin[0]]);
               bounds.extend([route.destination[1], route.destination[0]]);
+              if (photoDest) bounds.extend([photoDest.lng, photoDest.lat]);
               map.stop();
               map.setPadding({ top: 0, bottom: 0, left: 0, right: 0 });
               map.fitBounds(bounds, {
@@ -3614,7 +3625,14 @@ function buildExplorerMapHtml(
               L.polyline(next.coordinates, { color: '#0E4D39', weight: 9, interactive: false }).addTo(routeLayer);
               L.polyline(next.coordinates, { color: '#20A478', weight: 5, interactive: false }).addTo(routeLayer);
               var destinationSite = usePhotos(tile) && next.destinationSite;
-              L.marker(next.destination, {
+              var pinPosition = destinationSite ? [destinationSite.lat, destinationSite.lng] : next.destination;
+              if (pinPosition[0] !== next.destination[0] || pinPosition[1] !== next.destination[1]) {
+                L.marker(next.destination, {
+                  interactive: false, icon: L.divIcon({ className: 'custom-dest-marker',
+                    html: createDestMarkerElement().outerHTML, iconSize: [34, 34], iconAnchor: [17, 17] })
+                }).addTo(routeLayer);
+              }
+              L.marker(pinPosition, {
                 interactive: false,
                 icon: L.divIcon(destinationSite ? {
                   className: 'custom-dest-marker', html: photoPin(destinationSite, 76, 1, true),
@@ -3634,6 +3652,9 @@ function buildExplorerMapHtml(
             var bounds = L.latLngBounds(leafletRoute.coordinates);
             bounds.extend(leafletRoute.origin);
             bounds.extend(leafletRoute.destination);
+            if (usePhotos(tile) && leafletRoute.destinationSite) {
+              bounds.extend([leafletRoute.destinationSite.lat, leafletRoute.destinationSite.lng]);
+            }
             map.fitBounds(bounds, {
               paddingTopLeft: [44, usePhotos(tile) && leafletRoute.destinationSite ? 110 : 60],
               paddingBottomRight: [56, routeBottomInset()], maxZoom: 17, animate: false

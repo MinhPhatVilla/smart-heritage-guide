@@ -63,6 +63,21 @@ const BASE_SITE: HeritageSite = {
 };
 
 describe('catalogService', () => {
+  it('keeps a valid pair together when an API or local edit has a broken coordinate', () => {
+    const partial = mapBackendSiteToHeritageSite({
+      id: BASE_SITE.id, city: BASE_SITE.city, category: 'museum', rating: 4,
+      lat: 10.97, lng: 0, review_count: 1,
+    });
+    const [active] = mergeCatalogSites([BASE_SITE], [partial, { ...partial, id: 'no-backup' }], {
+      upsertedSites: {}, deletedSiteIds: [],
+    });
+    expect(active).toMatchObject({ lat: BASE_SITE.lat, lng: BASE_SITE.lng, rating: 4 });
+    const local = { ...BASE_SITE, lat: 106.7, lng: 10.77, rating: 3 };
+    expect(mergeCatalogSites([BASE_SITE], [], {
+      upsertedSites: { [local.id]: local }, deletedSiteIds: [],
+    })).toMatchObject([{ lat: BASE_SITE.lat, lng: BASE_SITE.lng, rating: 3 }]);
+  });
+
   it('maps backend snake_case site payload into camelCase HeritageSite cleanly', () => {
     const mapped = mapBackendSiteToHeritageSite({
       id: 'chua-thu-duc-moi',

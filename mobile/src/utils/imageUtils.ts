@@ -63,6 +63,11 @@ export const PHOTO_PIN_CSS = `
     content: ''; position: absolute; bottom: 0; left: 50%; margin-left: -8px;
     border: 8px solid transparent; border-top: 12px solid #12634c; border-bottom: 0;
   }
+  .digo-pin::after {
+    content: ''; position: absolute; left: 50%; bottom: 0; transform: translate(-50%,50%);
+    width: 6px; height: 6px; border-radius: 50%; background: #12634c;
+    border: 1px solid white; pointer-events: none;
+  }
   .digo-face {
     display: grid; place-items: center; position: absolute; inset: 0 0 8px; border-radius: 50%;
     background: #e3f2ea; color: #11684d; border: 3px solid white;

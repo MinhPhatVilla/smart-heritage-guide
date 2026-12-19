@@ -23,6 +23,7 @@ import {
   X,
 } from 'lucide-react-native';
 import { HeritageSite } from '../../types/heritage';
+import { siteEntrance } from '../../utils/siteCoordinates';
 import {
   HAZARD_SEVERITY_META,
   HAZARD_TYPE_META,
@@ -130,6 +131,8 @@ export const AdminAuditMapTab: React.FC<AdminAuditMapTabProps> = ({
       setIsSavingHazard(false);
     }
   };
+
+  const entrance = inspectedSite && siteEntrance(inspectedSite);
 
   const handleDeleteHazard = async (hazardId: string) => {
     setIsSavingHazard(true);
@@ -292,6 +295,10 @@ export const AdminAuditMapTab: React.FC<AdminAuditMapTabProps> = ({
                 </TouchableOpacity>
               </View>
 
+              <Text selectable style={styles.inspectorAddress}>
+                Ghim di tích · {inspectedSite.lat.toFixed(6)}, {inspectedSite.lng.toFixed(6)}
+                {entrance && `\nLối vào · ${entrance[0].toFixed(6)}, ${entrance[1].toFixed(6)}`}
+              </Text>
               <View style={styles.inspectorStatsRow}>
                 <View style={styles.statPill}>
                   <ImageIcon size={12} color={COLORS.accentDeep} />

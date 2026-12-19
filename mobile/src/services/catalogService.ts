@@ -1,4 +1,5 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { reviewedSite, validSitePoint } from '../utils/siteCoordinates';
 import {
   DocumentaryMedia,
   HeritageCategory,
@@ -169,8 +170,8 @@ export function mapBackendSiteToHeritageSite(
     id: raw.id,
     city: raw.city || 'TP. Hồ Chí Minh',
     district: raw.district || raw.city?.split('·')[0]?.trim() || undefined,
-    lat: Number(raw.lat) || 10.7775,
-    lng: Number(raw.lng) || 106.699,
+    lat: Number(raw.lat),
+    lng: Number(raw.lng),
     category: normalizeCategory(raw.category),
     unescoRecognized: Boolean(raw.unesco_recognized),
     nationalSpecialMonument: Boolean(raw.national_special_monument),
@@ -296,15 +297,20 @@ export function mergeCatalogSites(
 
   // 1. Khởi tạo từ bộ dữ liệu offline gốc
   for (const s of staticSites) {
-    if (!deletedSet.has(s.id)) {
-      mergedById.set(s.id, s);
+    if (!deletedSet.has(s.id) && validSitePoint(s)) {
+      mergedById.set(s.id, reviewedSite(s));
     }
   }
 
   // 2. Hợp nhất dữ liệu live từ Backend (di tích mới do Admin thêm sẽ xuất hiện ngay cho mọi Khách!)
-  for (const cloudSite of cloudSites) {
-    if (deletedSet.has(cloudSite.id)) continue;
-    const base = staticMap.get(cloudSite.id);
+  for (const raw of cloudSites) {
+    if (deletedSet.has(raw.id)) continue;
+    const base = mergedById.get(raw.id);
+    let cloudSite = reviewedSite(raw);
+    if (!validSitePoint(cloudSite)) {
+      if (!base) continue;
+      cloudSite = { ...raw, lat: base.lat, lng: base.lng };
+    }
     if (!base) {
       newSiteIds.push(cloudSite.id);
       mergedById.set(cloudSite.id, cloudSite);
@@ -330,7 +336,9 @@ export function mergeCatalogSites(
     if (!staticMap.has(id) && !newSiteIds.includes(id)) {
       newSiteIds.push(id);
     }
-    mergedById.set(id, localSite);
+    const previous = mergedById.get(id);
+    if (validSitePoint(localSite)) mergedById.set(id, localSite);
+    else if (previous) mergedById.set(id, { ...localSite, lat: previous.lat, lng: previous.lng });
   }
 
   // Đưa các di tích mới thêm lên đầu danh sách để dễ kiểm tra & tìm thấy ngay
