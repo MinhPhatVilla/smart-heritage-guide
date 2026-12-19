@@ -2135,25 +2135,14 @@ function buildExplorerMapHtml(
                 maxzoom: 18,
                 bounds: [106.36, 10.37, 107.03, 11.16]
               });
-              // Place traffic lines ABOVE roads, UNDER street/place labels, and strictly UNDER the HCMC spotlight mask
+              // Place traffic lines ABOVE all base roads/landcover/satellite, and strictly UNDER the HCMC spotlight mask, routes & site pins
               var trafficBeforeId = map.getLayer('shg-hcmc-mask-fill') ? 'shg-hcmc-mask-fill' : undefined;
-              try {
-                var styleLayers = (map.getStyle() && map.getStyle().layers) || [];
-                for (var ti = 0; ti < styleLayers.length; ti++) {
-                  var tl = styleLayers[ti];
-                  if (tl.id === 'shg-hcmc-mask-fill') break;
-                  if (tl.type === 'symbol' && tl.layout && tl.layout['text-field']) {
-                    trafficBeforeId = tl.id;
-                    break;
-                  }
-                }
-              } catch (e) {}
 
               var congestedFilter = [
                 'all',
                 ['has', 'traffic_level'],
-                ['<', ['get', 'traffic_level'], 0.72],
-                ['!=', ['get', 'road_closure'], true]
+                ['<=', ['get', 'traffic_level'], 0.80],
+                ['!', ['==', ['get', 'road_closure'], true]]
               ];
 
               map.addLayer(Object.assign({
@@ -2169,9 +2158,9 @@ function buildExplorerMapHtml(
                   'visibility': lastShowTraffic ? 'visible' : 'none'
                 },
                 paint: {
-                  'line-color': currentTile.id === 'satellite' ? 'rgba(15, 23, 42, 0.72)' : 'rgba(255, 255, 255, 0.85)',
-                  'line-width': ['interpolate', ['linear'], ['zoom'], 10, 2.2, 12, 3.2, 14, 4.8, 16, 6.8, 18, 8.6],
-                  'line-opacity': 0.85
+                  'line-color': currentTile.id === 'satellite' ? 'rgba(15, 23, 42, 0.78)' : 'rgba(255, 255, 255, 0.90)',
+                  'line-width': ['interpolate', ['linear'], ['zoom'], 10, 2.8, 12, 4.0, 14, 5.4, 16, 7.0, 18, 8.6],
+                  'line-opacity': 0.88
                 }
               }, slotProps), trafficBeforeId);
 
@@ -2192,11 +2181,11 @@ function buildExplorerMapHtml(
                     'step',
                     ['get', 'traffic_level'],
                     '#991B1B',
-                    0.25, '#EF4444',
-                    0.50, '#F59E0B'
+                    0.28, '#EF4444',
+                    0.55, '#F59E0B'
                   ],
-                  'line-width': ['interpolate', ['linear'], ['zoom'], 10, 1.2, 12, 1.8, 14, 2.8, 16, 4.2, 18, 5.4],
-                  'line-opacity': 0.92
+                  'line-width': ['interpolate', ['linear'], ['zoom'], 10, 1.8, 12, 2.6, 14, 3.6, 16, 4.8, 18, 5.8],
+                  'line-opacity': 0.94
                 }
               }, slotProps), trafficBeforeId);
             } catch (e) {}
