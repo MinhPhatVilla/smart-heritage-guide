@@ -43,8 +43,8 @@ HazardSource = Literal["open_meteo_live", "gdacs_live", "tomtom_live", "admin"]
 DEFAULT_ADMIN_TTL_MINUTES = 240
 EXTERNAL_FEED_TIMEOUT_SECONDS = 4.5
 
-# Greater HCMC (Saigon + Binh Duong + Vung Tau) bbox for TomTom Traffic Incidents v5
-GREATER_HCMC_BBOX = "106.35,10.25,107.55,11.35"
+# Greater HCMC (Saigon + Binh Duong + Vung Tau) bbox — stays under TomTom's 10,000 km² limit (~8,600 km²)
+GREATER_HCMC_BBOX = "106.35,10.35,107.25,11.15"
 
 OPEN_METEO_FORECAST_URL = "https://api.open-meteo.com/v1/forecast"
 OPEN_METEO_FLOOD_URL = "https://flood-api.open-meteo.com/v1/flood"
@@ -692,6 +692,20 @@ async def fetch_gdacs_live_hazards(client: httpx.AsyncClient) -> tuple[list[dict
 # ---------------------------------------------------------------------------
 # Live Collector 3: TomTom Traffic Incidents v5 (FREE 2,500 req/day with key)
 # ---------------------------------------------------------------------------
+_TOMTOM_EVENT_VI: dict[str, str] = {
+    "stationary traffic": "Kẹt xe đứng bánh",
+    "queuing traffic": "Xe xếp hàng dài ùn ứ",
+    "slow traffic": "Giao thông di chuyển chậm",
+    "jam": "Ùn tắc giao thông",
+    "traffic jam": "Ùn tắc giao thông",
+    "road closed": "Đóng đường",
+    "lane closed": "Rào chắn / đóng làn đường",
+    "roadworks": "Thi công đường bộ",
+    "accident": "Tai nạn giao thông",
+    "flooding": "Ngập nước trên tuyến đường",
+}
+
+
 def parse_tomtom_incidents(payload: dict[str, Any]) -> list[dict[str, Any]]:
     """Parse TomTom Traffic Incidents v5 GeoJSON into standardized MapHazard dicts."""
     raw_incidents = payload.get("incidents") or []
@@ -701,7 +715,20 @@ def parse_tomtom_incidents(payload: dict[str, Any]) -> list[dict[str, Any]]:
     expires = now + timedelta(minutes=30)
     items: list[dict[str, Any]] = []
 
-    for inc in raw_incidents[:40]:
+    def _incident_rank(inc: dict[str, Any]) -> tuple[int, int, int]:
+        props = inc.get("properties") or {}
+        raw_mag = props.get("magnitudeOfDelay")
+        mag_val = int(raw_mag) if raw_mag is not None else 0
+        icon_val = int(props.get("iconCategory") or 6)
+        delay_val = int(props.get("delay") or 0)
+        priority_icon = 1 if icon_val in (1, 8, 11) else 0
+        return (priority_icon, mag_val, delay_val)
+
+    ranked = sorted(raw_incidents, key=_incident_rank, reverse=True)
+
+    for inc in ranked:
+        if len(items) >= 35:
+            break
         props = inc.get("properties") or {}
         geom = inc.get("geometry") or {}
         gtype = geom.get("type")
@@ -721,7 +748,8 @@ def parse_tomtom_incidents(payload: dict[str, Any]) -> list[dict[str, Any]]:
             continue
 
         icon_cat = int(props.get("iconCategory") or 6)
-        mag = int(props.get("magnitudeOfDelay") or 2)
+        raw_mag = props.get("magnitudeOfDelay")
+        mag = int(raw_mag) if raw_mag is not None else 0
         # Skip trivial minor slowdowns unless road closed / flooding / accident
         if mag < 2 and icon_cat not in (1, 8, 11):
             continue
@@ -749,7 +777,8 @@ def parse_tomtom_incidents(payload: dict[str, Any]) -> list[dict[str, Any]]:
             if events_list and isinstance(events_list[0], dict)
             else ""
         )
-        base_title = ev_desc or {
+        ev_desc_vi = _TOMTOM_EVENT_VI.get(ev_desc.lower(), ev_desc)
+        base_title = ev_desc_vi or {
             "flood": "Ngập nước trên tuyến đường",
             "road_closure": "Đóng đường / Thi công",
             "storm": "Thời tiết xấu ảnh hưởng giao thông",
@@ -802,7 +831,7 @@ async def fetch_tomtom_traffic_incidents(client: httpx.AsyncClient) -> tuple[lis
             params={
                 "key": api_key,
                 "bbox": GREATER_HCMC_BBOX,
-                "language": "vi-VN",
+                "language": "en-GB",
                 "fields": "{incidents{type,geometry{type,coordinates},properties{id,iconCategory,magnitudeOfDelay,events{description},from,to,delay}}}",
             },
         )
