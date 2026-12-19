@@ -240,16 +240,15 @@ export function extractWeatherHazardContext(
     Number(weather.next3HoursRainMaxPercent || 0)
   );
   const wind = Number(weather.windSpeedKmh || 0);
-  const rainMm = Math.max(
-    Number(weather.precipitationMm || 0),
-    kind === 'storm' ? 18 : kind === 'rain' ? 7 : 0
-  );
+  const measuredRain = Number(weather.precipitationMm || 0);
+  const rainMm =
+    measuredRain > 0 ? measuredRain : kind === 'storm' ? 22 : 0;
   const weatherCondition: WeatherHazardContext['weatherCondition'] =
-    kind === 'storm' || wind >= 45 || rainMm >= 15
+    kind === 'storm' || wind >= 50 || rainMm >= 25
       ? 'storm'
-      : kind === 'rain' || rainMm >= 5 || maxPop >= 75
+      : rainMm >= 10
         ? 'rain'
-        : kind === 'cloudy' || kind === 'partly_cloudy'
+        : kind === 'cloudy' || kind === 'partly_cloudy' || kind === 'rain'
           ? 'cloudy'
           : 'clear';
   return {
@@ -276,13 +275,18 @@ export function buildWeatherAutoHazards(params: {
   const wind = Number(params.windKmh || 0);
 
   const isStorm =
-    cond === 'storm' || cond === 'typhoon' || wind >= 45 || rainMm >= 15;
-  const isHeavyRain = isStorm || cond === 'rain' || rainMm >= 5 || pop >= 75;
+    cond === 'storm' || cond === 'typhoon' || wind >= 50 || rainMm >= 25;
+  const isHeavyRain = isStorm || rainMm >= 10;
 
   const out: MapHazardItem[] = [];
   if (isHeavyRain || params.includeRiskPreview) {
+    const riskPct = isStorm
+      ? Math.min(95, Math.round(78 + Math.min(17, rainMm * 0.5)))
+      : isHeavyRain
+        ? Math.min(88, Math.round(55 + (rainMm - 10) * 1.8))
+        : 0;
     const sev: HazardSeverity =
-      isStorm || rainMm >= 12 ? 'high' : isHeavyRain ? 'medium' : 'low';
+      riskPct >= 90 ? 'critical' : riskPct >= 75 ? 'high' : isHeavyRain ? 'medium' : 'low';
     for (const z of CANONICAL_FLOOD_PRONE_ZONES) {
       if (params.zonePath && !zonePathMatches(z.zonePath, params.zonePath)) {
         continue;
@@ -291,9 +295,9 @@ export function buildWeatherAutoHazards(params: {
         id: z.id,
         hazardType: 'flood',
         severity: sev,
-        title: z.title,
+        title: isHeavyRain ? `Nguy cơ ngập (${riskPct}%): ${z.title}` : z.title,
         description: isHeavyRain
-          ? z.description
+          ? `[Nguy cơ ngập ${riskPct}% · Mưa ${rainMm.toFixed(1)} mm/h] ${z.description}`
           : `[Vùng trũng tham khảo] ${z.description}`,
         zonePath: z.zonePath,
         centerLat: z.lat,

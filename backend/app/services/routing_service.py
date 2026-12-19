@@ -16,10 +16,39 @@ from app.models.entities import RouteCache
 from app.schemas.dto import RouteStepDTO, TravelMode, WalkingRouteRequest, WalkingRouteResponse
 from app.services.geo_service import estimate_travel_seconds, estimate_walking_seconds, haversine_meters
 
+TOMTOM_ROUTING_URL = "https://api.tomtom.com/routing/1/calculateRoute/{origin_lat},{origin_lng}:{dest_lat},{dest_lng}/json"
 GOONG_DIRECTION_URL = "https://rsapi.goong.io/v2/direction"
 FOSSGIS_CAR_OSRM_BASE = "https://routing.openstreetmap.de/routed-car"
 REQUEST_TIMEOUT_SECONDS = 6.0
+TOMTOM_CACHE_TTL_MINUTES = 5
 GRID_PRECISION = 4  # ~11m grid snapping for higher cache hit rate
+
+_TOMTOM_TRAVEL_MODE: dict[str, str] = {
+    "walking": "pedestrian",
+    "motorbike": "motorcycle",
+    "car": "car",
+}
+
+_TOMTOM_LANG_MAP: dict[str, str] = {
+    "vi": "vi-VN",
+    "en": "en-GB",
+    "fr": "fr-FR",
+    "zh": "zh-CN",
+    "ja": "ja-JP",
+}
+
+_TOMTOM_ROUTE_CLIENT: Optional[httpx.AsyncClient] = None
+
+
+def _get_tomtom_route_client() -> httpx.AsyncClient:
+    """Reuse a persistent HTTP keep-alive pool for low-latency TomTom routing."""
+    global _TOMTOM_ROUTE_CLIENT
+    if _TOMTOM_ROUTE_CLIENT is None or _TOMTOM_ROUTE_CLIENT.is_closed:
+        _TOMTOM_ROUTE_CLIENT = httpx.AsyncClient(
+            timeout=httpx.Timeout(REQUEST_TIMEOUT_SECONDS, connect=3.0),
+            limits=httpx.Limits(max_connections=16, max_keepalive_connections=8),
+        )
+    return _TOMTOM_ROUTE_CLIENT
 
 _MODE_PREFIX: dict[str, str] = {
     "walking": "walk",
@@ -125,6 +154,175 @@ def _is_not_expired(expires_at: datetime, now_utc: datetime) -> bool:
     if expires_at.tzinfo is None:
         expires_at = expires_at.replace(tzinfo=timezone.utc)
     return expires_at > now_utc
+
+
+def _maneuver_from_tomtom(maneuver: str) -> str:
+    upper = (maneuver or "").upper()
+    if upper == "DEPART":
+        return "depart"
+    if upper == "ARRIVE":
+        return "arrive"
+    if "LEFT" in upper:
+        return "turn-left"
+    if "RIGHT" in upper:
+        return "turn-right"
+    return "straight"
+
+
+def _localize_tomtom_message_vi(msg: str, street: str, mtype: str, dest_label: str) -> str:
+    """Ensure TomTom turn-by-turn instructions are natural Vietnamese when language='vi'."""
+    if mtype == "arrive":
+        return f"Đến nơi: {dest_label}"
+    road = f" {street}" if street else ""
+    lower = (msg or "").lower()
+    if lower.startswith("leave from "):
+        return f"Bắt đầu từ {msg[11:].strip()}"
+    if lower.startswith("turn sharp left") or lower.startswith("turn left"):
+        return f"Rẽ trái vào{road or ' tuyến phố tiếp theo'}"
+    if lower.startswith("turn sharp right") or lower.startswith("turn right"):
+        return f"Rẽ phải vào{road or ' tuyến phố tiếp theo'}"
+    if lower.startswith("keep left") or lower.startswith("bear left"):
+        return f"Đi chếch trái theo{road or ' tuyến đường'}"
+    if lower.startswith("keep right") or lower.startswith("bear right"):
+        return f"Đi chếch phải theo{road or ' tuyến đường'}"
+    if lower.startswith("make a u-turn"):
+        return f"Quay đầu tại{road or ' điểm quay đầu'}"
+    if lower.startswith("take the roundabout") or lower.startswith("enter the roundabout"):
+        return f"Đi vào vòng xoay theo hướng{road or ' tuyến tiếp theo'}"
+    if lower.startswith("continue") or lower.startswith("go straight") or lower.startswith("follow"):
+        return f"Đi thẳng theo{road or ' tuyến đường hiện tại'}"
+    return msg or f"Di chuyển theo hướng {dest_label}"
+
+
+async def fetch_from_tomtom(
+    origin_lat: float,
+    origin_lng: float,
+    dest_lat: float,
+    dest_lng: float,
+    target_name: str,
+    travel_mode: TravelMode = "walking",
+    language: str = "vi",
+) -> Optional[dict[str, Any]]:
+    """Fetch real-time traffic-aware route from TomTom Routing API v1 (`pedestrian` | `motorcycle` | `car`)."""
+    api_key = (settings.TOMTOM_API_KEY or "").strip()
+    if not api_key:
+        return None
+
+    tt_mode = _TOMTOM_TRAVEL_MODE.get(travel_mode, "pedestrian")
+    tt_lang = _TOMTOM_LANG_MAP.get(language, "vi-VN")
+    url = TOMTOM_ROUTING_URL.format(
+        origin_lat=origin_lat,
+        origin_lng=origin_lng,
+        dest_lat=dest_lat,
+        dest_lng=dest_lng,
+    )
+    params = {
+        "key": api_key,
+        "traffic": "true",
+        "travelMode": tt_mode,
+        "routeType": "fastest",
+        "instructionsType": "text",
+        "language": tt_lang,
+    }
+    try:
+        client = _get_tomtom_route_client()
+        resp = await client.get(url, params=params)
+        if resp.status_code != 200:
+            return None
+        data = resp.json()
+    except Exception:
+        return None
+
+    routes = data.get("routes") or []
+    if not routes:
+        return None
+    route = routes[0] or {}
+    legs = route.get("legs") or []
+    if not legs:
+        return None
+    raw_points = legs[0].get("points") or []
+    coordinates = [
+        [float(pt["latitude"]), float(pt["longitude"])]
+        for pt in raw_points
+        if isinstance(pt, dict) and "latitude" in pt and "longitude" in pt
+    ]
+    if len(coordinates) < 2:
+        return None
+
+    summary = route.get("summary") or {}
+    total_distance = float(round(summary.get("lengthInMeters") or 0))
+    estimated_duration = float(round(summary.get("travelTimeInSeconds") or 0))
+    traffic_delay = int(max(0, round(summary.get("trafficDelayInSeconds") or 0)))
+    traffic_length = int(max(0, round(summary.get("trafficLengthInMeters") or 0)))
+    if total_distance <= 0:
+        return None
+
+    raw_instructions = ((route.get("guidance") or {}).get("instructions") or [])[:10]
+    dest_label = target_name or "điểm đến"
+    steps: list[dict[str, Any]] = []
+    for idx, instr in enumerate(raw_instructions):
+        cur_offset = float(instr.get("routeOffsetInMeters") or 0)
+        next_offset = (
+            float(raw_instructions[idx + 1].get("routeOffsetInMeters") or cur_offset)
+            if idx + 1 < len(raw_instructions)
+            else total_distance
+        )
+        cur_time = float(instr.get("travelTimeInSeconds") or 0)
+        next_time = (
+            float(raw_instructions[idx + 1].get("travelTimeInSeconds") or cur_time)
+            if idx + 1 < len(raw_instructions)
+            else estimated_duration
+        )
+        dist_m = float(max(0, round(next_offset - cur_offset)))
+        dur_s = float(max(0, round(next_time - cur_time)))
+        mtype = _maneuver_from_tomtom(str(instr.get("maneuver") or ""))
+        if idx == 0:
+            mtype = "depart"
+        elif idx == len(raw_instructions) - 1:
+            mtype = "arrive"
+        msg = str(instr.get("message") or "").strip()
+        street = str(instr.get("street") or "").strip()
+        if language == "vi":
+            msg = _localize_tomtom_message_vi(msg, street, mtype, dest_label)
+        elif mtype == "arrive":
+            msg = f"Arrived: {dest_label}" if not msg else f"{msg} · {dest_label}"
+        elif not msg:
+            msg = f"Continue toward {dest_label}"
+        steps.append(
+            {
+                "instruction": msg,
+                "distance_meters": dist_m if mtype != "arrive" else 0.0,
+                "duration_seconds": dur_s if mtype != "arrive" else 0.0,
+                "maneuver_type": mtype,
+            }
+        )
+
+    if not steps:
+        verb = _MODE_VERB_VI.get(travel_mode, "đi bộ")
+        steps = [
+            {
+                "instruction": f"Bắt đầu {verb} tới {dest_label}",
+                "distance_meters": total_distance,
+                "duration_seconds": estimated_duration,
+                "maneuver_type": "depart",
+            },
+            {
+                "instruction": f"Đến nơi: {dest_label}",
+                "distance_meters": 0.0,
+                "duration_seconds": 0.0,
+                "maneuver_type": "arrive",
+            },
+        ]
+
+    return {
+        "coordinates": coordinates,
+        "total_distance_meters": total_distance,
+        "estimated_duration_seconds": estimated_duration,
+        "traffic_delay_seconds": traffic_delay,
+        "traffic_length_meters": traffic_length,
+        "steps": steps,
+        "provider": "tomtom",
+    }
 
 
 async def fetch_from_osrm(
@@ -405,20 +603,32 @@ async def get_walking_route(
             total_distance_meters=float(round((payload.get("total_distance_meters") or 0.0) + extra_m)),
             estimated_duration_seconds=float(payload.get("estimated_duration_seconds") or 0.0),
             steps=steps,
-            provider=cached_row.provider if cached_row.provider in ("osrm", "goong", "fallback") else "osrm",
+            provider=cached_row.provider if cached_row.provider in ("tomtom", "osrm", "goong", "fallback") else "osrm",
             cached=True,
             travel_mode=travel_mode,
+            traffic_delay_seconds=int(payload.get("traffic_delay_seconds") or 0),
+            traffic_length_meters=int(payload.get("traffic_length_meters") or 0),
         )
 
-    # 2. Try FOSSGIS OSRM -> Goong -> Fallback
-    route_data = await fetch_from_osrm(
+    # 2. Try TomTom (traffic-aware, real motorcycle/car/pedestrian) -> FOSSGIS OSRM -> Goong -> Fallback
+    route_data = await fetch_from_tomtom(
         request.origin_lat,
         request.origin_lng,
         request.dest_lat,
         request.dest_lng,
         request.target_name,
         travel_mode=travel_mode,
+        language=request.language or "vi",
     )
+    if route_data is None:
+        route_data = await fetch_from_osrm(
+            request.origin_lat,
+            request.origin_lng,
+            request.dest_lat,
+            request.dest_lng,
+            request.target_name,
+            travel_mode=travel_mode,
+        )
     if route_data is None:
         route_data = await fetch_from_goong(
             request.origin_lat,
@@ -450,15 +660,23 @@ async def get_walking_route(
         route_data["total_distance_meters"] = float(round(route_data["total_distance_meters"] + extra_m))
 
     provider = route_data["provider"]
-    # 3. Cache only non-fallback routes (7-day TTL)
+    traffic_delay_seconds = int(route_data.get("traffic_delay_seconds") or 0)
+    traffic_length_meters = int(route_data.get("traffic_length_meters") or 0)
+    # 3. Cache non-fallback routes (5-min TTL for live-traffic TomTom routes, 7-day TTL for static OSRM/Goong)
     if provider != "fallback":
-        expires_at = now_utc + timedelta(days=settings.ROUTE_CACHE_TTL_DAYS)
+        expires_at = (
+            now_utc + timedelta(minutes=TOMTOM_CACHE_TTL_MINUTES)
+            if provider == "tomtom"
+            else now_utc + timedelta(days=settings.ROUTE_CACHE_TTL_DAYS)
+        )
         cache_payload = {
             "coordinates": route_data["coordinates"],
             "total_distance_meters": route_data["total_distance_meters"],
             "estimated_duration_seconds": route_data["estimated_duration_seconds"],
             "steps": route_data["steps"],
             "travel_mode": travel_mode,
+            "traffic_delay_seconds": traffic_delay_seconds,
+            "traffic_length_meters": traffic_length_meters,
         }
         if cached_row is not None:
             cached_row.origin_lat = request.origin_lat
@@ -496,4 +714,6 @@ async def get_walking_route(
         provider=provider,
         cached=False,
         travel_mode=travel_mode,
+        traffic_delay_seconds=traffic_delay_seconds,
+        traffic_length_meters=traffic_length_meters,
     )

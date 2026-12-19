@@ -66,6 +66,7 @@ import {
   fetchActiveHazards,
   findHazardsOnRoute,
 } from '../services/hazardsService';
+import { getApiBaseUrl } from '../services/apiClient';
 import { WeatherSnapshot } from '../services/weatherService';
 import {
   HeritageSite,
@@ -290,13 +291,15 @@ function buildExplorerMapHtml(
   initialTile: MapTileConfig,
   mapboxToken: string,
   initialFocusHcmcOnly: boolean,
-  initialLightPreset: MapboxLightPreset
+  initialLightPreset: MapboxLightPreset,
+  trafficTileUrl: string
 ): string {
   const useMapboxEngine = Boolean(mapboxToken);
   const safeMapId = JSON.stringify(mapId);
   const safeCenter = JSON.stringify(initialCenter);
   const safeTile = JSON.stringify(initialTile);
   const safeMapboxToken = JSON.stringify(mapboxToken);
+  const safeTrafficTileUrl = JSON.stringify(trafficTileUrl);
   const safeInitialFocusHcmc = JSON.stringify(initialFocusHcmcOnly);
   const safeInitialLightPreset = JSON.stringify(initialLightPreset);
   const initialCanvasBg =
@@ -448,6 +451,7 @@ function buildExplorerMapHtml(
     (function() {
       var MAP_ID = ${safeMapId};
       var INITIAL_CENTER = ${safeCenter}; // [lat, lng]
+      var TRAFFIC_TILE_URL = ${safeTrafficTileUrl};
       var INITIAL_TILE = ${safeTile};
       var MAPBOX_TOKEN = ${safeMapboxToken};
       var USE_MAPBOX = Boolean(MAPBOX_TOKEN);
@@ -1047,6 +1051,26 @@ function buildExplorerMapHtml(
           }
           if (lyr.type === 'fill' && lower.indexOf('bridge') !== -1) {
             try { map.setPaintProperty(id, 'fill-color', fillBridge); } catch (e) {}
+            continue;
+          }
+          // Giảm độ rực màu xanh lá của công viên / thảm thực vật để đường phố & cảnh báo kẹt xe/ngập lụt nổi rõ
+          if (
+            lyr.type === 'fill' &&
+            (lower.indexOf('park') !== -1 ||
+              lower.indexOf('grass') !== -1 ||
+              lower.indexOf('wood') !== -1 ||
+              lower.indexOf('forest') !== -1 ||
+              lower.indexOf('green') !== -1 ||
+              lower.indexOf('meadow') !== -1 ||
+              lower.indexOf('recreation') !== -1)
+          ) {
+            try {
+              map.setPaintProperty(
+                id,
+                'fill-color',
+                isNight ? '#192230' : (isDusk ? '#DEDBD2' : (isDawn ? '#E6E4DC' : '#E7EBE4'))
+              );
+            } catch (e) {}
             continue;
           }
           if (lyr.type !== 'line') continue;
@@ -2006,28 +2030,28 @@ function buildExplorerMapHtml(
           }
 
           if (!map.getSource('shg-route')) {
-            var routeOuterColor = '#0E4D39';
-            var routeCoreColor = '#20A478';
+            var routeOuterColor = '#1E3A8A';
+            var routeCoreColor = '#2563EB';
             var routeAccentColor = '#FFFFFF';
 
             map.addSource('shg-route', {
               type: 'geojson',
               data: { type: 'FeatureCollection', features: [] }
             });
-            // Soft outer Emerald halo so route separates crisply from roads & 3D buildings
+            // Soft outer Royal Blue halo so route separates crisply from green/amber/red traffic & 3D buildings
             map.addLayer(Object.assign({
               id: 'shg-route-halo',
               type: 'line',
               source: 'shg-route',
               layout: { 'line-join': 'round', 'line-cap': 'round' },
               paint: {
-                'line-color': 'rgba(22, 110, 83, 0.26)',
+                'line-color': 'rgba(37, 99, 235, 0.28)',
                 'line-width': ['interpolate', ['linear'], ['zoom'], 9, 13, 14, 17, 18, 22],
                 'line-blur': 3,
                 'line-opacity': 0.92
               }
             }, topSlotProps));
-            // Crisp Deep Emerald outer casing (#0E4D39)
+            // Crisp Deep Cobalt outer casing (#1E3A8A)
             map.addLayer(Object.assign({
               id: 'shg-route-casing',
               type: 'line',
@@ -2039,7 +2063,7 @@ function buildExplorerMapHtml(
                 'line-opacity': 0.98
               }
             }, topSlotProps));
-            // Luminous Heritage Emerald core (#20A478)
+            // Crisp Navigation Royal Blue core (#2563EB — distinct from green/amber/red live traffic)
             map.addLayer(Object.assign({
               id: 'shg-route-core',
               type: 'line',
@@ -2067,7 +2091,7 @@ function buildExplorerMapHtml(
           }
 
           // =========================================================================
-          // Live Mapbox Traffic Layer (mapbox-traffic-v1) & 3-Tier Flood/Hazard Layers
+          // Live Traffic Layer (Mapbox Traffic v1 + TomTom Relative-Delay Flow on OSM) & 3-Tier Flood/Hazard Layers
           // =========================================================================
           if (USE_MAPBOX && currentTile.renderMode === 'mapbox' && !map.getSource('shg-mapbox-traffic')) {
             try {
@@ -2080,6 +2104,8 @@ function buildExplorerMapHtml(
                 type: 'line',
                 source: 'shg-mapbox-traffic',
                 'source-layer': 'traffic',
+                // 3 mức gọn nhẹ: Thông (xanh) · Đông (vàng) · Kẹt (đỏ)
+                filter: ['in', ['get', 'congestion'], ['literal', ['low', 'moderate', 'heavy', 'severe']]],
                 layout: {
                   'visibility': lastShowTraffic ? 'visible' : 'none',
                   'line-join': 'round',
@@ -2092,13 +2118,78 @@ function buildExplorerMapHtml(
                     'low', '#22C55E',
                     'moderate', '#F59E0B',
                     'heavy', '#EF4444',
-                    'severe', '#991B1B',
+                    'severe', '#EF4444',
                     '#22C55E'
                   ],
-                  'line-width': ['interpolate', ['linear'], ['zoom'], 10, 1.4, 14, 3.2, 17, 5.4],
-                  'line-opacity': 0.86
+                  'line-width': ['interpolate', ['linear'], ['zoom'], 10, 1.5, 14, 3.0, 17, 4.8],
+                  'line-opacity': 0.9
                 }
               }, slotProps));
+            } catch (e) {}
+          }
+
+          if (TRAFFIC_TILE_URL && !map.getSource('shg-tomtom-traffic-flow')) {
+            try {
+              map.addSource('shg-tomtom-traffic-flow', {
+                type: 'vector',
+                tiles: [TRAFFIC_TILE_URL],
+                minzoom: 10,
+                // Vector overzooming: zoom 14 already contains all city roads; zooming 15..18 renders at 0ms with 1/16th tile count
+                maxzoom: 14,
+                bounds: [106.36, 10.37, 107.03, 11.16]
+              });
+              // Place traffic lines ABOVE all base roads/landcover/satellite, and strictly UNDER the HCMC spotlight mask, routes & site pins
+              var trafficBeforeId = map.getLayer('shg-hcmc-mask-fill') ? 'shg-hcmc-mask-fill' : undefined;
+
+              var trafficFlowFilter = [
+                'all',
+                ['has', 'traffic_level'],
+                ['!', ['==', ['get', 'road_closure'], true]]
+              ];
+
+              map.addLayer(Object.assign({
+                id: 'shg-tomtom-traffic-flow-casing',
+                type: 'line',
+                source: 'shg-tomtom-traffic-flow',
+                'source-layer': 'Traffic flow',
+                minzoom: 10,
+                filter: trafficFlowFilter,
+                layout: {
+                  'line-cap': 'round',
+                  'line-join': 'round',
+                  'visibility': lastShowTraffic ? 'visible' : 'none'
+                },
+                paint: {
+                  'line-color': currentTile.id === 'satellite' ? 'rgba(15, 23, 42, 0.72)' : 'rgba(255, 255, 255, 0.85)',
+                  'line-width': ['interpolate', ['linear'], ['zoom'], 10, 2.4, 12, 3.4, 14, 4.6, 16, 6.0, 18, 7.6],
+                  'line-opacity': 0.82
+                }
+              }, slotProps), trafficBeforeId);
+
+              map.addLayer(Object.assign({
+                id: 'shg-tomtom-traffic-flow-layer',
+                type: 'line',
+                source: 'shg-tomtom-traffic-flow',
+                'source-layer': 'Traffic flow',
+                minzoom: 10,
+                filter: trafficFlowFilter,
+                layout: {
+                  'line-cap': 'round',
+                  'line-join': 'round',
+                  'visibility': lastShowTraffic ? 'visible' : 'none'
+                },
+                paint: {
+                  'line-color': [
+                    'step',
+                    ['get', 'traffic_level'],
+                    '#EF4444',
+                    0.40, '#F59E0B',
+                    0.72, '#22C55E'
+                  ],
+                  'line-width': ['interpolate', ['linear'], ['zoom'], 10, 1.5, 12, 2.2, 14, 3.1, 16, 4.2, 18, 5.2],
+                  'line-opacity': 0.9
+                }
+              }, slotProps), trafficBeforeId);
             } catch (e) {}
           }
 
@@ -2422,6 +2513,24 @@ function buildExplorerMapHtml(
               );
             } catch (e) {}
           }
+          if (map.getLayer('shg-tomtom-traffic-flow-casing')) {
+            try {
+              map.setLayoutProperty(
+                'shg-tomtom-traffic-flow-casing',
+                'visibility',
+                lastShowTraffic ? 'visible' : 'none'
+              );
+            } catch (e) {}
+          }
+          if (map.getLayer('shg-tomtom-traffic-flow-layer')) {
+            try {
+              map.setLayoutProperty(
+                'shg-tomtom-traffic-flow-layer',
+                'visibility',
+                lastShowTraffic ? 'visible' : 'none'
+              );
+            } catch (e) {}
+          }
 
           var polySrc = map.getSource('shg-hazards-poly-src');
           var ptsSrc = map.getSource('shg-hazards-pts-src');
@@ -2434,7 +2543,7 @@ function buildExplorerMapHtml(
           }
 
           var shortMap = {
-            flood: 'Ngập lụt',
+            flood: 'Nguy cơ ngập',
             heavy_traffic: 'Kẹt xe',
             storm: 'Bão / Gió lớn',
             road_closure: 'Cấm đường'
@@ -2547,14 +2656,14 @@ function buildExplorerMapHtml(
             }]
           });
 
-          // Tinh chỉnh nét tuyến kép Ngọc lục bảo đậm (#0E4D39) + Ngọc sáng (#20A478) nổi bật trên mọi nền bản đồ
+          // Tuyến dẫn đường Xanh lam đậm (#1E3A8A) + Xanh dương chuẩn điều hướng (#2563EB) tách biệt hoàn toàn với lớp giao thông Xanh lá/Vàng/Đỏ
           try {
             var mode = route.travelMode || 'walking';
             if (map.getLayer('shg-route-core')) {
-              map.setPaintProperty('shg-route-core', 'line-color', '#20A478');
+              map.setPaintProperty('shg-route-core', 'line-color', '#2563EB');
             }
             if (map.getLayer('shg-route-casing')) {
-              map.setPaintProperty('shg-route-casing', 'line-color', '#0E4D39');
+              map.setPaintProperty('shg-route-casing', 'line-color', '#1E3A8A');
             }
             if (map.getLayer('shg-route-dashes')) {
               map.setPaintProperty(
@@ -3622,8 +3731,8 @@ function buildExplorerMapHtml(
             following = false;
             routeLayer.clearLayers();
             if (next && next.coordinates.length > 1) {
-              L.polyline(next.coordinates, { color: '#0E4D39', weight: 9, interactive: false }).addTo(routeLayer);
-              L.polyline(next.coordinates, { color: '#20A478', weight: 5, interactive: false }).addTo(routeLayer);
+              L.polyline(next.coordinates, { color: '#1E3A8A', weight: 9, interactive: false }).addTo(routeLayer);
+              L.polyline(next.coordinates, { color: '#2563EB', weight: 5, interactive: false }).addTo(routeLayer);
               var destinationSite = usePhotos(tile) && next.destinationSite;
               var pinPosition = destinationSite ? [destinationSite.lat, destinationSite.lng] : next.destination;
               if (pinPosition[0] !== next.destination[0] || pinPosition[1] !== next.destination[1]) {
@@ -4137,7 +4246,8 @@ export const MapExplorer: React.FC<MapExplorerProps> = React.memo(({
         getTileConfig(getDefaultMapStyle(activeMapboxToken)),
         activeMapboxToken,
         focusHcmcOnly,
-        getRealtimeLightPreset()
+        getRealtimeLightPreset(),
+        `${getApiBaseUrl()}/api/v1/map/traffic-tiles/{z}/{x}/{y}.pbf`
       ),
     // Keep static HTML shell per mapId so map never reloads on minor prop updates
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -5053,27 +5163,25 @@ export const MapExplorer: React.FC<MapExplorerProps> = React.memo(({
                 Giao thông &amp; Ngập lụt
               </Text>
             </View>
-            {isMapboxActive && (
-              <TouchableOpacity
-                activeOpacity={0.8}
-                onPress={() => setShowTrafficLayer((prev) => !prev)}
+            <TouchableOpacity
+              activeOpacity={0.8}
+              onPress={() => setShowTrafficLayer((prev) => !prev)}
+              style={[
+                styles.styleOptionRow,
+                showTrafficLayer && styles.styleOptionRowActive,
+              ]}
+            >
+              <Text
                 style={[
-                  styles.styleOptionRow,
-                  showTrafficLayer && styles.styleOptionRowActive,
+                  styles.styleOptionText,
+                  showTrafficLayer && styles.styleOptionTextActive,
                 ]}
               >
-                <Text
-                  style={[
-                    styles.styleOptionText,
-                    showTrafficLayer && styles.styleOptionTextActive,
-                  ]}
-                >
-                  Giao thông trực tiếp
-                </Text>
-                {showTrafficLayer && <Check size={14} color={COLORS.accent} />}
-              </TouchableOpacity>
-            )}
-            {isMapboxActive && showTrafficLayer && (
+                Giao thông trực tiếp
+              </Text>
+              {showTrafficLayer && <Check size={14} color={COLORS.accent} />}
+            </TouchableOpacity>
+            {showTrafficLayer && (
               <View style={styles.trafficLegendRow}>
                 <View style={styles.trafficLegendItem}>
                   <View style={[styles.trafficDot, { backgroundColor: '#22C55E' }]} />
@@ -5086,10 +5194,6 @@ export const MapExplorer: React.FC<MapExplorerProps> = React.memo(({
                 <View style={styles.trafficLegendItem}>
                   <View style={[styles.trafficDot, { backgroundColor: '#EF4444' }]} />
                   <Text style={styles.trafficLegendText}>Kẹt</Text>
-                </View>
-                <View style={styles.trafficLegendItem}>
-                  <View style={[styles.trafficDot, { backgroundColor: '#991B1B' }]} />
-                  <Text style={styles.trafficLegendText}>Tắc</Text>
                 </View>
               </View>
             )}
@@ -5431,6 +5535,9 @@ export const MapExplorer: React.FC<MapExplorerProps> = React.memo(({
                 <Text style={styles.navSubMetrics} accessibilityLiveRegion="polite">
                   {tripLabel(activeRoute.totalDistanceMeters, activeRoute.estimatedDurationSeconds,
                     activeRoute.travelMode || travelMode, !!activeRoute.approximate, selectedLanguage)}
+                  {(activeRoute.trafficDelaySeconds || 0) >= 60
+                    ? ` · +${Math.round((activeRoute.trafficDelaySeconds || 0) / 60)} phút do kẹt xe`
+                    : ''}
                 </Text>
               </View>
 

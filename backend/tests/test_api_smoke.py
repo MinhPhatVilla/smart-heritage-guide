@@ -518,6 +518,7 @@ def test_routing_and_ai_endpoints_smoke(api_client) -> None:
 
     # Routing proxy (with mocked external failure -> offline fallback)
     with (
+        patch("app.services.routing_service.fetch_from_tomtom", AsyncMock(return_value=None)),
         patch("app.services.routing_service.fetch_from_osrm", AsyncMock(return_value=None)),
         patch("app.services.routing_service.fetch_from_goong", AsyncMock(return_value=None)),
     ):

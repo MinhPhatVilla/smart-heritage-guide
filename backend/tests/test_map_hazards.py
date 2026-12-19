@@ -28,13 +28,18 @@ def test_weather_and_glofas_auto_hazards() -> None:
     dry = build_weather_auto_hazards(weather_condition="clear", rain_mm=0.0, precipitation_prob=10)
     assert dry == []
 
+    # Moderate rain (< 10 mm/h & 3h < 25 mm) should NOT trigger false flood warnings
+    light_rain = build_weather_auto_hazards(weather_condition="rain", rain_mm=8.0, rain_3h_mm=12.0, precipitation_prob=70)
+    assert light_rain == []
+
     preview = build_weather_auto_hazards(weather_condition="clear", include_risk_preview=True)
     assert len(preview) == len(CANONICAL_FLOOD_PRONE_ZONES)
     assert all(h["source"] == "open_meteo_live" and h["severity"] == "low" for h in preview)
 
     glofas_flood = build_weather_auto_hazards(weather_condition="clear", river_flood_elevated=True)
     assert len(glofas_flood) == len(CANONICAL_FLOOD_PRONE_ZONES)
-    assert all(h["severity"] == "high" and "GloFAS" in h["description"] for h in glofas_flood)
+    assert all(h["severity"] in ("medium", "high") and "GloFAS" in h["description"] for h in glofas_flood)
+    assert any(h["severity"] == "high" for h in glofas_flood)
 
     storm = build_weather_auto_hazards(weather_condition="storm", rain_mm=20.0, wind_kmh=55.0)
     assert any(h["hazard_type"] == "storm" and h["zone_path"] == "hcm.con_dao" for h in storm)
@@ -252,7 +257,7 @@ def test_no_user_self_reporting_and_admin_realtime_feed_flow(hazards_api_client:
     with patch("app.services.map_hazards_service._collect_all_live_feeds", new=AsyncMock(return_value=mock_live)):
         combined = hazards_api_client.get(
             "/api/v1/map/hazards",
-            params={"zone_path": "hcm", "weather_condition": "rain", "rain_mm": 9.0},
+            params={"zone_path": "hcm", "weather_condition": "rain", "rain_mm": 16.0},
         )
     assert combined.status_code == 200
     payload = combined.json()

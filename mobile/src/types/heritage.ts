@@ -202,6 +202,9 @@ export interface WalkingRouteResult {
   estimatedDurationSeconds: number;
   steps: RouteStep[];
   travelMode?: TravelMode;
+  provider?: 'tomtom' | 'osrm' | 'goong' | 'fallback';
+  trafficDelaySeconds?: number;
+  trafficLengthMeters?: number;
 }
 
 export interface RankedVisitedSite {
