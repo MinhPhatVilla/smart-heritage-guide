@@ -2133,7 +2133,8 @@ function buildExplorerMapHtml(
                 type: 'vector',
                 tiles: [TRAFFIC_TILE_URL],
                 minzoom: 10,
-                maxzoom: 18,
+                // Vector overzooming: zoom 14 already contains all city roads; zooming 15..18 renders at 0ms with 1/16th tile count
+                maxzoom: 14,
                 bounds: [106.36, 10.37, 107.03, 11.16]
               });
               // Place traffic lines ABOVE all base roads/landcover/satellite, and strictly UNDER the HCMC spotlight mask, routes & site pins

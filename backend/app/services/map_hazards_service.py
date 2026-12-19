@@ -54,8 +54,21 @@ TOMTOM_FLOW_TILE_URL = "https://api.tomtom.com/traffic/map/4/tile/flow/relative-
 TOMTOM_FLOW_VECTOR_TILE_URL = "https://api.tomtom.com/traffic/map/4/tile/flow/relative/{z}/{x}/{y}.pbf"
 
 _TRAFFIC_TILE_CACHE: dict[tuple[str, int, int, int], tuple[float, bytes]] = {}
-_TRAFFIC_TILE_CACHE_TTL_SECONDS = 90.0
-_TRAFFIC_TILE_CACHE_MAX_ITEMS = 600
+_TRAFFIC_TILE_CACHE_TTL_SECONDS = 180.0
+_TRAFFIC_TILE_CACHE_MAX_ITEMS = 900
+_TRAFFIC_TILE_INFLIGHT: dict[tuple[str, int, int, int], asyncio.Task[Optional[bytes]]] = {}
+_TOMTOM_TILE_CLIENT: Optional[httpx.AsyncClient] = None
+
+
+def _get_tomtom_tile_client() -> httpx.AsyncClient:
+    """Reuse a persistent HTTP keep-alive pool to avoid per-tile TLS handshakes."""
+    global _TOMTOM_TILE_CLIENT
+    if _TOMTOM_TILE_CLIENT is None or _TOMTOM_TILE_CLIENT.is_closed:
+        _TOMTOM_TILE_CLIENT = httpx.AsyncClient(
+            timeout=httpx.Timeout(4.5, connect=2.5),
+            limits=httpx.Limits(max_connections=32, max_keepalive_connections=16),
+        )
+    return _TOMTOM_TILE_CLIENT
 
 # 5 geographic weather clusters for localized rainfall & 3-hour accumulation checks
 WEATHER_CLUSTERS: list[tuple[str, float, float, bool]] = [
@@ -831,7 +844,7 @@ async def fetch_tomtom_traffic_incidents(client: httpx.AsyncClient) -> tuple[lis
 
 
 async def fetch_tomtom_traffic_flow_vector_tile(z: int, x: int, y: int) -> Optional[bytes]:
-    """Proxy & cache a TomTom Traffic Flow Vector Tile (`.pbf` MVT) for razor-sharp road-aligned rendering."""
+    """Proxy & cache a TomTom Traffic Flow Vector Tile (`.pbf` MVT) with keep-alive pooling & dedup."""
     api_key = (settings.TOMTOM_API_KEY or "").strip()
     if not api_key or z < 9 or z > 20:
         return None
@@ -840,18 +853,31 @@ async def fetch_tomtom_traffic_flow_vector_tile(z: int, x: int, y: int) -> Optio
     cached = _TRAFFIC_TILE_CACHE.get(cache_key)
     if cached and (now_mono - cached[0]) < _TRAFFIC_TILE_CACHE_TTL_SECONDS:
         return cached[1]
-    url = TOMTOM_FLOW_VECTOR_TILE_URL.format(z=z, x=x, y=y)
-    try:
-        async with httpx.AsyncClient(timeout=4.0) as client:
+
+    inflight = _TRAFFIC_TILE_INFLIGHT.get(cache_key)
+    if inflight is not None:
+        return await inflight
+
+    async def _fetch_once() -> Optional[bytes]:
+        url = TOMTOM_FLOW_VECTOR_TILE_URL.format(z=z, x=x, y=y)
+        try:
+            client = _get_tomtom_tile_client()
             resp = await client.get(url, params={"key": api_key})
             if resp.status_code == 200 and resp.content:
                 if len(_TRAFFIC_TILE_CACHE) >= _TRAFFIC_TILE_CACHE_MAX_ITEMS:
                     _TRAFFIC_TILE_CACHE.clear()
-                _TRAFFIC_TILE_CACHE[cache_key] = (now_mono, resp.content)
+                _TRAFFIC_TILE_CACHE[cache_key] = (time.monotonic(), resp.content)
                 return resp.content
-    except Exception:
+        except Exception:
+            return None
         return None
-    return None
+
+    task = asyncio.create_task(_fetch_once())
+    _TRAFFIC_TILE_INFLIGHT[cache_key] = task
+    try:
+        return await task
+    finally:
+        _TRAFFIC_TILE_INFLIGHT.pop(cache_key, None)
 
 
 async def fetch_tomtom_traffic_flow_tile(z: int, x: int, y: int) -> Optional[bytes]:

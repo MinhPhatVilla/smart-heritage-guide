@@ -99,7 +99,7 @@ async def get_traffic_flow_vector_tile(z: int, x: int, y: int) -> Response:
     return Response(
         content=tile_bytes,
         media_type="application/x-protobuf",
-        headers={"Cache-Control": "public, max-age=90"},
+        headers={"Cache-Control": "public, max-age=180, stale-while-revalidate=120"},
     )
 
 
