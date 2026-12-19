@@ -2542,7 +2542,7 @@ function buildExplorerMapHtml(
           }
 
           var shortMap = {
-            flood: 'Ngập lụt',
+            flood: 'Nguy cơ ngập',
             heavy_traffic: 'Kẹt xe',
             storm: 'Bão / Gió lớn',
             road_closure: 'Cấm đường'
