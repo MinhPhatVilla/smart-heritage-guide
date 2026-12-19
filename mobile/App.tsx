@@ -91,9 +91,12 @@ import {
   formatWalkingDuration,
   getNearbySitesWithMetrics,
   interpolateRouteForSmoothWalk,
-  suggestTravelModeForDistance,
 } from './src/utils/geoUtils';
-import { fetchWalkingRoute } from './src/services/routingService';
+import { useMapBack } from './src/hooks/useMapBack';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { routeFor, tripInfo, type Place, type Point, type Preference } from './src/services/trip';
+import { TripContext } from './src/components/TripText';
+import { initialFilters, type MapFilters } from './src/utils/mapSearch';
 import {
   INITIAL_SAMPLE_JOURNEYS,
   applyVerificationMetaToLocalRecord,
@@ -213,12 +216,37 @@ function SmartHeritageAppContent() {
   const isWideWeb = viewportWidth >= 720;
   const exploreColumns = viewportWidth >= 1080 ? 3 : viewportWidth >= 720 ? 2 : 1;
 
-  const [userLocation, setUserLocation] = useState<[number, number]>([
+  const [gpsLocation, updateGpsLocation] = useState<Point | null>(null);
+  const setGpsLocation = useCallback((next: Point) => {
+    updateGpsLocation(prev => prev && calculateDistanceMeters(...prev, ...next) < 12 ? prev : next);
+  }, []);
+  const [simulation, setSimulation] = useState<Point | null>(null);
+  const [reference, setReference] = useState<Point>([
     10.7775, 106.699,
   ]);
   const [userHeading, setUserHeading] = useState<number | null>(null);
   const [activeCityId, setActiveCityId] = useState<string>('ALL_HCM');
+  const userLocation = activeCityId === 'GPS' && gpsLocation ? gpsLocation : reference;
+  const [filters, setFilters] = useState<MapFilters>(initialFilters);
+  const [preference, setPreference] = useState<Preference>('auto');
+  const changePreference = useCallback((mode: Preference) => {
+    setPreference(mode);
+  }, []);
+  const nearbyState = useRef({ level: 1, offset: 0, index: 0 });
+  const detailOffset = useRef(0);
+  const routeSeq = useRef(0);
+  const routePlace = useRef<Place | null>(null);
+  type Camera = { lat: number; lng: number; zoom: number };
+  const camera = useRef<Camera | null>(null);
+  const previousCamera = useRef<Camera | null>(null);
+  const diningCamera = useRef<Camera | null>(null);
+  const rememberCamera = useCallback((view: Camera, dragged: boolean) => {
+    camera.current = view;
+    if (dragged) setArea([view.lat, view.lng]);
+  }, []);
+  const [area, setArea] = useState<Point>();
   const [focusHcmcOnly, setFocusHcmcOnly] = useState<boolean>(true);
+  const guestVisits = useMemo<VisitedSiteRecord[]>(() => [], []);
   const [gpsStatus, setGpsStatus] = useState<string>('Quận 1');
   const [isLocatingGps, setIsLocatingGps] = useState<boolean>(false);
 
@@ -242,8 +270,7 @@ function SmartHeritageAppContent() {
   const [proximityTriggeredSiteId, setProximityTriggeredSiteId] = useState<
     string | null
   >(null);
-  const [showRestaurantsOnMap, setShowRestaurantsOnMap] =
-    useState<boolean>(true);
+
   const [mapFocusTarget, setMapFocusTarget] = useState<{
     lat: number;
     lng: number;
@@ -295,6 +322,7 @@ function SmartHeritageAppContent() {
   const [travelMode, setTravelMode] = useState<TravelMode>('walking');
   const [isRoutingLoading, setIsRoutingLoading] = useState<boolean>(false);
   const [activeWalkSeconds, setActiveWalkSeconds] = useState<number>(0);
+  const [hasStartedRouteMovement, setHasStartedRouteMovement] = useState<boolean>(false);
   const [isSimulatingWalk, setIsSimulatingWalk] = useState<boolean>(false);
   const [autoAudioGuide, setAutoAudioGuide] = useState<boolean>(true);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
@@ -346,8 +374,8 @@ function SmartHeritageAppContent() {
 
       if (res.ok && res.tuple) {
         const [lat, lng] = res.tuple;
-        setUserLocation([lat, lng]);
-        setActiveCityId('GPS');
+        setGpsLocation([lat, lng]);
+        setActiveCityId(prev => prev === 'ALL_HCM' ? 'GPS' : prev);
         setGpsStatus('Vị trí của bạn');
 
         const handle = await watchLocation({
@@ -355,7 +383,7 @@ function SmartHeritageAppContent() {
           timeIntervalMs: 6000,
           onUpdate: (_coords, tuple) => {
             if (!cancelled) {
-              setUserLocation(tuple);
+              setGpsLocation(tuple);
             }
           },
         });
@@ -500,13 +528,31 @@ function SmartHeritageAppContent() {
     };
   }, []);
 
+  // Chỉ bắt đầu đếm thời gian "Đã đi" khi người dùng thực sự di chuyển GPS (>= 10m) — không đếm ngay khi mới bấm Chỉ đường
   useEffect(() => {
-    if (!activeRoute) return;
+    if (!activeRoute) {
+      setHasStartedRouteMovement(false);
+      return;
+    }
+    if (isSimulatingWalk || hasStartedRouteMovement) return;
+    const movedFromOrigin = calculateDistanceMeters(
+      activeRoute.origin[0],
+      activeRoute.origin[1],
+      userLocation[0],
+      userLocation[1]
+    );
+    if (movedFromOrigin >= 10) {
+      setHasStartedRouteMovement(true);
+    }
+  }, [activeRoute, hasStartedRouteMovement, isSimulatingWalk, userLocation]);
+
+  useEffect(() => {
+    if (!activeRoute || !hasStartedRouteMovement || isSimulatingWalk) return;
     const interval = setInterval(() => {
       setActiveWalkSeconds((prev) => prev + 1);
     }, 1000);
     return () => clearInterval(interval);
-  }, [activeRoute]);
+  }, [activeRoute, hasStartedRouteMovement, isSimulatingWalk]);
 
   // Theo dõi la bàn điện thoại thật (Heading-Up 3D) khi đang dẫn đường OSRM và không chạy mô phỏng
   useEffect(() => {
@@ -610,6 +656,7 @@ function SmartHeritageAppContent() {
       walkTimerRef.current = null;
     }
     setIsSimulatingWalk(false);
+    setSimulation(null);
   }, []);
 
   const stopGpsWatch = useCallback(() => {
@@ -629,15 +676,33 @@ function SmartHeritageAppContent() {
     [catalogSites, userLocation]
   );
 
-  const hasMapFilters = selectedCategory !== 'all' || searchRadiusMeters > 0 || !showRestaurantsOnMap;
-  const filterOffset = hasMapFilters ? 44 : 0;
-  const foodVisible = selectedCategory === 'all' && showRestaurantsOnMap;
+  const visitedMap = useMemo(() => {
+    const map = new Map<string, VisitedSiteRecord>();
+    visitedRecords.forEach((rec) => map.set(rec.siteId, rec));
+    return map;
+  }, [visitedRecords]);
+
+  const [clock, setClock] = useState(Date.now);
+  useEffect(() => {
+    if (!filters.open) return;
+    setClock(Date.now());
+    const id = setInterval(() => setClock(Date.now()), 60000);
+    return () => clearInterval(id);
+  }, [filters.open]);
+  const filterOffset = 0;
+  const foodVisible = filters.food && !filters.audio && !filters.unvisited;
+  const searchWith = useCallback((f: MapFilters) => searchMap(allSitesWithMetrics, userLocation,
+    selectedLanguage, searchQuery, 'all', f.radius, f.food, f, visitedMap, preference, clock),
+    [allSitesWithMetrics, userLocation, selectedLanguage, searchQuery, visitedMap, preference, clock]);
   const { sites: nearbySitesWithMetrics, restaurants: mapRestaurants, suggestions } = useMemo(
-    () => searchMap(allSitesWithMetrics, userLocation, selectedLanguage, searchQuery,
-      selectedCategory, searchRadiusMeters, foodVisible),
-    [allSitesWithMetrics, userLocation, selectedLanguage, searchQuery,
-      selectedCategory, searchRadiusMeters, foodVisible]
-  );
+    () => searchWith(filters), [filters, searchWith]);
+  const applyFilters = (f: MapFilters, mode: Preference) => {
+    clearMapSelection();
+    nearbyState.current = { level: 1, offset: 0, index: 0 };
+    setFilters(f);
+    setSearchRadiusMeters(f.radius);
+    if (mode !== preference) changePreference(mode);
+  };
 
   function clearMapSelection() {
     setSheetSite(null);
@@ -684,7 +749,8 @@ function SmartHeritageAppContent() {
   );
 
   useEffect(() => {
-    if (!closestSiteItem || activeRoute || focusedRestaurant || searchFocused ||
+    if (activeCityId !== 'GPS' || selectedSite || sheetSite || isRoutingLoading || filters.area ||
+        !closestSiteItem || activeRoute || focusedRestaurant || searchFocused ||
         searchQuery.trim() || !nearbySitesWithMetrics.includes(closestSiteItem)) return;
 
     if (closestSiteItem.distanceMeters < PROXIMITY_TRIGGER_METERS) {
@@ -706,7 +772,7 @@ function SmartHeritageAppContent() {
       lastAutoTriggeredSiteIdRef.current = null;
     }
   }, [
-    activeRoute,
+    activeRoute, activeCityId, isRoutingLoading, filters.area, selectedSite, sheetSite,
     autoAudioGuide,
     focusedRestaurant,
     searchFocused,
@@ -716,12 +782,6 @@ function SmartHeritageAppContent() {
     handleFocusSiteOnMap,
     selectedLanguage,
   ]);
-
-  const visitedMap = useMemo(() => {
-    const map = new Map<string, VisitedSiteRecord>();
-    visitedRecords.forEach((rec) => map.set(rec.siteId, rec));
-    return map;
-  }, [visitedRecords]);
 
   const handleDetectRealGps = useCallback(async () => {
     stopWalkSimulation();
@@ -734,8 +794,10 @@ function SmartHeritageAppContent() {
 
     if (result.ok && result.tuple) {
       const [lat, lng] = result.tuple;
-      setUserLocation([lat, lng]);
+      setGpsLocation([lat, lng]);
       setSearchRadiusMeters(0);
+      setFilters(f => ({ ...f, radius: 0, area: undefined }));
+      setArea(undefined);
       setActiveCityId('GPS');
       setGpsStatus('Vị trí của bạn');
       setToastMessage('Đã cập nhật vị trí GPS thực tế.');
@@ -745,15 +807,15 @@ function SmartHeritageAppContent() {
         distanceIntervalMeters: 15,
         timeIntervalMs: 5000,
         onUpdate: (_coords, tuple) => {
-          setUserLocation(tuple);
+          setGpsLocation(tuple);
         },
       });
       gpsWatchRef.current = handle;
     } else {
-      setGpsStatus('Quận 1');
+      setGpsStatus('Chưa cập nhật được GPS');
       setToastMessage(
         result.error ||
-          'Chưa lấy được GPS thực tế. Đang dùng vị trí mặc định tại Quận 1.'
+          'Chưa lấy được GPS. Giữ nguyên điểm xuất phát trước đó.'
       );
     }
   }, [stopGpsWatch, stopWalkSimulation]);
@@ -763,11 +825,11 @@ function SmartHeritageAppContent() {
       const preset = CITY_PRESETS.find((c) => c.id === presetId);
       if (!preset) return;
       stopWalkSimulation();
-      stopGpsWatch();
       setActiveCityId(preset.id);
       setFocusHcmcOnly(true);
-      setUserLocation([preset.lat, preset.lng]);
+      setReference([preset.lat, preset.lng]);
       setSearchRadiusMeters(preset.defaultRadius);
+      setFilters(f => ({ ...f, radius: preset.defaultRadius, area: undefined }));
       setActiveRoute(null);
       setGpsStatus(preset.label);
       triggerHaptic('selection');
@@ -834,147 +896,66 @@ function SmartHeritageAppContent() {
     handleWebRouteChange('home');
   }, [handleWebRouteChange]);
 
-  const handleStartNavigationToSite = useCallback(
-    async (site: HeritageSite, explicitMode?: TravelMode) => {
-      stopWalkSimulation();
-      const localName = (
-        site.translations[selectedLanguage] || site.translations.vi
-      ).name;
-      const straightDist = calculateDistanceMeters(
-        userLocation[0],
-        userLocation[1],
-        site.lat,
-        site.lng
-      );
-      const nextMode: TravelMode =
-        explicitMode ?? suggestTravelModeForDistance(straightDist, travelMode);
-      if (nextMode !== travelMode) {
-        setTravelMode(nextMode);
-        if (!explicitMode && nextMode === 'motorbike') {
-          setToastMessage(
-            `Khoảng cách ${formatDistance(straightDist)} — tự chọn Xe máy (đổi phương tiện ngay trên bản đồ).`
-          );
-        }
-      }
-
-      setSelectedSite(null);
-      setSheetSite(null);
-      setSearchFocused(false);
-      setActiveTab('map');
-      setIsRoutingLoading(true);
-      triggerHaptic('light');
-
-      const route = await fetchWalkingRoute(
-        userLocation,
-        [site.lat, site.lng],
-        localName,
-        'heritage',
-        site.id,
-        nextMode
-      );
-      setIsRoutingLoading(false);
-      setActiveRoute(route);
-      if (route.coordinates.length >= 2) {
-        setUserHeading(
-          calculateBearingDegrees(route.coordinates[0], route.coordinates[1])
-        );
-      } else {
-        setUserHeading(calculateBearingDegrees(userLocation, [site.lat, site.lng]));
-      }
+  const [minimized, setMinimized] = useState(false);
+  const startRoute = useCallback(async (place: Place, explicit?: TravelMode) => {
+    setMinimized(false);
+    const request = ++routeSeq.current;
+    if (!activeRoute || minimized) previousCamera.current = camera.current;
+    routePlace.current = place;
+    stopWalkSimulation();
+    const mode = tripInfo(userLocation, place, explicit ?? preference).mode;
+    setTravelMode(mode);
+    setSearchFocused(false);
+    setActiveTab('map');
+    setIsRoutingLoading(true);
+    triggerHaptic('light');
+    try {
+      const route = await routeFor(userLocation, place, mode);
+      if (request !== routeSeq.current) return;
+      const targetName = 'translations' in place
+        ? (place.translations[selectedLanguage] || place.translations.vi).name : place.name;
+      setActiveRoute({ ...route, targetName });
+      setUserHeading(calculateBearingDegrees(route.coordinates[0] || userLocation,
+        route.coordinates[1] || route.destination));
       setActiveWalkSeconds(0);
+      setHasStartedRouteMovement(false);
       usedSimulatedWalkRef.current = false;
-    },
-    [selectedLanguage, stopWalkSimulation, travelMode, userLocation]
-  );
+    } catch {
+      if (request === routeSeq.current) {
+        routePlace.current = null;
+        setToastMessage('Không tải được tuyến đường. Vui lòng thử lại.');
+      }
+    } finally {
+      if (request === routeSeq.current) setIsRoutingLoading(false);
+    }
+  }, [activeRoute, minimized, preference, selectedLanguage, stopWalkSimulation, userLocation]);
+
+  const handleStartNavigationToSite = useCallback((site: HeritageSite, mode?: TravelMode) =>
+    startRoute(site, mode), [startRoute]);
 
   const previewRestaurant = (restaurant: NearbyRestaurant, parentSite: HeritageSite) => {
-    setSelectedSite(null);
-    setSheetSite(null);
+    diningCamera.current = camera.current;
     setProximityTriggeredSiteId(null);
     setFocusedRestaurant({ restaurant, parentSite });
-    setMapFocusTarget({
-      lat: restaurant.lat,
-      lng: restaurant.lng,
-      zoom: 17,
-      seq: ++focusSeqRef.current,
-    });
+    setMapFocusTarget({ lat: restaurant.lat, lng: restaurant.lng, zoom: 17, seq: ++focusSeqRef.current });
     triggerHaptic('selection');
   };
 
-  const handleNavigateToRestaurant = useCallback(
-    async (restaurant: NearbyRestaurant, _parentSite: HeritageSite) => {
-      stopWalkSimulation();
-      const straightDist = calculateDistanceMeters(
-        userLocation[0],
-        userLocation[1],
-        restaurant.lat,
-        restaurant.lng
-      );
-      const nextMode = suggestTravelModeForDistance(straightDist, travelMode);
-      if (nextMode !== travelMode) {
-        setTravelMode(nextMode);
-      }
+  const handleNavigateToRestaurant = useCallback((restaurant: NearbyRestaurant, parentSite: HeritageSite) => {
+    if (!focusedRestaurant) {
+      diningCamera.current = camera.current;
+      setFocusedRestaurant({ restaurant, parentSite });
+    }
+    return startRoute(restaurant);
+  }, [focusedRestaurant, startRoute]);
 
-      setSelectedSite(null);
-      setSheetSite(null);
-      setSearchFocused(false);
-      setActiveTab('map');
-      setIsRoutingLoading(true);
-      triggerHaptic('light');
-
-      const route = await fetchWalkingRoute(
-        userLocation,
-        [restaurant.lat, restaurant.lng],
-        `${restaurant.name} (${restaurant.rating.toFixed(1)}★)`,
-        'restaurant',
-        restaurant.id,
-        nextMode
-      );
-      setIsRoutingLoading(false);
-      setActiveRoute(route);
-      if (route.coordinates.length >= 2) {
-        setUserHeading(
-          calculateBearingDegrees(route.coordinates[0], route.coordinates[1])
-        );
-      } else {
-        setUserHeading(
-          calculateBearingDegrees(userLocation, [restaurant.lat, restaurant.lng])
-        );
-      }
-      setActiveWalkSeconds(0);
-    },
-    [stopWalkSimulation, travelMode, userLocation]
-  );
-
-  const handleChangeTravelMode = useCallback(
-    async (nextMode: TravelMode) => {
-      setTravelMode(nextMode);
-      triggerHaptic('selection');
-      if (!activeRoute) return;
-
-      stopWalkSimulation();
-      setIsRoutingLoading(true);
-      const recalculated = await fetchWalkingRoute(
-        userLocation,
-        activeRoute.destination,
-        activeRoute.targetName,
-        activeRoute.targetType,
-        activeRoute.targetId,
-        nextMode
-      );
-      setIsRoutingLoading(false);
-      setActiveRoute(recalculated);
-      setActiveWalkSeconds(0);
-      const modeLabel =
-        TRAVEL_MODE_OPTIONS.find((m) => m.id === nextMode)?.label || nextMode;
-      setToastMessage(`Đã cập nhật lộ trình sang chế độ ${modeLabel}.`);
-    },
-    [activeRoute, stopWalkSimulation, userLocation]
-  );
+  const handleChangeTravelMode = useCallback((mode: TravelMode) => {
+    setTravelMode(mode);
+    if (routePlace.current) void startRoute(routePlace.current, mode);
+  }, [startRoute]);
 
   const handleSimulateWalkAlongRoute = useCallback(() => {
     if (!activeRoute || isSimulatingWalk) return;
-    stopGpsWatch();
     usedSimulatedWalkRef.current = true;
     setIsSimulatingWalk(true);
     triggerHaptic('light');
@@ -1007,8 +988,8 @@ function SmartHeritageAppContent() {
         }
         setIsSimulatingWalk(false);
         const dest = activeRoute.destination;
-        setUserLocation(dest);
-        setGpsStatus('Đã đến nơi');
+        setSimulation(dest);
+
         setActiveWalkSeconds((prev) =>
           Math.max(prev, activeRoute.estimatedDurationSeconds)
         );
@@ -1046,17 +1027,64 @@ function SmartHeritageAppContent() {
       if (lookAheadIdx > stepIdx) {
         setUserHeading(calculateBearingDegrees(nextCoord, lookAheadCoord));
       }
-      setUserLocation(nextCoord);
+      setSimulation(nextCoord);
       setActiveWalkSeconds((prev) => prev + stepDurationIncrement);
     }, 260);
   }, [activeRoute, autoAudioGuide, catalogSites, isSimulatingWalk, stopGpsWatch, travelMode]);
 
   const handleCancelRoute = useCallback(() => {
+    setMinimized(false);
     stopWalkSimulation();
+    routeSeq.current++;
+    routePlace.current = null;
+    setIsRoutingLoading(false);
     setActiveRoute(null);
     setUserHeading(null);
     setActiveWalkSeconds(0);
   }, [stopWalkSimulation]);
+
+
+  const routeVisible = (!!activeRoute && !minimized) || isRoutingLoading;
+  const tripContext = useMemo(() => ({
+    origin: filters.area || userLocation, preference, language: selectedLanguage,
+    paused: routeVisible, change: changePreference,
+  }), [filters.area, userLocation, preference, selectedLanguage, routeVisible, changePreference]);
+
+  function restoreCamera(view: typeof camera.current) {
+    if (view) setMapFocusTarget({ ...view, seq: ++focusSeqRef.current });
+  }
+  function closeDetail() {
+    speechService.stop();
+    setSelectedSite(null);
+    setSelectedSiteInitialTab('overview');
+    detailOffset.current = 0;
+  }
+  function goBack() {
+    if (routeVisible) {
+      if (isRoutingLoading) handleCancelRoute();
+      else setMinimized(true);
+      if (focusedRestaurant && selectedSite) {
+        setMapFocusTarget({ lat: focusedRestaurant.restaurant.lat, lng: focusedRestaurant.restaurant.lng,
+          zoom: 17, seq: ++focusSeqRef.current });
+      } else restoreCamera(previousCamera.current);
+    } else if (focusedRestaurant) {
+      setFocusedRestaurant(null);
+      restoreCamera(diningCamera.current);
+      diningCamera.current = null;
+    } else if (selectedSite) {
+      if (selectedSiteInitialTab === 'overview') closeDetail();
+      else {
+        detailOffset.current = 0;
+        setSelectedSiteInitialTab('overview');
+      }
+    } else if (searchFocused) {
+      setSearchFocused(false);
+      Keyboard.dismiss();
+    } else if (sheetSite) clearMapSelection();
+  }
+  useMapBack(Number(!!sheetSite) + Number(searchFocused) + Number(!!selectedSite)
+    + Number(!!selectedSite && selectedSiteInitialTab !== 'overview')
+    + Number(!!focusedRestaurant) + Number(routeVisible), goBack);
 
   const handleRequestPhotoCheckIn = useCallback(
     (site: HeritageSite) => {
@@ -1133,6 +1161,7 @@ function SmartHeritageAppContent() {
       );
       setActiveRoute(null);
       setActiveWalkSeconds(0);
+      setHasStartedRouteMovement(false);
       usedSimulatedWalkRef.current = false;
       setPhotoCaptureSite(null);
       triggerHaptic('success');
@@ -1484,12 +1513,13 @@ function SmartHeritageAppContent() {
   const handleMoveUserLocation = useCallback(
     (lat: number, lng: number) => {
       stopWalkSimulation();
-      stopGpsWatch();
-      setUserLocation([lat, lng]);
+      if (minimized) handleCancelRoute();
+      triggerHaptic('selection');
+      setReference([lat, lng]);
       setActiveCityId('CUSTOM');
       setGpsStatus('Vị trí đã chọn');
     },
-    [stopGpsWatch, stopWalkSimulation]
+    [minimized, handleCancelRoute, stopWalkSimulation]
   );
 
   // Tự động đồng bộ ngầm các hành trình offline lên Cloud ngay khi người dùng đã đăng nhập
@@ -1550,11 +1580,6 @@ function SmartHeritageAppContent() {
 
   const activeFilterCount =
     (activeCityId !== 'ALL_HCM' ? 1 : 0) + (searchRadiusMeters > 0 ? 1 : 0);
-
-  const selectedSiteMetrics = useMemo(() => {
-    if (!selectedSite) return null;
-    return allSitesWithMetrics.find((i) => i.site.id === selectedSite.id);
-  }, [allSitesWithMetrics, selectedSite]);
 
   const activeSheetSite = useMemo(() => {
     if (!sheetSite) return null;
@@ -1676,7 +1701,7 @@ function SmartHeritageAppContent() {
   );
 
   const isWithinProximity =
-    !!closestSiteItem &&
+    activeCityId === 'GPS' && !!closestSiteItem &&
     closestSiteItem.distanceMeters < PROXIMITY_TRIGGER_METERS;
   const isNearbyBannerVisible =
     !quickAudioSite &&
@@ -2025,6 +2050,7 @@ function SmartHeritageAppContent() {
     : Math.min(maxGpsBottomOffset, safeBottom + 6 + measuredSheetHeight + 14);
 
   return (
+    <TripContext.Provider value={tripContext}>
     <View style={styles.root}>
       <StatusBar style="dark" />
 
@@ -2032,24 +2058,27 @@ function SmartHeritageAppContent() {
       <View style={{ flex: 1 }}>
         <MapExplorer
           isVisible={true}
-          userLocation={userLocation}
+          userLocation={minimized ? userLocation : simulation ?? userLocation}
+          onCameraChange={rememberCamera}
           userHeading={userHeading}
           sites={mapSites}
           restaurants={mapRestaurants}
           focusedRestaurant={focusedRestaurant}
           setFocusedRestaurant={setFocusedRestaurant}
+          onBack={goBack}
           selectedSiteId={
-            activeSheetSite?.id || selectedSite?.id || activeRoute?.targetId
+            (!minimized && activeRoute?.targetId) || (focusedRestaurant ? undefined : activeSheetSite?.id || selectedSite?.id)
           }
-          visitedRecords={authState.isAuthenticated ? visitedRecords : []}
+          visitedRecords={authState.isAuthenticated ? visitedRecords : guestVisits}
           selectedLanguage={selectedLanguage}
-          activeRoute={activeRoute}
+          activeRoute={minimized ? null : activeRoute}
           travelMode={travelMode}
           onChangeTravelMode={handleChangeTravelMode}
           isRoutingLoading={isRoutingLoading}
           activeWalkSeconds={activeWalkSeconds}
           isSimulatingWalk={isSimulatingWalk}
-          searchRadiusMeters={searchRadiusMeters}
+          searchRadiusMeters={filters.radius}
+          radiusCenter={filters.area}
           focusHcmcOnly={focusHcmcOnly}
           onToggleFocusHcmcOnly={handleToggleFocusHcmcOnly}
           onSelectSite={(site) => {
@@ -2057,13 +2086,15 @@ function SmartHeritageAppContent() {
             setSelectedSite(site);
           }}
           onPinSelectSite={(site) => {
+            if (routeVisible || selectedSite) return;
             setSheetSite(site);
             setProximityTriggeredSiteId(null);
           }}
           hideInternalSitePreview={true}
           externalFocusTarget={mapFocusTarget}
           showRestaurantsOverride={foodVisible}
-          onToggleRestaurantsOverride={setShowRestaurantsOnMap}
+          onToggleRestaurantsOverride={food => applyFilters({ ...filters, food, foodOnly: false,
+            audio: false, unvisited: false }, preference)}
           topLeftOverlayOffset={isWideWeb ? 16 : safeTop + 106 + filterOffset}
           topLeftOverlayLeft={isWideWeb ? 436 : undefined}
           topRightOverlayOffset={isWideWeb ? 16 : safeTop + 106 + filterOffset}
@@ -2072,14 +2103,18 @@ function SmartHeritageAppContent() {
           onStartRouteToRestaurant={handleNavigateToRestaurant}
           onSimulateWalkAlongRoute={handleSimulateWalkAlongRoute}
           onFinishWalkAndCheckIn={handleFinishWalkAndCheckIn}
-          onCancelRoute={handleCancelRoute}
+          onCancelRoute={() => {
+            handleCancelRoute();
+            clearMapSelection();
+            if (selectedSite) closeDetail();
+          }}
           onDetectRealGps={handleDetectRealGps}
           onMoveUserLocation={handleMoveUserLocation}
           weather={weather}
         />
 
         {/* Step 2: Google Maps–style Floating Search Bar + Autocomplete + Quick Filter Chips + Avatar */}
-        {!activeRoute && (
+        {!routeVisible && (
           <MapSearchOverlay
             topInset={insets.top}
             isWideWeb={isWideWeb}
@@ -2092,31 +2127,15 @@ function SmartHeritageAppContent() {
             onFocusChange={setSearchFocused}
             suggestions={suggestions}
             selectedLanguage={selectedLanguage}
-            selectedCategory={selectedCategory}
-            onSelectCategory={(cat) => {
-              clearMapSelection();
-              setSelectedCategory(cat);
-              triggerHaptic('selection');
-            }}
-            radiusMeters={searchRadiusMeters}
-            onToggleNearbyOnly={() => {
-              clearMapSelection();
-              setSearchRadiusMeters((prev) => (prev > 0 ? 0 : 3000));
-              triggerHaptic('selection');
-            }}
-            onClearFilters={() => {
-              clearMapSelection();
-              setSelectedCategory('all');
-              setSearchRadiusMeters(0);
-              setShowRestaurantsOnMap(true);
-            }}
-            showRestaurantsOnMap={foodVisible}
-            onToggleRestaurantsOnMap={() => {
-              clearMapSelection();
-              setSelectedCategory('all');
-              setShowRestaurantsOnMap(!foodVisible);
-              triggerHaptic('selection');
-            }}
+            locationLabel={isLocatingGps ? 'Đang định vị…' : activeCityId === 'GPS' ? '' : activeCityId === 'ALL_HCM' ? 'Tham chiếu · Quận 1' : gpsStatus}
+            searchArea={area ? () => {
+              applyFilters({ ...filters, area }, preference);
+              setArea(undefined);
+            } : undefined}
+            panel={{ filters, preference, apply: applyFilters, count: f => {
+              const result = searchWith(f);
+              return result.sites.length + result.restaurants.length;
+            } }}
             onOpenSmartTour={() => {
               handleRequestOpenSmartTour();
               triggerHaptic('light');
@@ -2135,23 +2154,29 @@ function SmartHeritageAppContent() {
         )}
 
         {/* Step 3: "Nghe & Hiểu trong 1 chạm" Bottom Sheet / Left Card */}
-        {!activeRoute && !focusedRestaurant && !searchFocused && (
+        {!routeVisible && !focusedRestaurant && !searchFocused && (
           <MapHeritageSheet
+            key={JSON.stringify(filters) + searchQuery}
+            nearbyState={nearbyState}
+            heading={filters.sort === 'rating' ? 'Đánh giá cao' : filters.sort === 'time' ? 'Thời gian dự kiến' :
+              filters.area ? 'Quanh tâm bản đồ' : 'Gần điểm xuất phát'}
             topInset={Math.max(insets.top, 8) + filterOffset}
             noResults={!mapRestaurants.length && !nearbySitesWithMetrics.length}
             bottomInset={insets.bottom}
             isWideWeb={isWideWeb}
             site={activeSheetSite}
             siteDistanceMeters={sheetSiteMetrics?.distanceMeters ?? 0}
-            siteWalkingSeconds={sheetSiteMetrics?.estimatedWalkingSeconds ?? 0}
             isVisited={
               activeSheetSite ? visitedMap.has(activeSheetSite.id) : false
             }
+            isGps={activeCityId === 'GPS'}
             isProximityTriggered={
               Boolean(activeSheetSite) &&
               proximityTriggeredSiteId === activeSheetSite?.id
             }
             nearbySites={nearbySitesWithMetrics}
+            restaurants={mapRestaurants}
+            onSelectFood={({ restaurant, parentSite }) => previewRestaurant(restaurant, parentSite)}
             visitedMap={visitedMap}
             selectedLanguage={selectedLanguage}
             onLanguageChange={setSelectedLanguage}
@@ -2187,6 +2212,16 @@ function SmartHeritageAppContent() {
               );
             }}
           />
+        )}
+
+        {minimized && activeRoute && !searchFocused && (
+          <TouchableOpacity onPress={() => setMinimized(false)}
+            style={{ position: 'absolute', top: safeTop + 110, alignSelf: 'center', zIndex: 35,
+              backgroundColor: COLORS.accent, paddingHorizontal: 14, paddingVertical: 10, borderRadius: 22, maxWidth: '82%' }}>
+            <Text style={{ color: COLORS.onAccent, fontWeight: '600' }} numberOfLines={1}>
+              Tiếp tục dẫn đường · {activeRoute.targetName}
+            </Text>
+          </TouchableOpacity>
         )}
 
         {/* Floating Quick Return Pill when Admin/Editor previews Guest Map */}
@@ -2445,8 +2480,7 @@ function SmartHeritageAppContent() {
                       initialSubTab={itineraryInitialSubTab}
                       onStartNavigateStop={(site, mode) => {
                         setAvatarSubModal(null);
-                        if (mode) setTravelMode(mode);
-                        void handleStartNavigationToSite(site);
+                        void handleStartNavigationToSite(site, mode);
                       }}
                       onCheckInStop={(site) => {
                         setAvatarSubModal(null);
@@ -3173,7 +3207,10 @@ function SmartHeritageAppContent() {
       {/* Heritage Detail Modal */}
       {selectedSite && (
         <HeritageDetailModal
-          visible={true}
+          visible={!routeVisible && !focusedRestaurant}
+          scrollOffset={detailOffset}
+          onBack={goBack}
+          onTabChange={tab => { detailOffset.current = 0; setSelectedSiteInitialTab(tab); }}
           site={
             catalogSites.find((s) => s.id === selectedSite.id) || selectedSite
           }
@@ -3181,16 +3218,9 @@ function SmartHeritageAppContent() {
           currentUserId={authState.profile?.id ?? null}
           initialTab={selectedSiteInitialTab}
           userLocation={userLocation}
-          distanceMeters={selectedSiteMetrics?.distanceMeters || 500}
-          estimatedWalkingSeconds={
-            selectedSiteMetrics?.estimatedWalkingSeconds || 400
-          }
           selectedLanguage={selectedLanguage}
           onLanguageChange={setSelectedLanguage}
-          onClose={() => {
-            setSelectedSite(null);
-            setSelectedSiteInitialTab('overview');
-          }}
+          onClose={closeDetail}
           onStartNavigation={handleStartNavigationToSite}
           onPreviewRestaurant={previewRestaurant}
           onNavigateToRestaurant={handleNavigateToRestaurant}
@@ -3291,6 +3321,7 @@ function SmartHeritageAppContent() {
         }}
       />
     </View>
+    </TripContext.Provider>
   );
 }
 

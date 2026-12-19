@@ -1,3 +1,5 @@
+import { MapFiltersPanel, type FilterProps } from './MapFiltersPanel';
+import { TripText } from './TripText';
 import React from 'react';
 import {
   Image,
@@ -10,9 +12,8 @@ import {
   View,
 } from 'react-native';
 import {
-  Compass,
   MapPin,
-  Sparkles,
+  Route,
   User,
   Utensils,
   X,
@@ -26,7 +27,6 @@ import {
   SupportedLanguage,
 } from '../types/heritage';
 import { AuthSessionState } from '../services/authService';
-import { formatDistance } from '../utils/geoUtils';
 import { COLORS, RADII, SHADOWS, SPACING } from '../theme';
 
 import type { MapSuggestion } from '../utils/mapSearch';
@@ -40,13 +40,9 @@ export interface MapSearchOverlayProps {
   onFocusChange: (focused: boolean) => void;
   suggestions: MapSuggestion[];
   selectedLanguage: SupportedLanguage;
-  selectedCategory: 'all' | HeritageCategory;
-  onSelectCategory: (cat: 'all' | HeritageCategory) => void;
-  radiusMeters: number;
-  onClearFilters: () => void;
-  onToggleNearbyOnly: () => void;
-  showRestaurantsOnMap: boolean;
-  onToggleRestaurantsOnMap: () => void;
+  panel: Omit<FilterProps, 'categories' | 'wide'>;
+  locationLabel: string;
+  searchArea?: () => void;
   onOpenSmartTour: () => void;
   savedItinerariesCount?: number;
   onSelectSite: (site: HeritageSite) => void;
@@ -184,14 +180,6 @@ const SEARCH_OVERLAY_COPY: Record<SupportedLanguage, SearchOverlayCopy> = {
   },
 };
 
-const QUICK_CATEGORY_IDS: HeritageCategory[] = [
-  'monument',
-  'museum',
-  'temple',
-  'imperial',
-  'ancient_town',
-];
-
 export const MapSearchOverlay: React.FC<MapSearchOverlayProps> = ({
   topInset,
   isWideWeb,
@@ -201,13 +189,7 @@ export const MapSearchOverlay: React.FC<MapSearchOverlayProps> = ({
   onFocusChange,
   suggestions,
   selectedLanguage,
-  selectedCategory,
-  onSelectCategory,
-  radiusMeters,
-  onClearFilters,
-  onToggleNearbyOnly,
-  showRestaurantsOnMap,
-  onToggleRestaurantsOnMap,
+  panel, locationLabel, searchArea,
   onOpenSmartTour,
   savedItinerariesCount = 0,
   onSelectSite,
@@ -223,13 +205,6 @@ export const MapSearchOverlay: React.FC<MapSearchOverlayProps> = ({
         .charAt(0)
         .toUpperCase()
     : null;
-
-  const nearbyOnlyActive = radiusMeters > 0;
-  const filters = [
-    selectedCategory !== 'all' && copy.categories[selectedCategory],
-    nearbyOnlyActive && formatDistance(radiusMeters),
-    selectedCategory === 'all' && !showRestaurantsOnMap && '− ' + copy.foodChip,
-  ].filter(Boolean).join(' · ');
 
   const dismissSearch = () => {
     onFocusChange(false);
@@ -325,15 +300,6 @@ export const MapSearchOverlay: React.FC<MapSearchOverlayProps> = ({
           </TouchableOpacity>
         </View>
 
-        {!!filters && (
-          <View style={styles.filterSummary}>
-            <Text style={[styles.chipText, { flex: 1 }]} numberOfLines={1}>{filters}</Text>
-            <TouchableOpacity onPress={onClearFilters} accessibilityRole="button" hitSlop={6}>
-              <Text style={styles.dropdownCloseText}>{copy.reset}</Text>
-            </TouchableOpacity>
-          </View>
-        )}
-
         {/* Flat Apple-Style Autocomplete Dropdown (Real Photo Thumbnails · No Gray Header Strip · No Distance Pills) */}
         {searchFocused && (
           <View style={styles.dropdownCard}>
@@ -365,10 +331,6 @@ export const MapSearchOverlay: React.FC<MapSearchOverlayProps> = ({
                   const name = site
                     ? (site.translations[selectedLanguage] || site.translations.vi).name
                     : food?.name;
-                  const subtitle = 'site' in item
-                    ? (item.site.district || item.site.city.split('·')[0].trim()) +
-                      ' · ' + copy.formatMinutes(item.estimatedWalkingSeconds)
-                    : item.restaurant.cuisine + ' · ' + copy.nearPrefix + ' ' + item.parentName;
                   return (
                     <View key={'site' in item ? item.site.id : item.parentSite.id + '-' + item.restaurant.id}>
                       <TouchableOpacity
@@ -387,9 +349,9 @@ export const MapSearchOverlay: React.FC<MapSearchOverlayProps> = ({
                         )}
                         <View style={styles.suggestionBody}>
                           <Text style={styles.suggestionTitle} numberOfLines={1}>{name}</Text>
-                          <Text style={styles.suggestionSub} numberOfLines={1}>{subtitle}</Text>
+                          <Text style={styles.suggestionSub} numberOfLines={1}><TripText place={'site' in item ? item.site : item.restaurant} /></Text>
                         </View>
-                        <Text style={styles.distanceText}>{formatDistance(item.distanceMeters)}</Text>
+
                       </TouchableOpacity>
                       {idx < suggestions.length - 1 && <View style={styles.insetHairline} />}
                     </View>
@@ -416,13 +378,18 @@ export const MapSearchOverlay: React.FC<MapSearchOverlayProps> = ({
             contentContainerStyle={styles.chipsRow}
             style={styles.chipsScroll}
           >
+            <MapFiltersPanel {...panel} categories={copy.categories} wide={isWideWeb} />
+            {searchArea && <TouchableOpacity style={styles.chip} onPress={searchArea}>
+              <Text style={styles.chipText}>Tìm trong khu vực này</Text>
+            </TouchableOpacity>}
+            {!!locationLabel && <View style={styles.chip}><Text style={styles.chipText}>{locationLabel}</Text></View>}
             {/* Single Unified Highlighted CTA Chip: Lập lịch trình */}
             <TouchableOpacity
               activeOpacity={0.84}
               onPress={onOpenSmartTour}
               style={[styles.chip, styles.chipTourAi]}
             >
-              <Sparkles
+              <Route
                 size={12.5}
                 color={COLORS.onAccent}
                 strokeWidth={2.2}
@@ -433,69 +400,6 @@ export const MapSearchOverlay: React.FC<MapSearchOverlayProps> = ({
               </Text>
             </TouchableOpacity>
 
-            {/* Nearby < 3km Toggle */}
-            <TouchableOpacity
-              activeOpacity={0.82}
-              onPress={onToggleNearbyOnly}
-              style={[styles.chip, nearbyOnlyActive && styles.chipActive]}
-            >
-              <Compass
-                size={12.5}
-                color={nearbyOnlyActive ? COLORS.onAccent : COLORS.inkSecondary}
-                strokeWidth={2}
-              />
-              <Text
-                style={[
-                  styles.chipText,
-                  nearbyOnlyActive && styles.chipTextActive,
-                ]}
-              >
-                {copy.nearbyChip} · {nearbyOnlyActive ? formatDistance(radiusMeters) : '3 km'}
-              </Text>
-            </TouchableOpacity>
-
-            {/* Toggleable Category Chips (no redundant "All" chip) */}
-            {QUICK_CATEGORY_IDS.map((catId) => {
-              const active = selectedCategory === catId;
-              return (
-                <TouchableOpacity
-                  key={catId}
-                  activeOpacity={0.82}
-                  onPress={() => onSelectCategory(active ? 'all' : catId)}
-                  style={[styles.chip, active && styles.chipActive]}
-                >
-                  <Text
-                    style={[styles.chipText, active && styles.chipTextActive]}
-                  >
-                    {copy.categories[catId]}
-                  </Text>
-                </TouchableOpacity>
-              );
-            })}
-
-            {/* Restaurants Pin Toggle */}
-            <TouchableOpacity
-              activeOpacity={0.82}
-              onPress={onToggleRestaurantsOnMap}
-              style={[
-                styles.chip,
-                showRestaurantsOnMap && styles.chipFoodActive,
-              ]}
-            >
-              <Utensils
-                size={12}
-                color={showRestaurantsOnMap ? COLORS.amber : COLORS.inkSecondary}
-                strokeWidth={2}
-              />
-              <Text
-                style={[
-                  styles.chipText,
-                  showRestaurantsOnMap && styles.chipFoodTextActive,
-                ]}
-              >
-                {copy.foodChip}
-              </Text>
-            </TouchableOpacity>
           </ScrollView>
         )}
       </View>

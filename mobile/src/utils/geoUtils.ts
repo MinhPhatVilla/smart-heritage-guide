@@ -304,3 +304,8 @@ export function rankVisitedSitesByWalkingTime(
     };
   });
 }
+
+export function roadSeconds(meters: number, mode: TravelMode) {
+  const speed = mode === 'walking' ? 4.5 : mode === 'motorbike' && meters <= 10000 ? 25 : 30;
+  return Math.max(1, Math.round(meters * 3.6 / speed));
+}

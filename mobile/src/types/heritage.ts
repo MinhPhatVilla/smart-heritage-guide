@@ -191,6 +191,7 @@ export interface RouteStep {
 }
 
 export interface WalkingRouteResult {
+  approximate?: boolean;
   origin: [number, number];
   destination: [number, number];
   targetName: string;

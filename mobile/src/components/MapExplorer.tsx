@@ -1,3 +1,6 @@
+import { ArrowLeft } from 'lucide-react-native';
+import { TripText } from './TripText';
+import { tripLabel } from '../services/trip';
 import { Text, TextInput } from './Typography';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -138,6 +141,9 @@ export interface MapExplorerProps {
   onSimulateWalkAlongRoute: () => void;
   onFinishWalkAndCheckIn: () => void;
   onCancelRoute: () => void;
+  onBack?: () => void;
+  onCameraChange?: (view: { lat: number; lng: number; zoom: number }, dragged: boolean) => void;
+  radiusCenter?: [number, number];
   onMoveUserLocation: (lat: number, lng: number) => void;
   onDetectRealGps?: () => void;
   externalFocusTarget?: {
@@ -193,6 +199,7 @@ interface RestaurantMarker {
 }
 
 interface MapStatePayload {
+  radiusCenter?: [number, number];
   tileConfig: MapTileConfig;
   is3D: boolean;
   lightPreset: MapboxLightPreset;
@@ -211,6 +218,7 @@ interface MapStatePayload {
   hazards: SerializedHazardPayload[];
   route: {
     key: string;
+    origin: [number, number];
     coordinates: [number, number][];
     destination: [number, number];
     targetName: string;
@@ -230,6 +238,7 @@ type MapCommand =
   | { type: 'RESIZE' }
   | {
       type: 'UPDATE_USER';
+      radiusCenter?: [number, number];
       userLocation: [number, number];
       userHeading: number | null;
       followNav: boolean;
@@ -238,6 +247,7 @@ type MapCommand =
     };
 
 type MapBridgeIncomingMessage =
+  | { source: 'shg-map'; mapId: string; type: 'CAMERA'; lat: number; lng: number; zoom: number; dragged: boolean }
   | { source: 'shg-map'; mapId: string; type: 'MAP_READY'; engine?: string }
   | { source: 'shg-map'; mapId: string; type: 'HAZARD_CLICK'; hazardId: string }
   | { source: 'shg-map'; mapId: string; type: 'MAPBOX_AUTH_ERROR'; message?: string }
@@ -253,14 +263,13 @@ type MapBridgeIncomingMessage =
   | {
       source: 'shg-map';
       mapId: string;
-      type: 'MAP_CLICK';
+      type: 'MAP_LONG_PRESS';
       lat: number;
       lng: number;
       placeName?: string;
       placeCategory?: string;
     }
-  | { source: 'shg-map'; mapId: string; type: 'OUTSIDE_VN_CLICK'; lat: number; lng: number }
-  | { source: 'shg-map'; mapId: string; type: 'USER_DRAG'; lat: number; lng: number };
+  | { source: 'shg-map'; mapId: string; type: 'OUTSIDE_VN_CLICK'; lat: number; lng: number };
 
 /**
  * Trình dựng bản đồ hợp nhất:
@@ -330,8 +339,10 @@ function buildExplorerMapHtml(
       will-change: transform;
     }
     .mapboxgl-marker, .maplibregl-marker {
+      position: absolute !important;
+      top: 0 !important;
+      left: 0 !important;
       will-change: transform;
-      contain: layout style;
     }
     .mapboxgl-map, .maplibregl-map, .leaflet-container {
       background: ${initialCanvasBg};
@@ -697,35 +708,93 @@ function buildExplorerMapHtml(
         return el;
       }
 
+      function routeBottomInset() {
+        return Math.min(340, Math.floor(window.innerHeight * 0.48));
+      }
+
+      // Observe pointer events without capturing them: the map owns pan and pinch.
+      // Supports both press-and-hold (550ms) and double-click/double-tap to pick a point on the map.
+      function bindPlaceHold(map, pick) {
+        var surface = map.getContainer();
+        var start = null;
+        var timer;
+        var held = false;
+        try {
+          if (map.doubleClickZoom && typeof map.doubleClickZoom.disable === 'function') {
+            map.doubleClickZoom.disable();
+          }
+        } catch (e) {}
+        function cancel() {
+          clearTimeout(timer);
+          start = null;
+        }
+        surface.addEventListener('pointerdown', function(ev) {
+          cancel();
+          held = false;
+          if (!ev.isPrimary || ev.button !== 0 ||
+              ev.target.closest('button,a,.leaflet-control,.maplibregl-ctrl,.mapboxgl-ctrl')) return;
+          start = { x: ev.clientX, y: ev.clientY };
+          timer = setTimeout(function() {
+            if (!start) return;
+            var rect = surface.getBoundingClientRect();
+            var point = [start.x - rect.left, start.y - rect.top];
+            cancel();
+            held = true;
+            pick(point);
+          }, 550);
+        }, true);
+        window.addEventListener('pointermove', function(ev) {
+          if (start && Math.hypot(ev.clientX - start.x, ev.clientY - start.y) > 8) cancel();
+        }, true);
+        ['pointerup', 'pointercancel', 'blur'].forEach(function(name) {
+          window.addEventListener(name, cancel, true);
+        });
+        ['dragstart', 'zoomstart', 'rotatestart'].forEach(function(name) {
+          map.on(name, cancel);
+        });
+        surface.addEventListener('dblclick', function(ev) {
+          if (ev.target && ev.target.closest &&
+              ev.target.closest('button,a,.leaflet-control,.maplibregl-ctrl,.mapboxgl-ctrl')) return;
+          cancel();
+          ev.preventDefault();
+          ev.stopPropagation();
+          var rect = surface.getBoundingClientRect();
+          var point = [ev.clientX - rect.left, ev.clientY - rect.top];
+          pick(point);
+        }, true);
+        surface.addEventListener('contextmenu', function(ev) { ev.preventDefault(); });
+        surface.addEventListener('click', function(ev) {
+          if (held) { ev.stopImmediatePropagation(); ev.preventDefault(); }
+        }, true);
+        return function() { return held; };
+      }
+
       function createUserMarkerElement() {
         var el = document.createElement('div');
-        el.style.position = 'relative';
-        el.style.display = 'flex';
-        el.style.alignItems = 'center';
-        el.style.justifyContent = 'center';
         el.style.width = '56px';
         el.style.height = '56px';
-        el.style.cursor = 'grab';
-        el.innerHTML = '<span class="shg-heading-cone" style="position:absolute;top:-2px;left:50%;width:40px;height:36px;margin-left:-20px;background:radial-gradient(ellipse at 50% 100%, rgba(26,115,232,0.52) 0%, rgba(26,115,232,0.16) 52%, rgba(26,115,232,0) 80%);clip-path:polygon(50% 96%, 6% 4%, 94% 4%);opacity:0;transition:opacity 0.25s ease;pointer-events:none;"></span>'
+        el.style.pointerEvents = 'none';
+        el.innerHTML = '<div style="position:relative;display:flex;align-items:center;justify-content:center;width:56px;height:56px;pointer-events:none;">'
+          + '<span class="shg-heading-cone" style="position:absolute;top:-2px;left:50%;width:40px;height:36px;margin-left:-20px;background:radial-gradient(ellipse at 50% 100%, rgba(26,115,232,0.52) 0%, rgba(26,115,232,0.16) 52%, rgba(26,115,232,0) 80%);clip-path:polygon(50% 96%, 6% 4%, 94% 4%);opacity:0;transition:opacity 0.25s ease;pointer-events:none;"></span>'
           + '<span class="shg-gps-ring"></span>'
           + '<span class="shg-gps-core" style="position:relative;display:flex;align-items:center;justify-content:center;width:20px;height:20px;border-radius:9999px;background:#1A73E8;border:3px solid #FFFFFF;box-shadow:0 3px 12px rgba(26,115,232,0.6);">'
           + '<svg class="shg-nav-arrow" viewBox="0 0 24 24" width="11" height="11" style="opacity:0;transition:opacity 0.2s ease;"><path d="M12 2L19 20L12 16.5L5 20L12 2Z" fill="#FFFFFF"/></svg>'
-          + '</span>';
+          + '</span>'
+          + '</div>';
         return el;
       }
 
       function createDestMarkerElement() {
         var el = document.createElement('div');
-        el.style.position = 'relative';
-        el.style.display = 'flex';
-        el.style.alignItems = 'center';
-        el.style.justifyContent = 'center';
         el.style.width = '34px';
         el.style.height = '34px';
-        el.innerHTML = '<span class="shg-dest-pulse"></span>'
+        el.style.pointerEvents = 'none';
+        el.innerHTML = '<div style="position:relative;display:flex;align-items:center;justify-content:center;width:34px;height:34px;pointer-events:none;">'
+          + '<span class="shg-dest-pulse"></span>'
           + '<span style="position:relative;width:22px;height:22px;border-radius:9999px;background:#166E53;border:3px solid #FFFFFF;box-shadow:0 4px 12px rgba(20,46,38,0.34);display:flex;align-items:center;justify-content:center;">'
           + '<span style="width:6px;height:6px;border-radius:9999px;background:#FFE082;"></span>'
-          + '</span>';
+          + '</span>'
+          + '</div>';
         return el;
       }
 
@@ -993,6 +1062,7 @@ function buildExplorerMapHtml(
         var prevUserCenter = INITIAL_CENTER;
         var lastSitesSignature = '';
         var lastRouteKey = '';
+        var pendingRouteFit = false;
         var lastKnownSites = [];
         var lastKnownUser = INITIAL_CENTER;
         var lastRadiusMeters = 0;
@@ -2210,6 +2280,7 @@ function buildExplorerMapHtml(
         }
 
         function syncRouteLayer(route, shouldFit) {
+          if (shouldFit || !route) pendingRouteFit = !!route && shouldFit;
           lastRouteData = route || null;
           if (!styleReady || !map.getSource('shg-route')) return;
 
@@ -2226,6 +2297,20 @@ function buildExplorerMapHtml(
           var lngLatCoords = route.coordinates.map(function(pt) {
             return [pt[1], pt[0]];
           });
+          if (Array.isArray(route.origin) && route.origin.length === 2) {
+            var origPt = [route.origin[1], route.origin[0]];
+            var firstPt = lngLatCoords[0];
+            if (firstPt && (Math.abs(firstPt[0] - origPt[0]) > 0.00003 || Math.abs(firstPt[1] - origPt[1]) > 0.00003)) {
+              lngLatCoords.unshift(origPt);
+            }
+          }
+          if (Array.isArray(route.destination) && route.destination.length === 2) {
+            var destPt = [route.destination[1], route.destination[0]];
+            var lastPt = lngLatCoords[lngLatCoords.length - 1];
+            if (lastPt && (Math.abs(lastPt[0] - destPt[0]) > 0.00003 || Math.abs(lastPt[1] - destPt[1]) > 0.00003)) {
+              lngLatCoords.push(destPt);
+            }
+          }
 
           map.getSource('shg-route').setData({
             type: 'FeatureCollection',
@@ -2263,12 +2348,19 @@ function buildExplorerMapHtml(
               .addTo(map);
           }
 
-          if (shouldFit && !isFollowingNav) {
+          if (pendingRouteFit && !isFollowingNav) {
+            pendingRouteFit = false;
+            stopSpringCameraFollow();
             try {
               var bounds = new gl.LngLatBounds(lngLatCoords[0], lngLatCoords[0]);
               lngLatCoords.forEach(function(c) { bounds.extend(c); });
+              bounds.extend([route.origin[1], route.origin[0]]);
+              bounds.extend([route.destination[1], route.destination[0]]);
+              map.stop();
+              map.setPadding({ top: 0, bottom: 0, left: 0, right: 0 });
               map.fitBounds(bounds, {
-                padding: { top: 76, bottom: 220, left: 44, right: 56 },
+                padding: { top: 60, bottom: routeBottomInset(), left: 44, right: 56 },
+                pitch: 0, bearing: 0,
                 maxZoom: 16.5,
                 duration: 700
               });
@@ -2460,7 +2552,7 @@ function buildExplorerMapHtml(
             userMarkerEl = createUserMarkerElement();
             userMarker = new gl.Marker({
               element: userMarkerEl,
-              draggable: true,
+              draggable: false,
               anchor: 'center',
               rotationAlignment: 'map',
               pitchAlignment: 'map'
@@ -2473,14 +2565,6 @@ function buildExplorerMapHtml(
             springCam.tgtLat = coords[0];
             springCam.tgtLng = coords[1];
 
-            userMarker.on('dragend', function() {
-              var ll = userMarker.getLngLat();
-              springCam.curLat = ll.lat;
-              springCam.curLng = ll.lng;
-              springCam.tgtLat = ll.lat;
-              springCam.tgtLng = ll.lng;
-              postToHost({ type: 'USER_DRAG', lat: ll.lat, lng: ll.lng });
-            });
           } else {
             // Luôn trượt marker mượt theo VSync 120fps thay vì giật cục từng bước
             feedSpringCamera(coords, heading, false, Boolean(isSim));
@@ -2614,7 +2698,20 @@ function buildExplorerMapHtml(
             map.easeTo({ pitch: 45, duration: 400 });
           }
 
-          map.setStyle(resolveGlStyle(cfg));
+          map.setStyle(resolveGlStyle(cfg), { diff: false });
+          map.once('idle', function() {
+            if (!map.getSource('shg-route')) {
+              styleReady = true;
+              ensureCustomOverlayLayers();
+              syncHcmcFocusLayer(isFocusHcmcOnly, false);
+              syncRadiusLayer(lastKnownUser, lastRadiusMeters, true);
+              syncRouteLayer(lastRouteData, false);
+              syncTrafficAndHazardLayers(lastShowTraffic, lastShowHazards, lastHazardsList);
+              if (lastKnownSites.length || lastRestaurants.length) {
+                syncGpuMarkers(lastKnownSites, lastShowRestaurants, true);
+              }
+            }
+          });
         }
 
         map.on('style.load', function() {
@@ -2664,6 +2761,15 @@ function buildExplorerMapHtml(
           }, 150);
         }
 
+        var userPanned = false;
+        map.on('dragstart', function() { userPanned = true; });
+        function reportCamera() {
+          var center = map.getCenter();
+          postToHost({ type: 'CAMERA', lat: center.lat, lng: center.lng, zoom: map.getZoom(), dragged: userPanned });
+          userPanned = false;
+        }
+        map.on('moveend', reportCamera);
+        reportCamera();
         map.on('movestart', markInteractingStart);
         map.on('zoomstart', markInteractingStart);
         map.on('moveend', markInteractingEnd);
@@ -2718,6 +2824,7 @@ function buildExplorerMapHtml(
         });
 
         map.on('click', function(e) {
+          if (wasHeld() || lastRouteData) return;
           // 1. Ưu tiên xử lý chạm vào điểm di tích, cụm di tích hoặc quán ăn trên lớp GPU WebGL
           if (styleReady) {
             try {
@@ -2792,6 +2899,11 @@ function buildExplorerMapHtml(
             } catch (err) {}
           }
 
+        });
+
+        var wasHeld = bindPlaceHold(map, function(point) {
+          if (lastRouteData) return;
+          var e = { point: point, lngLat: map.unproject(point) };
           // 2. Chặn tuyệt đối thông tin các nước ngoài lãnh thổ Việt Nam khi người dùng chạm vào vùng phủ trắng "Đang phát triển"
           if (styleReady && map.getLayer('shg-outside-vn-mask-fill')) {
             try {
@@ -2823,7 +2935,7 @@ function buildExplorerMapHtml(
           } catch (err) {}
 
           postToHost({
-            type: 'MAP_CLICK',
+            type: 'MAP_LONG_PRESS',
             lat: e.lngLat.lat,
             lng: e.lngLat.lng,
             placeName: placeName,
@@ -2889,7 +3001,7 @@ function buildExplorerMapHtml(
           if (Array.isArray(state.userLocation) && state.userLocation.length === 2) {
             lastKnownUser = state.userLocation;
             ensureUserMarker(state.userLocation, lastKnownHeading, hasRoute);
-            syncRadiusLayer(state.userLocation, hasRoute ? 0 : (state.searchRadiusMeters || 0));
+            syncRadiusLayer(state.radiusCenter || state.userLocation, hasRoute ? 0 : (state.searchRadiusMeters || 0));
 
             if (hasRoute && isFollowingNav) {
               // Góc nhìn 3D Heading-Up Chase-Cam mượt mà theo hướng điện thoại / OSRM
@@ -2916,7 +3028,7 @@ function buildExplorerMapHtml(
               } else {
                 var latDiff = Math.abs(prevUserCenter[0] - state.userLocation[0]);
                 var lngDiff = Math.abs(prevUserCenter[1] - state.userLocation[1]);
-                if (latDiff > 0.012 || lngDiff > 0.012) {
+                if (!hasRoute && (latDiff > 0.012 || lngDiff > 0.012)) {
                   map.flyTo({
                     center: [state.userLocation[1], state.userLocation[0]],
                     zoom: 15.6,
@@ -2949,6 +3061,7 @@ function buildExplorerMapHtml(
             postToHost({ type: 'NAV_FOLLOW_CHANGED', following: false });
             var pts = [[lastKnownUser[1], lastKnownUser[0]]];
             if (lastRouteData && Array.isArray(lastRouteData.coordinates) && lastRouteData.coordinates.length > 1) {
+              pts.push([lastRouteData.destination[1], lastRouteData.destination[0]]);
               lastRouteData.coordinates.forEach(function(pt) { pts.push([pt[1], pt[0]]); });
             } else {
               lastKnownSites.forEach(function(s) { pts.push([s.lng, s.lat]); });
@@ -2957,7 +3070,7 @@ function buildExplorerMapHtml(
               var b = new gl.LngLatBounds(pts[0], pts[0]);
               pts.forEach(function(p) { b.extend(p); });
               map.fitBounds(b, {
-                padding: { top: 72, bottom: lastRouteData ? 225 : 110, left: 40, right: 56 },
+                padding: { top: 72, bottom: lastRouteData ? routeBottomInset() : 110, left: 40, right: 56 },
                 maxZoom: 16,
                 pitch: 0,
                 bearing: 0,
@@ -2998,7 +3111,7 @@ function buildExplorerMapHtml(
             if (Array.isArray(cmd.userLocation) && cmd.userLocation.length === 2) {
               lastKnownUser = cmd.userLocation;
               ensureUserMarker(cmd.userLocation, lastKnownHeading, hasActiveRoute, Boolean(cmd.isSimulatingWalk));
-              syncRadiusLayer(cmd.userLocation, hasActiveRoute ? 0 : (cmd.searchRadiusMeters || 0), false);
+              syncRadiusLayer(cmd.radiusCenter || cmd.userLocation, hasActiveRoute ? 0 : (cmd.searchRadiusMeters || 0), false);
               if (hasActiveRoute && isFollowingNav) {
                 feedSpringCamera(
                   cmd.userLocation,
@@ -3010,7 +3123,7 @@ function buildExplorerMapHtml(
                 stopSpringCameraFollow();
                 var latD = Math.abs(prevUserCenter[0] - cmd.userLocation[0]);
                 var lngD = Math.abs(prevUserCenter[1] - cmd.userLocation[1]);
-                if (latD > 0.012 || lngD > 0.012) {
+                if (!hasActiveRoute && (latD > 0.012 || lngD > 0.012)) {
                   map.flyTo({
                     center: [cmd.userLocation[1], cmd.userLocation[0]],
                     zoom: 15.6,
@@ -3063,10 +3176,9 @@ function buildExplorerMapHtml(
           } catch (err) {}
         });
 
-        map.on('load', function() {
-          map.resize();
-          postToHost({ type: 'MAP_READY', engine: USE_MAPBOX ? 'mapbox-gl-v3' : 'maplibre-osm-3d' });
-        });
+        // The bridge is ready now. Tile loading can take much longer than routing.
+        map.on('load', function() { map.resize(); });
+        postToHost({ type: 'MAP_READY', engine: USE_MAPBOX ? 'mapbox-gl-v3' : 'maplibre-osm-3d' });
       }
 
       function initLeafletFallback() {
@@ -3093,9 +3205,27 @@ function buildExplorerMapHtml(
             minZoom: leafletFocusHcmc ? 9 : 5,
             maxBounds: leafletFocusHcmc ? hcmcLeafletBounds : vnLeafletBounds,
             maxBoundsViscosity: 1.0,
-            zoomControl: false
+            zoomControl: false,
+            tapHold: false
           });
-          var tileLayer = L.tileLayer(INITIAL_TILE.url, {
+          var userPanned = false;
+          var following = false;
+          map.on('dragstart', function() {
+            userPanned = true;
+            if (following) {
+              following = false;
+              postToHost({ type: 'NAV_FOLLOW_CHANGED', following: false });
+            }
+          });
+          function reportCamera() {
+            var center = map.getCenter();
+            postToHost({ type: 'CAMERA', lat: center.lat, lng: center.lng, zoom: map.getZoom(), dragged: userPanned });
+            userPanned = false;
+          }
+          map.on('moveend', reportCamera);
+          reportCamera();
+          var tileUrl = INITIAL_TILE.url;
+          var tileLayer = L.tileLayer(tileUrl, {
             subdomains: INITIAL_TILE.subdomains || 'abc',
             attribution: INITIAL_TILE.attribution || '',
             maxZoom: 19
@@ -3103,6 +3233,7 @@ function buildExplorerMapHtml(
           var maskLayer = L.layerGroup().addTo(map);
           var sitesLayer = L.layerGroup().addTo(map);
           var routeLayer = L.layerGroup().addTo(map);
+          var leafletRoute = null;
           var userLayer = L.layerGroup().addTo(map);
           var userMarker = null;
           var lastKnownUser = INITIAL_CENTER;
@@ -3168,8 +3299,10 @@ function buildExplorerMapHtml(
 
           renderLeafletHcmcMask(leafletFocusHcmc, false);
 
-          map.on('click', function(e) {
-            postToHost({ type: 'MAP_CLICK', lat: e.latlng.lat, lng: e.latlng.lng });
+          bindPlaceHold(map, function(point) {
+            if (leafletRoute) return;
+            var p = map.containerPointToLatLng(point);
+            postToHost({ type: 'MAP_LONG_PRESS', lat: p.lat, lng: p.lng });
           });
 
           window.__SHG_UPDATE__ = function(state) {
@@ -3178,7 +3311,8 @@ function buildExplorerMapHtml(
               leafletFocusHcmc = state.focusHcmcOnly;
               renderLeafletHcmcMask(leafletFocusHcmc, true);
             }
-            if (state.tileConfig && state.tileConfig.url) {
+            if (state.tileConfig && state.tileConfig.url && tileUrl !== state.tileConfig.url) {
+              tileUrl = state.tileConfig.url;
               map.removeLayer(tileLayer);
               tileLayer = L.tileLayer(state.tileConfig.url, {
                 subdomains: state.tileConfig.subdomains || 'abc',
@@ -3189,18 +3323,14 @@ function buildExplorerMapHtml(
               lastKnownUser = state.userLocation;
               if (!userMarker) {
                 userMarker = L.marker(state.userLocation, {
-                  draggable: true,
+                  draggable: false, interactive: false,
                   icon: L.divIcon({
                     className: 'custom-user-marker',
                     html: createUserMarkerElement().outerHTML,
-                    iconSize: [30, 30],
-                    iconAnchor: [15, 15]
+                    iconSize: [56, 56],
+                    iconAnchor: [28, 28]
                   })
                 }).addTo(userLayer);
-                userMarker.on('dragend', function() {
-                  var p = userMarker.getLatLng();
-                  postToHost({ type: 'USER_DRAG', lat: p.lat, lng: p.lng });
-                });
               } else {
                 userMarker.setLatLng(state.userLocation);
               }
@@ -3233,15 +3363,45 @@ function buildExplorerMapHtml(
                 });
               });
             }
+            var next = state.route;
+            if ((next && next.key) === (leafletRoute && leafletRoute.key)) return;
+            leafletRoute = next;
+            following = false;
             routeLayer.clearLayers();
-            if (state.route && Array.isArray(state.route.coordinates) && state.route.coordinates.length > 1) {
-              L.polyline(state.route.coordinates, { color: '#0E4D39', weight: 9 }).addTo(routeLayer);
-              L.polyline(state.route.coordinates, { color: '#20A478', weight: 5 }).addTo(routeLayer);
+            if (next && next.coordinates.length > 1) {
+              L.polyline(next.coordinates, { color: '#0E4D39', weight: 9, interactive: false }).addTo(routeLayer);
+              L.polyline(next.coordinates, { color: '#20A478', weight: 5, interactive: false }).addTo(routeLayer);
+              L.marker(next.destination, {
+                interactive: false,
+                icon: L.divIcon({ className: 'custom-dest-marker', html: createDestMarkerElement().outerHTML,
+                  iconSize: [34, 34], iconAnchor: [17, 17] })
+              }).addTo(routeLayer);
+              fitLeafletRoute();
             }
           };
 
+          function fitLeafletRoute() {
+            // fitBounds cancels flyTo. stop() also starts a zoom-snap animation
+            // at fractional zooms, which can overwrite the new route bounds.
+            var bounds = L.latLngBounds(leafletRoute.coordinates);
+            bounds.extend(leafletRoute.origin);
+            bounds.extend(leafletRoute.destination);
+            map.fitBounds(bounds, {
+              paddingTopLeft: [44, 60], paddingBottomRight: [56, routeBottomInset()], maxZoom: 17, animate: false
+            });
+          }
+
           window.__SHG_CMD__ = function(cmd) {
             if (!cmd) return;
+            if (cmd.type === 'RESIZE') map.invalidateSize();
+            if (cmd.type === 'RECENTER_NAV') { following = true; map.flyTo(lastKnownUser, 17); }
+            if (cmd.type === 'FLY_TO') map.flyTo([cmd.lat, cmd.lng], Math.round(cmd.zoom || 16), { duration: 0.45 });
+            if (cmd.type === 'UPDATE_USER' && cmd.userLocation) {
+              lastKnownUser = cmd.userLocation;
+              if (userMarker) userMarker.setLatLng(lastKnownUser);
+              following = !!leafletRoute && cmd.followNav;
+              if (following) map.panTo(lastKnownUser, { animate: false });
+            }
             if (cmd.type === 'CENTER_USER') map.flyTo(lastKnownUser, 16);
             if (cmd.type === 'ZOOM_IN') map.zoomIn();
             if (cmd.type === 'ZOOM_OUT') map.zoomOut();
@@ -3250,6 +3410,8 @@ function buildExplorerMapHtml(
               renderLeafletHcmcMask(leafletFocusHcmc, true);
             }
             if (cmd.type === 'FIT_ALL') {
+              following = false;
+              if (leafletRoute) return fitLeafletRoute();
               var pts = [lastKnownUser].concat(lastKnownSites.map(function(s) { return [s.lat, s.lng]; }));
               if (pts.length > 1) map.fitBounds(L.latLngBounds(pts), { padding: [36, 60] });
             }
@@ -3562,7 +3724,7 @@ export const MapExplorer: React.FC<MapExplorerProps> = React.memo(({
   onStartRouteToRestaurant,
   onSimulateWalkAlongRoute,
   onFinishWalkAndCheckIn,
-  onCancelRoute,
+  onCancelRoute, onBack, onCameraChange, radiusCenter,
   onMoveUserLocation,
   onDetectRealGps,
   externalFocusTarget = null,
@@ -3646,7 +3808,12 @@ export const MapExplorer: React.FC<MapExplorerProps> = React.memo(({
     }
   }, [focusedRestaurant, selectedSiteId]);
   const [stepsExpanded, setStepsExpanded] = useState<boolean>(false);
-  const [isFollowingNav, setIsFollowingNav] = useState<boolean>(true);
+  const [navHeight, setNavHeight] = useState(250);
+  const [followedRoute, setFollowedRoute] = useState<WalkingRouteResult | null>(null);
+  const isFollowingNav = !!activeRoute && followedRoute === activeRoute;
+  const setIsFollowingNav = useCallback((follow: boolean) => {
+    setFollowedRoute(follow ? activeRoute : null);
+  }, [activeRoute]);
   const [isMapReady, setIsMapReady] = useState<boolean>(false);
 
   // Load saved Mapbox token from AsyncStorage (if user entered it in-app)
@@ -3702,14 +3869,12 @@ export const MapExplorer: React.FC<MapExplorerProps> = React.memo(({
   );
 
   useEffect(() => {
+    setFollowedRoute(null);
+    setStepsExpanded(false);
     if (activeRoute) {
       setFocusedSite(null);
-      setFocusedRestaurant(null);
+      setFocusedHazard(null);
       setTappedPlace(null);
-      setIsFollowingNav(true);
-      setIs3DView(true);
-    } else {
-      setStepsExpanded(false);
     }
   }, [activeRoute]);
 
@@ -3879,10 +4044,10 @@ export const MapExplorer: React.FC<MapExplorerProps> = React.memo(({
       userHeading: u.userHeading,
       followNav: u.followNav,
       isSimulatingWalk: u.isSimulatingWalk,
-      searchRadiusMeters: u.searchRadiusMeters,
+      searchRadiusMeters: u.searchRadiusMeters, radiusCenter,
       focusHcmcOnly,
-      sites: serializedSites,
-      restaurants: restaurantMarkers,
+      sites: activeRoute ? [] : serializedSites,
+      restaurants: activeRoute ? [] : restaurantMarkers,
       showRestaurants: showRestaurantsOnMap,
       showTraffic: showTrafficLayer,
       showHazards: showHazardsLayer,
@@ -3890,7 +4055,8 @@ export const MapExplorer: React.FC<MapExplorerProps> = React.memo(({
       route:
         activeRoute && activeRoute.coordinates.length > 0
           ? {
-              key: `${activeRoute.targetId}:${activeRoute.travelMode || travelMode}:${activeRoute.coordinates.length}:${Math.round(activeRoute.totalDistanceMeters)}`,
+              key: `${activeRoute.origin}:${activeRoute.destination}:${activeRoute.targetId}:${activeRoute.travelMode || travelMode}:${activeRoute.coordinates.length}:${Math.round(activeRoute.totalDistanceMeters)}`,
+              origin: activeRoute.origin,
               coordinates: activeRoute.coordinates,
               destination: activeRoute.destination,
               targetName: activeRoute.targetName,
@@ -3899,7 +4065,7 @@ export const MapExplorer: React.FC<MapExplorerProps> = React.memo(({
           : null,
     };
   }, [
-    currentTileConfig,
+    currentTileConfig, radiusCenter,
     is3DView,
     lightPreset,
     selectedLanguage,
@@ -3931,7 +4097,7 @@ export const MapExplorer: React.FC<MapExplorerProps> = React.memo(({
     sendToMap({
       type: 'CMD',
       command: {
-        type: 'UPDATE_USER',
+        type: 'UPDATE_USER', radiusCenter,
         userLocation,
         userHeading: userHeading ?? null,
         followNav: isFollowingNav,
@@ -3946,7 +4112,7 @@ export const MapExplorer: React.FC<MapExplorerProps> = React.memo(({
     userHeading,
     isFollowingNav,
     isSimulatingWalk,
-    searchRadiusMeters,
+    searchRadiusMeters, radiusCenter,
     sendToMap,
   ]);
 
@@ -3963,7 +4129,7 @@ export const MapExplorer: React.FC<MapExplorerProps> = React.memo(({
   // Cho phép thanh tìm kiếm nổi hoặc luồng GPS < 150m điều khiển camera FLY_TO mượt tới tọa độ chỉ định
   const lastAppliedFocusSeqRef = useRef<number>(0);
   useEffect(() => {
-    if (!externalFocusTarget || !isMapReady) return;
+    if (!externalFocusTarget || !isMapReady || activeRoute) return;
     if (externalFocusTarget.seq === lastAppliedFocusSeqRef.current) return;
     lastAppliedFocusSeqRef.current = externalFocusTarget.seq;
     setIsFollowingNav(false);
@@ -3976,14 +4142,7 @@ export const MapExplorer: React.FC<MapExplorerProps> = React.memo(({
         zoom: externalFocusTarget.zoom ?? 16.5,
       },
     });
-  }, [externalFocusTarget, isMapReady, sendToMap]);
-
-  const handleIframeLoad = useCallback(() => {
-    setIsMapReady(true);
-    if (latestPayloadRef.current) {
-      sendToMap({ type: 'UPDATE_STATE', payload: latestPayloadRef.current });
-    }
-  }, [sendToMap]);
+  }, [externalFocusTarget, isMapReady, sendToMap, activeRoute, setIsFollowingNav]);
 
   const handleIncomingBridgeMessage = useCallback(
     (raw: unknown) => {
@@ -3999,8 +4158,12 @@ export const MapExplorer: React.FC<MapExplorerProps> = React.memo(({
       if (!msg || msg.source !== 'shg-map' || msg.mapId !== mapId) return;
 
       switch (msg.type) {
+        case 'CAMERA':
+          if ([msg.lat, msg.lng, msg.zoom].every(Number.isFinite)) onCameraChange?.(msg, msg.dragged);
+          break;
         case 'MAP_READY':
           setIsMapReady(true);
+          if (latestPayloadRef.current) sendToMap({ type: 'UPDATE_STATE', payload: latestPayloadRef.current });
           break;
         case 'NAV_FOLLOW_CHANGED':
           setIsFollowingNav(Boolean(msg.following));
@@ -4048,7 +4211,8 @@ export const MapExplorer: React.FC<MapExplorerProps> = React.memo(({
           }
           break;
         }
-        case 'MAP_CLICK':
+        case 'MAP_LONG_PRESS':
+          if (activeRoute || isRoutingLoading || !Number.isFinite(msg.lat) || !Number.isFinite(msg.lng)) break;
           setShowStyleMenu(false);
           setFocusedSite(null);
           onPinSelectSite?.(null);
@@ -4075,13 +4239,9 @@ export const MapExplorer: React.FC<MapExplorerProps> = React.memo(({
             lng: msg.lng,
           });
           break;
-        case 'USER_DRAG':
-          setTappedPlace(null);
-          onMoveUserLocation(msg.lat, msg.lng);
-          break;
       }
     },
-    [mapId, sites, restaurantEntries, setFocusedRestaurant, hazards, onMoveUserLocation, onPinSelectSite]
+    [mapId, sendToMap, setIsFollowingNav, activeRoute, isRoutingLoading, onCameraChange, sites, restaurantEntries, setFocusedRestaurant, hazards, onMoveUserLocation, onPinSelectSite]
   );
 
   useEffect(() => {
@@ -4117,13 +4277,17 @@ export const MapExplorer: React.FC<MapExplorerProps> = React.memo(({
   const handleFitAllMarkers = useCallback(() => {
     setIsFollowingNav(false);
     sendToMap({ type: 'CMD', command: { type: 'FIT_ALL' } });
-  }, [sendToMap]);
+  }, [sendToMap, setIsFollowingNav]);
 
   const handleRecenterNav3D = useCallback(() => {
     setIsFollowingNav(true);
     setIs3DView(true);
     sendToMap({ type: 'CMD', command: { type: 'RECENTER_NAV' } });
-  }, [sendToMap]);
+  }, [sendToMap, setIsFollowingNav]);
+
+  useEffect(() => {
+    if (activeRoute && isSimulatingWalk) handleRecenterNav3D();
+  }, [activeRoute, isSimulatingWalk, handleRecenterNav3D]);
 
   const handleCenterOnGps = useCallback(() => {
     if (activeRoute) {
@@ -4273,6 +4437,31 @@ export const MapExplorer: React.FC<MapExplorerProps> = React.memo(({
     currentTileConfig.renderMode === 'vector';
   const showLightButton = Boolean(currentTileConfig.supportsLightPreset);
 
+  // Trên Web, dùng same-origin Blob URL thay vì `about:srcdoc` + `sandbox` để MapLibre GL Web Workers
+  // (VectorTileSource & GeoJSONSource) hoạt động bình thường trên Chrome/Edge.
+  const webMapBlobUrl = useMemo(() => {
+    if (
+      Platform.OS !== 'web' ||
+      typeof Blob === 'undefined' ||
+      typeof URL === 'undefined' ||
+      typeof URL.createObjectURL !== 'function'
+    ) {
+      return null;
+    }
+    return URL.createObjectURL(
+      new Blob([initialHtml], { type: 'text/html;charset=utf-8' })
+    );
+  }, [initialHtml]);
+
+  useEffect(() => {
+    if (!webMapBlobUrl || typeof URL === 'undefined' || typeof URL.revokeObjectURL !== 'function') {
+      return;
+    }
+    return () => {
+      URL.revokeObjectURL(webMapBlobUrl);
+    };
+  }, [webMapBlobUrl]);
+
   return (
     <View style={styles.root}>
       {/* Interactive Mapbox GL JS v3 / OpenStreetMap 3D Surface */}
@@ -4282,12 +4471,10 @@ export const MapExplorer: React.FC<MapExplorerProps> = React.memo(({
             React.createElement('iframe', {
               key: mapId,
               ref: iframeRef,
-              srcDoc: initialHtml,
-              onLoad: handleIframeLoad,
+              ...(webMapBlobUrl ? { src: webMapBlobUrl } : { srcDoc: initialHtml }),
               title: isMapboxActive
                 ? 'DiGo Mapbox GL JS v3'
                 : 'DiGo OpenStreetMap 3D',
-              sandbox: 'allow-scripts allow-same-origin',
               style: {
                 width: '100%',
                 height: '100%',
@@ -4700,7 +4887,7 @@ export const MapExplorer: React.FC<MapExplorerProps> = React.memo(({
       <View
         style={[
           styles.rightControls,
-          activeRoute ||
+          activeRoute ? { bottom: navHeight + 26 } :
           (!hideInternalSitePreview && focusedSite) ||
           focusedRestaurant
             ? styles.rightControlsRaised
@@ -4736,7 +4923,7 @@ export const MapExplorer: React.FC<MapExplorerProps> = React.memo(({
 
       {/* Re-center 3D Heading-Up Pill when user manually panned away during OSRM navigation */}
       {activeRoute && !isFollowingNav && !isRoutingLoading && (
-        <View style={styles.recenterNavWrap} pointerEvents="box-none">
+        <View style={[styles.recenterNavWrap, { bottom: navHeight + 30 }]} pointerEvents="box-none">
           <TouchableOpacity
             activeOpacity={0.88}
             onPress={handleRecenterNav3D}
@@ -4752,8 +4939,11 @@ export const MapExplorer: React.FC<MapExplorerProps> = React.memo(({
 
       {/* Routing Loading Indicator */}
       {isRoutingLoading && (
-        <View style={styles.loadingWrap} pointerEvents="none">
+        <View style={styles.loadingWrap} pointerEvents="box-none">
           <View style={styles.loadingPill}>
+            <TouchableOpacity accessibilityLabel="Quay lại" hitSlop={10} onPress={onBack ?? onCancelRoute}>
+              <ArrowLeft size={20} color={COLORS.accentDeep} />
+            </TouchableOpacity>
             <ActivityIndicator size="small" color={COLORS.accentDeep} />
             <Text style={styles.loadingText}>
               {(MAP_UI_COPY[selectedLanguage] || MAP_UI_COPY.vi).routingLoading}
@@ -4858,11 +5048,11 @@ export const MapExplorer: React.FC<MapExplorerProps> = React.memo(({
                 </Text>
               </View>
               <TouchableOpacity
-                onPress={() => setFocusedRestaurant(null)}
+                accessibilityLabel="Quay lại" onPress={onBack ?? (() => setFocusedRestaurant(null))}
                 hitSlop={{ top: 8, right: 8, bottom: 8, left: 8 }}
                 style={styles.closeIconBtn}
               >
-                <X size={16} color={COLORS.inkMuted} />
+                <ArrowLeft size={18} color={COLORS.inkMuted} />
               </TouchableOpacity>
             </View>
 
@@ -4880,8 +5070,8 @@ export const MapExplorer: React.FC<MapExplorerProps> = React.memo(({
                 {focusedRestaurant.restaurant.priceRange}
               </Text>
               <Text style={styles.previewMetricDot}>·</Text>
-              <Text style={styles.previewMetricMuted}>
-                {formatDistance(focusedRestaurantDistance)}
+              <Text style={[styles.previewMetricMuted, { flexShrink: 1 }]}>
+                <TripText place={focusedRestaurant.restaurant} interactive />
               </Text>
             </View>
 
@@ -4915,15 +5105,17 @@ export const MapExplorer: React.FC<MapExplorerProps> = React.memo(({
       {/* Active Walking Navigation Bottom HUD */}
       {activeRoute && !isRoutingLoading && (
         <View style={styles.bottomCardWrap} pointerEvents="box-none">
-          <View style={styles.navHudCard}>
+          <View style={styles.navHudCard} onLayout={e => setNavHeight(e.nativeEvent.layout.height)}>
             <View style={styles.navHeaderRow}>
-              <View style={styles.navIconBadge}>
-                <Navigation size={16} color={COLORS.onAccent} />
-              </View>
+              <TouchableOpacity accessibilityLabel="Quay lại" onPress={onBack ?? onCancelRoute} style={styles.navIconBadge}>
+                <ArrowLeft size={18} color={COLORS.onAccent} />
+              </TouchableOpacity>
 
               <View style={styles.navTitleBlock}>
                 <View style={styles.navStatusLine}>
-                  <Text style={styles.navStatusLabel}>Đang dẫn đường</Text>
+                  <Text style={styles.navStatusLabel}>
+                    {activeRoute.approximate ? 'Tuyến ước tính · Chưa có đường đi thực tế' : 'Đang dẫn đường'}
+                  </Text>
                   <View style={styles.timerBadge}>
                     {(activeRoute.travelMode || travelMode) === 'walking' ? (
                       <Footprints size={11} color={COLORS.ink} />
@@ -4942,12 +5134,9 @@ export const MapExplorer: React.FC<MapExplorerProps> = React.memo(({
                   {activeRoute.targetName}
                 </Text>
 
-                <Text style={styles.navSubMetrics}>
-                  {formatDistance(activeRoute.totalDistanceMeters)} · ~
-                  {formatTravelDuration(
-                    activeRoute.estimatedDurationSeconds,
-                    activeRoute.travelMode || travelMode
-                  )}
+                <Text style={styles.navSubMetrics} accessibilityLiveRegion="polite">
+                  {tripLabel(activeRoute.totalDistanceMeters, activeRoute.estimatedDurationSeconds,
+                    activeRoute.travelMode || travelMode, !!activeRoute.approximate, selectedLanguage)}
                 </Text>
               </View>
 

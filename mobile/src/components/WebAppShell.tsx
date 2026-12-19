@@ -47,7 +47,7 @@ import {
 import { AuthSessionState } from '../services/authService';
 import { WeatherSnapshot } from '../services/weatherService';
 import { normalizeVietnamese } from '../utils/geoUtils';
-import { formatSmartTravelLabel } from '../utils/travelTimeUtils';
+import { TripText } from './TripText';
 import { COLORS, SPACING } from '../theme';
 
 export type WebShellRoute = 'home' | 'explore' | 'map' | 'journey' | 'ranking';
@@ -696,7 +696,7 @@ export const WebAppShell: React.FC<WebAppShellProps> = ({
                                 {site.city}
                               </Text>
                               <Text style={styles.cardDistText} numberOfLines={1}>
-                                {formatSmartTravelLabel(distanceMeters).fullLabel}
+                                <TripText place={site} />
                               </Text>
                             </View>
 
@@ -807,7 +807,7 @@ export const WebAppShell: React.FC<WebAppShellProps> = ({
                             {restaurant.priceRange}
                           </Text>
                           <Text style={styles.cardDistText} numberOfLines={1}>
-                            {formatDistanceLabel(distanceMeters)}
+                            <TripText place={restaurant} />
                           </Text>
                         </View>
 
