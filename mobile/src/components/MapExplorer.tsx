@@ -2029,28 +2029,28 @@ function buildExplorerMapHtml(
           }
 
           if (!map.getSource('shg-route')) {
-            var routeOuterColor = '#0E4D39';
-            var routeCoreColor = '#20A478';
+            var routeOuterColor = '#1E3A8A';
+            var routeCoreColor = '#2563EB';
             var routeAccentColor = '#FFFFFF';
 
             map.addSource('shg-route', {
               type: 'geojson',
               data: { type: 'FeatureCollection', features: [] }
             });
-            // Soft outer Emerald halo so route separates crisply from roads & 3D buildings
+            // Soft outer Royal Blue halo so route separates crisply from green/amber/red traffic & 3D buildings
             map.addLayer(Object.assign({
               id: 'shg-route-halo',
               type: 'line',
               source: 'shg-route',
               layout: { 'line-join': 'round', 'line-cap': 'round' },
               paint: {
-                'line-color': 'rgba(22, 110, 83, 0.26)',
+                'line-color': 'rgba(37, 99, 235, 0.28)',
                 'line-width': ['interpolate', ['linear'], ['zoom'], 9, 13, 14, 17, 18, 22],
                 'line-blur': 3,
                 'line-opacity': 0.92
               }
             }, topSlotProps));
-            // Crisp Deep Emerald outer casing (#0E4D39)
+            // Crisp Deep Cobalt outer casing (#1E3A8A)
             map.addLayer(Object.assign({
               id: 'shg-route-casing',
               type: 'line',
@@ -2062,7 +2062,7 @@ function buildExplorerMapHtml(
                 'line-opacity': 0.98
               }
             }, topSlotProps));
-            // Luminous Heritage Emerald core (#20A478)
+            // Crisp Navigation Royal Blue core (#2563EB — distinct from green/amber/red live traffic)
             map.addLayer(Object.assign({
               id: 'shg-route-core',
               type: 'line',
@@ -2651,14 +2651,14 @@ function buildExplorerMapHtml(
             }]
           });
 
-          // Tinh chỉnh nét tuyến kép Ngọc lục bảo đậm (#0E4D39) + Ngọc sáng (#20A478) nổi bật trên mọi nền bản đồ
+          // Tuyến dẫn đường Xanh lam đậm (#1E3A8A) + Xanh dương chuẩn điều hướng (#2563EB) tách biệt hoàn toàn với lớp giao thông Xanh lá/Vàng/Đỏ
           try {
             var mode = route.travelMode || 'walking';
             if (map.getLayer('shg-route-core')) {
-              map.setPaintProperty('shg-route-core', 'line-color', '#20A478');
+              map.setPaintProperty('shg-route-core', 'line-color', '#2563EB');
             }
             if (map.getLayer('shg-route-casing')) {
-              map.setPaintProperty('shg-route-casing', 'line-color', '#0E4D39');
+              map.setPaintProperty('shg-route-casing', 'line-color', '#1E3A8A');
             }
             if (map.getLayer('shg-route-dashes')) {
               map.setPaintProperty(
@@ -3720,8 +3720,8 @@ function buildExplorerMapHtml(
             following = false;
             routeLayer.clearLayers();
             if (next && next.coordinates.length > 1) {
-              L.polyline(next.coordinates, { color: '#0E4D39', weight: 9, interactive: false }).addTo(routeLayer);
-              L.polyline(next.coordinates, { color: '#20A478', weight: 5, interactive: false }).addTo(routeLayer);
+              L.polyline(next.coordinates, { color: '#1E3A8A', weight: 9, interactive: false }).addTo(routeLayer);
+              L.polyline(next.coordinates, { color: '#2563EB', weight: 5, interactive: false }).addTo(routeLayer);
               var destinationSite = usePhotos(tile) && next.destinationSite;
               L.marker(next.destination, {
                 interactive: false,
