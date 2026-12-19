@@ -9,6 +9,7 @@ import {
   parseHhmmToMinutes,
   reorderDayTimeline,
   resolveSmartDefaultSchedule,
+  validateTimelineOpeningWindows,
 } from '../utils/itineraryScheduleUtils';
 import { ItineraryDay } from '../types/itinerary';
 
@@ -128,5 +129,19 @@ describe('ItinerarySchedulePickers helpers & zone-tag compatibility', () => {
     expect(reordered.timeline[1].order).toBe(2);
     expect(reordered.timeline[1].travelFromPrevMeters).toBeGreaterThan(0);
     expect(reordered.timeline[1].travelFromPrevMinutes).toBeGreaterThan(0);
+
+    // Locked checked-in stop cannot be moved
+    const lockedAttempt = reorderDayTimeline(day, 0, 1, 'walking', {
+      lockedCompletedSiteIds: new Set(['a']),
+    });
+    expect(lockedAttempt.timeline[0].siteId).toBe('a');
+
+    // Opening-window validation catches stops scheduled past closing time
+    const conflicts = validateTimelineOpeningWindows(reordered, {
+      a: '07:30 - 09:30',
+      b: '08:00 - 17:00',
+    });
+    expect(conflicts.length).toBe(1);
+    expect(conflicts[0].siteId).toBe('a');
   });
 });

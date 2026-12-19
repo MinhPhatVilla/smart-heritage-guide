@@ -613,6 +613,141 @@ def _restaurant_to_out(rest: Any, distance_m: Optional[float] = None) -> Restaur
     )
 
 
+def compute_adaptive_user_weights(
+    *,
+    indoor_mode: bool,
+    visited_count: int = 0,
+    preferred_count: int = 0,
+    avg_journey_distance_m: Optional[float] = None,
+) -> dict[str, float]:
+    """Compute per-user adaptive convex weights w^(u)(C) strictly summing to 1.00.
+
+    - Cold-start users stay on the balanced Normal / Rain baseline.
+    - Experienced explorers (visited_count >= 3) shift weight toward learned similarity & novelty.
+    - Long-range travelers (avg_journey_distance_m >= 5000m) relax distance decay in favor of
+      prestige/rating & taste alignment.
+    """
+    if indoor_mode:
+        w = {
+            "dist": RAIN_WEIGHT_DISTANCE,
+            "nov": RAIN_WEIGHT_NOVELTY,
+            "sim": RAIN_WEIGHT_SIMILARITY,
+            "rat": RAIN_WEIGHT_RATING,
+            "sta": RAIN_WEIGHT_STATUS,
+            "wea": RAIN_WEIGHT_WEATHER,
+        }
+    else:
+        w = {
+            "dist": WEIGHT_DISTANCE,
+            "nov": WEIGHT_NOVELTY,
+            "sim": WEIGHT_SIMILARITY,
+            "rat": WEIGHT_RATING,
+            "sta": WEIGHT_STATUS,
+            "wea": WEIGHT_WEATHER,
+        }
+
+    # Experienced explorer adaptation: lean more on learned taste & novelty
+    if visited_count >= 3:
+        boost = min(0.05, 0.015 * (visited_count - 1))
+        w["sim"] += boost
+        w["nov"] += boost * 0.4
+        w["dist"] = max(0.08, w["dist"] - boost * 0.8)
+        w["rat"] = max(0.06, w["rat"] - boost * 0.6)
+    elif preferred_count >= 2:
+        w["sim"] += 0.03
+        w["dist"] = max(0.10, w["dist"] - 0.03)
+
+    # Long-range traveler adaptation: willing to travel farther for higher-rated landmarks
+    if avg_journey_distance_m is not None and avg_journey_distance_m >= 5000.0:
+        shift = min(0.06, (avg_journey_distance_m - 4000.0) / 100000.0 + 0.03)
+        w["dist"] = max(0.08, w["dist"] - shift)
+        w["rat"] += shift * 0.6
+        w["sim"] += shift * 0.4
+
+    # Re-normalize strictly to convex combination sum = 1.0
+    total = sum(w.values())
+    if total > 0:
+        w = {k: round(v / total, 4) for k, v in w.items()}
+    return w
+
+
+def _compute_site_hazard_penalty(
+    lat: float,
+    lng: float,
+    active_hazards: Optional[Sequence[dict[str, Any]]] = None,
+) -> tuple[float, Optional[str]]:
+    """Return `(multiplier in (0, 1], hazard_title_if_hit)` if site sits inside an active hazard."""
+    if not active_hazards:
+        return 1.0, None
+    worst_mult = 1.0
+    worst_title: Optional[str] = None
+    for hz in active_hazards:
+        if not hz.get("active", True):
+            continue
+        clat = hz.get("center_lat", hz.get("centerLat"))
+        clng = hz.get("center_lng", hz.get("centerLng"))
+        radius = float(hz.get("radius_meters", hz.get("radiusMeters", 600)) or 600)
+        if clat is None or clng is None:
+            continue
+        dist = haversine_meters(lat, lng, float(clat), float(clng))
+        if dist <= radius:
+            htype = str(hz.get("hazard_type", hz.get("hazardType", ""))).lower()
+            sev = str(hz.get("severity", "medium")).lower()
+            if htype in ("flood", "storm", "road_closure"):
+                mult = 0.25 if sev in ("high", "critical") else (0.55 if sev == "medium" else 0.80)
+            elif htype == "heavy_traffic":
+                mult = 0.72 if sev in ("high", "critical") else 0.88
+            else:
+                mult = 0.85
+            if mult < worst_mult:
+                worst_mult = mult
+                worst_title = str(hz.get("title") or htype)
+    return worst_mult, worst_title
+
+
+def mmr_rerank_sites(
+    scored_items: Sequence[RecommendedSiteItem],
+    *,
+    max_results: int,
+    lambda_rel: float = 0.78,
+) -> list[RecommendedSiteItem]:
+    """Maximal Marginal Relevance (MMR) diversity re-ranking for Top-K heritage sites.
+
+    Balances individual relevance S(i) against inter-item redundancy (same category,
+    same district, and tight spatial proximity) while always keeping #1 untouched.
+    """
+    if len(scored_items) <= 2 or max_results <= 1:
+        return list(scored_items[:max_results])
+
+    lam = max(0.5, min(1.0, float(lambda_rel)))
+    pool = list(scored_items[: max(max_results * 3, 18)])
+    selected: list[RecommendedSiteItem] = [pool.pop(0)]
+
+    while pool and len(selected) < max_results:
+        best_idx = 0
+        best_mmr = -1e9
+        for idx, cand in enumerate(pool):
+            max_sim = 0.0
+            for prev in selected:
+                same_cat = 1.0 if cand.category == prev.category else 0.0
+                same_dist = (
+                    1.0
+                    if cand.district and prev.district and cand.district == prev.district
+                    else 0.0
+                )
+                d_m = haversine_meters(cand.lat, cand.lng, prev.lat, prev.lng)
+                spatial_sim = math.exp(-d_m / 500.0)
+                sim = 0.60 * same_cat + 0.25 * same_dist + 0.15 * spatial_sim
+                if sim > max_sim:
+                    max_sim = sim
+            mmr_score = lam * cand.score - (1.0 - lam) * max_sim
+            if mmr_score > best_mmr:
+                best_mmr = mmr_score
+                best_idx = idx
+        selected.append(pool.pop(best_idx))
+    return selected
+
+
 def score_heritage_site(
     site: Any,
     *,
@@ -625,6 +760,8 @@ def score_heritage_site(
     nearest_restaurant: Optional[RestaurantOut] = None,
     user_profile: Optional[dict[str, Any]] = None,
     weather_context: Optional[WeatherContextDTO] = None,
+    adaptive_weights: Optional[dict[str, float]] = None,
+    active_hazards: Optional[Sequence[dict[str, Any]]] = None,
 ) -> RecommendedSiteItem:
     """Compute explainable 6-factor context-aware score S(i) in [0, 1] for a single heritage site."""
     # 1. Distance decay S_dist = exp(-d / R)
@@ -677,25 +814,25 @@ def score_heritage_site(
     venue_type = classify_site_venue_type(site)
     s_weather, _, indoor_mode = _compute_weather_score(venue_type, weather_context)
 
-    if indoor_mode:
-        total_score = (
-            RAIN_WEIGHT_DISTANCE * s_dist
-            + RAIN_WEIGHT_NOVELTY * s_novelty
-            + RAIN_WEIGHT_SIMILARITY * s_similarity
-            + RAIN_WEIGHT_RATING * s_rating
-            + RAIN_WEIGHT_STATUS * s_status
-            + RAIN_WEIGHT_WEATHER * s_weather
-        )
-    else:
-        total_score = (
-            WEIGHT_DISTANCE * s_dist
-            + WEIGHT_NOVELTY * s_novelty
-            + WEIGHT_SIMILARITY * s_similarity
-            + WEIGHT_RATING * s_rating
-            + WEIGHT_STATUS * s_status
-            + WEIGHT_WEATHER * s_weather
-        )
-    total_score = round(max(0.0, min(1.0, total_score)), 4)
+    w = adaptive_weights or compute_adaptive_user_weights(
+        indoor_mode=indoor_mode,
+        visited_count=len(visited_site_ids),
+        preferred_count=len(preferred_categories),
+    )
+    total_score = (
+        w["dist"] * s_dist
+        + w["nov"] * s_novelty
+        + w["sim"] * s_similarity
+        + w["rat"] * s_rating
+        + w["sta"] * s_status
+        + w["wea"] * s_weather
+    )
+    hazard_mult, hazard_title = _compute_site_hazard_penalty(
+        float(getattr(site, "lat")),
+        float(getattr(site, "lng")),
+        active_hazards,
+    )
+    total_score = round(max(0.0, min(1.0, total_score * hazard_mult)), 4)
 
     walk_minutes = estimate_walking_minutes(safe_dist)
     reasons = _build_site_reasons(
@@ -711,6 +848,13 @@ def score_heritage_site(
         is_open=is_open,
         language=language,
     )
+    if hazard_title and hazard_mult < 1.0:
+        warn_text = (
+            f"Cảnh báo khu vực: {hazard_title} (đã hạ điểm ưu tiên an toàn)"
+            if language == "vi"
+            else f"Area alert: {hazard_title} (safety-penalized)"
+        )
+        reasons = [warn_text, *reasons][:4]
 
     return RecommendedSiteItem(
         site_id=str(getattr(site, "id")),
@@ -756,6 +900,9 @@ def rank_heritage_sites(
     radius_m: Optional[float] = None,
     postgis_distances: Optional[dict[str, float]] = None,
     weather_context: Optional[WeatherContextDTO] = None,
+    active_hazards: Optional[Sequence[dict[str, Any]]] = None,
+    avg_journey_distance_m: Optional[float] = None,
+    use_mmr_diversity: bool = True,
 ) -> RecommendationResponse:
     """Pure-Python 6-factor ranking & explanation pipeline operating over loaded sites & restaurants."""
     if current_hour is None:
@@ -780,6 +927,17 @@ def rank_heritage_sites(
         lng=lng,
         radius_m=radius_m,
         postgis_distances=postgis_distances,
+    )
+
+    severity = _resolve_weather_severity(weather_context)
+    indoor_mode_global = severity in ("rain_caution", "severe_storm") or bool(
+        weather_context and weather_context.indoor_preferred
+    )
+    adaptive_w = compute_adaptive_user_weights(
+        indoor_mode=indoor_mode_global,
+        visited_count=len(visited_set),
+        preferred_count=len(pref_set),
+        avg_journey_distance_m=avg_journey_distance_m,
     )
 
     scored_items: list[RecommendedSiteItem] = []
@@ -809,11 +967,17 @@ def rank_heritage_sites(
             nearest_restaurant=nearest_rest_out,
             user_profile=user_profile,
             weather_context=weather_context,
+            adaptive_weights=adaptive_w,
+            active_hazards=active_hazards,
         )
         scored_items.append(item)
 
     scored_items.sort(key=lambda x: (-x.score, x.distance_meters))
-    top_items = scored_items[:max_results]
+    top_items = (
+        mmr_rerank_sites(scored_items, max_results=max_results, lambda_rel=0.78)
+        if use_mmr_diversity
+        else scored_items[:max_results]
+    )
 
     top_site_ids = {item.site_id for item in top_items}
     candidate_rests: list[tuple[float, RestaurantOut]] = []
@@ -1489,6 +1653,38 @@ async def get_recommendations(
     )
     postgis_dists = await query_site_distances_postgis(db, req.lat, req.lng, req.radius_m)
 
+    # Load user's mean walking journey distance for adaptive weight relaxation (long-range explorers)
+    avg_journey_distance_m: Optional[float] = None
+    if user is not None:
+        dist_rows = (
+            await db.execute(
+                select(VisitedJourney.walking_distance_meters).where(
+                    VisitedJourney.user_id == user.id,
+                    VisitedJourney.walking_distance_meters > 0,
+                )
+            )
+        ).scalars().all()
+        if dist_rows:
+            avg_journey_distance_m = sum(float(d) for d in dist_rows) / len(dist_rows)
+
+    # Load cached/DB active hazards (non-blocking, live_sync=False) for real-time safety penalty
+    active_hazards: list[dict[str, Any]] = []
+    try:
+        from app.services.map_hazards_service import list_active_hazards
+
+        weather_cond = None
+        if req.weather_context is not None:
+            cond = (req.weather_context.condition_kind or "").lower()
+            if cond in ("rain", "storm"):
+                weather_cond = cond
+        active_hazards, _, _ = await list_active_hazards(
+            db,
+            weather_condition=weather_cond,
+            live_sync=False,
+        )
+    except Exception:
+        active_hazards = []
+
     return rank_heritage_sites(
         sites,
         restaurants,
@@ -1502,6 +1698,9 @@ async def get_recommendations(
         radius_m=req.radius_m,
         postgis_distances=postgis_dists,
         weather_context=req.weather_context,
+        active_hazards=active_hazards,
+        avg_journey_distance_m=avg_journey_distance_m,
+        use_mmr_diversity=True,
     )
 
 
