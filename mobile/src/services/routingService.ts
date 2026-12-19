@@ -16,7 +16,7 @@ const FOSSGIS_FOOT_URL = 'https://routing.openstreetmap.de/routed-foot/route/v1/
 const FOSSGIS_CAR_URL = 'https://routing.openstreetmap.de/routed-car/route/v1/driving';
 const GOONG_DIRECTION_URL = 'https://rsapi.goong.io/v2/direction';
 const DEFAULT_BACKEND_URL = 'http://localhost:8000';
-const BACKEND_PROXY_TIMEOUT_MS = 2500;
+const BACKEND_PROXY_TIMEOUT_MS = 4500;
 const REQUEST_TIMEOUT_MS = 6000;
 
 const MODE_VERB_VI: Record<TravelMode, string> = {
@@ -313,8 +313,10 @@ interface BackendWalkingRouteResponse {
   total_distance_meters?: number;
   estimated_duration_seconds?: number;
   steps?: BackendRouteStepDTO[];
-  provider?: 'osrm' | 'goong' | 'fallback';
+  provider?: 'tomtom' | 'osrm' | 'goong' | 'fallback';
   cached?: boolean;
+  traffic_delay_seconds?: number;
+  traffic_length_meters?: number;
 }
 
 function getBackendProxyBaseUrl(): string {
@@ -401,6 +403,9 @@ async function fetchFromBackendProxy(
       estimatedDurationSeconds: Math.round(data.estimated_duration_seconds || 0),
       steps,
       travelMode,
+      provider: data.provider,
+      trafficDelaySeconds: Math.max(0, Math.round(data.traffic_delay_seconds ?? 0)),
+      trafficLengthMeters: Math.max(0, Math.round(data.traffic_length_meters ?? 0)),
     };
   } catch {
     return null;

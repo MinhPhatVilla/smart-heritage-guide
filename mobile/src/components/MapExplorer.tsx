@@ -5514,6 +5514,9 @@ export const MapExplorer: React.FC<MapExplorerProps> = React.memo(({
                 <Text style={styles.navSubMetrics} accessibilityLiveRegion="polite">
                   {tripLabel(activeRoute.totalDistanceMeters, activeRoute.estimatedDurationSeconds,
                     activeRoute.travelMode || travelMode, !!activeRoute.approximate, selectedLanguage)}
+                  {(activeRoute.trafficDelaySeconds || 0) >= 60
+                    ? ` · +${Math.round((activeRoute.trafficDelaySeconds || 0) / 60)} phút do kẹt xe`
+                    : ''}
                 </Text>
               </View>
 

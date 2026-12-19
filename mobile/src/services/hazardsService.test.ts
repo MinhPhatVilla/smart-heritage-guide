@@ -27,10 +27,17 @@ describe('hazardsService — 3-Tier Map Flood/Traffic/Storm Detection', () => {
     });
     expect(preview.length).toBe(CANONICAL_FLOOD_PRONE_ZONES.length);
 
-    const rain = buildWeatherAutoHazards({
+    const moderateRain = buildWeatherAutoHazards({
       weatherCondition: 'rain',
       rainMm: 8,
       precipitationProb: 85,
+    });
+    expect(moderateRain.length).toBe(0);
+
+    const rain = buildWeatherAutoHazards({
+      weatherCondition: 'rain',
+      rainMm: 14,
+      precipitationProb: 90,
     });
     expect(rain.length).toBe(CANONICAL_FLOOD_PRONE_ZONES.length);
     expect(rain.every((h) => h.verified && h.severity === 'medium')).toBe(true);

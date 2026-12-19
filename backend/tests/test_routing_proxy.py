@@ -96,7 +96,10 @@ async def test_osrm_success_caches_route_and_serves_second_call_from_cache(
     )
 
     mock_osrm = AsyncMock(return_value=fake_osrm)
-    with patch("app.services.routing_service.fetch_from_osrm", mock_osrm):
+    with (
+        patch("app.services.routing_service.fetch_from_tomtom", AsyncMock(return_value=None)),
+        patch("app.services.routing_service.fetch_from_osrm", mock_osrm),
+    ):
         first = await get_walking_route(async_db, req)
         assert first.provider == "osrm"
         assert first.cached is False
@@ -138,6 +141,7 @@ async def test_goong_fallback_when_osrm_fails_is_cached(async_db: AsyncSession) 
     )
 
     with (
+        patch("app.services.routing_service.fetch_from_tomtom", AsyncMock(return_value=None)),
         patch("app.services.routing_service.fetch_from_osrm", AsyncMock(return_value=None)),
         patch("app.services.routing_service.fetch_from_goong", AsyncMock(return_value=fake_goong)),
     ):
@@ -162,6 +166,7 @@ async def test_offline_fallback_is_not_cached(async_db: AsyncSession) -> None:
     )
 
     with (
+        patch("app.services.routing_service.fetch_from_tomtom", AsyncMock(return_value=None)),
         patch("app.services.routing_service.fetch_from_osrm", AsyncMock(return_value=None)),
         patch("app.services.routing_service.fetch_from_goong", AsyncMock(return_value=None)),
     ):
@@ -212,10 +217,69 @@ async def test_expired_cache_entry_is_refreshed(async_db: AsyncSession) -> None:
         "steps": [],
         "provider": "osrm",
     }
-    with patch("app.services.routing_service.fetch_from_osrm", AsyncMock(return_value=refreshed_osrm)):
+    with (
+        patch("app.services.routing_service.fetch_from_tomtom", AsyncMock(return_value=None)),
+        patch("app.services.routing_service.fetch_from_osrm", AsyncMock(return_value=refreshed_osrm)),
+    ):
         res = await get_walking_route(async_db, req)
         assert res.cached is False
         assert res.total_distance_meters == 710.0
+
+
+@pytest.mark.asyncio
+async def test_tomtom_primary_returns_traffic_delay_and_caches_short_ttl(
+    async_db: AsyncSession,
+) -> None:
+    fake_tomtom: dict[str, Any] = {
+        "coordinates": [[10.7769, 106.7009], [10.7784, 106.6999], [10.7798, 106.6990]],
+        "total_distance_meters": 1740.0,
+        "estimated_duration_seconds": 535.0,
+        "traffic_delay_seconds": 196,
+        "traffic_length_meters": 284,
+        "steps": [
+            {
+                "instruction": "Đi theo đường Lê Duẩn",
+                "distance_meters": 1740.0,
+                "duration_seconds": 535.0,
+                "maneuver_type": "depart",
+            },
+            {
+                "instruction": "Đến nơi: Nhà Thờ Đức Bà",
+                "distance_meters": 0.0,
+                "duration_seconds": 0.0,
+                "maneuver_type": "arrive",
+            },
+        ],
+        "provider": "tomtom",
+    }
+    req = WalkingRouteRequest(
+        origin_lat=10.7769,
+        origin_lng=106.7009,
+        dest_lat=10.7798,
+        dest_lng=106.6990,
+        target_id="notre-dame-saigon",
+        target_name="Nhà Thờ Đức Bà",
+        travel_mode="motorbike",
+    )
+    mock_tomtom = AsyncMock(return_value=fake_tomtom)
+    mock_osrm = AsyncMock(return_value=None)
+    with (
+        patch("app.services.routing_service.fetch_from_tomtom", mock_tomtom),
+        patch("app.services.routing_service.fetch_from_osrm", mock_osrm),
+    ):
+        first = await get_walking_route(async_db, req)
+        assert first.provider == "tomtom"
+        assert first.cached is False
+        assert first.traffic_delay_seconds == 196
+        assert first.traffic_length_meters == 284
+        assert mock_tomtom.await_count == 1
+        assert mock_osrm.await_count == 0
+
+        second = await get_walking_route(async_db, req)
+        assert second.provider == "tomtom"
+        assert second.cached is True
+        assert second.traffic_delay_seconds == 196
+        assert mock_tomtom.await_count == 1
 
 
 def test_multimodal_cache_keys_and_fallback_durations() -> None:

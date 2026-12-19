@@ -500,9 +500,11 @@ class WalkingRouteResponse(BaseModel):
     total_distance_meters: float
     estimated_duration_seconds: float
     steps: list[RouteStepDTO]
-    provider: Literal["osrm", "goong", "fallback"]
+    provider: Literal["tomtom", "osrm", "goong", "fallback"]
     cached: bool = False
     travel_mode: TravelMode = "walking"
+    traffic_delay_seconds: int = 0
+    traffic_length_meters: int = 0
 
 
 GeocodeMatchQuality = Literal["exact", "street", "place", "area"]
