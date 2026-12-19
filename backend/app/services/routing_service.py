@@ -96,6 +96,31 @@ def _maneuver_from_modifier(modifier: str) -> str:
     return "straight"
 
 
+def _anchor_route_endpoints(
+    coordinates: list[list[float]],
+    origin_lat: float,
+    origin_lng: float,
+    dest_lat: float,
+    dest_lng: float,
+) -> tuple[list[list[float]], float]:
+    """Ensure polyline starts at exact origin and reaches exact destination (closing OSRM road-snap gaps <= 500m)."""
+    if not coordinates:
+        return [[origin_lat, origin_lng], [dest_lat, dest_lng]], 0.0
+    anchored = [list(pt) for pt in coordinates]
+    extra_meters = 0.0
+    start_gap = haversine_meters(origin_lat, origin_lng, anchored[0][0], anchored[0][1])
+    if 3.0 < start_gap <= 500.0:
+        anchored.insert(0, [float(origin_lat), float(origin_lng)])
+        if start_gap > 10.0:
+            extra_meters += start_gap
+    end_gap = haversine_meters(anchored[-1][0], anchored[-1][1], dest_lat, dest_lng)
+    if 3.0 < end_gap <= 500.0:
+        anchored.append([float(dest_lat), float(dest_lng)])
+        if end_gap > 10.0:
+            extra_meters += end_gap
+    return anchored, extra_meters
+
+
 def _is_not_expired(expires_at: datetime, now_utc: datetime) -> bool:
     if expires_at.tzinfo is None:
         expires_at = expires_at.replace(tzinfo=timezone.utc)
@@ -363,14 +388,21 @@ async def get_walking_route(
     if cached_row is not None and _is_not_expired(cached_row.expires_at, now_utc):
         payload = cached_row.route_payload or {}
         steps = [RouteStepDTO(**s) for s in (payload.get("steps") or [])]
+        anchored_coords, extra_m = _anchor_route_endpoints(
+            payload.get("coordinates") or [],
+            request.origin_lat,
+            request.origin_lng,
+            request.dest_lat,
+            request.dest_lng,
+        )
         return WalkingRouteResponse(
             origin=[request.origin_lat, request.origin_lng],
             destination=[request.dest_lat, request.dest_lng],
             target_id=request.target_id,
             target_name=request.target_name,
             target_type=request.target_type,
-            coordinates=payload.get("coordinates") or [],
-            total_distance_meters=float(payload.get("total_distance_meters") or 0.0),
+            coordinates=anchored_coords,
+            total_distance_meters=float(round((payload.get("total_distance_meters") or 0.0) + extra_m)),
             estimated_duration_seconds=float(payload.get("estimated_duration_seconds") or 0.0),
             steps=steps,
             provider=cached_row.provider if cached_row.provider in ("osrm", "goong", "fallback") else "osrm",
@@ -405,6 +437,17 @@ async def get_walking_route(
             request.target_name,
             travel_mode=travel_mode,
         )
+
+    anchored_coords, extra_m = _anchor_route_endpoints(
+        route_data["coordinates"],
+        request.origin_lat,
+        request.origin_lng,
+        request.dest_lat,
+        request.dest_lng,
+    )
+    route_data["coordinates"] = anchored_coords
+    if extra_m > 0:
+        route_data["total_distance_meters"] = float(round(route_data["total_distance_meters"] + extra_m))
 
     provider = route_data["provider"]
     # 3. Cache only non-fallback routes (7-day TTL)

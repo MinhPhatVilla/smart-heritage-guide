@@ -37,14 +37,29 @@ export type ApiResult<T> = ApiSuccess<T> | ApiFailure;
 
 /**
  * Đọc URL Backend từ biến môi trường EXPO_PUBLIC_API_BASE_URL (mặc định http://localhost:8000).
+ * Trên Web chạy tại localhost/127.0.0.1, tự chuyển IP LAN cũ (khi đổi Wi-Fi) về localhost
+ * để Web luôn kết nối ổn định tới Backend DB cục bộ.
  */
 export function getApiBaseUrl(): string {
   const raw =
     typeof process !== 'undefined' && process.env
       ? (process.env.EXPO_PUBLIC_API_BASE_URL || '').trim()
       : '';
-  const base = raw || DEFAULT_API_BASE_URL;
-  return base.replace(/\/+$/, '');
+  let base = (raw || DEFAULT_API_BASE_URL).replace(/\/+$/, '');
+  try {
+    const loc = (globalThis as { location?: { hostname?: string } }).location;
+    if (loc && (loc.hostname === 'localhost' || loc.hostname === '127.0.0.1')) {
+      const m = base.match(
+        /^https?:\/\/(10\.\d+\.\d+\.\d+|172\.(?:1[6-9]|2\d|3[01])\.\d+\.\d+|192\.168\.\d+\.\d+)(:\d+)?$/
+      );
+      if (m) {
+        base = `http://${loc.hostname}${m[2] || ':8000'}`;
+      }
+    }
+  } catch {
+    // Ignore non-browser environments
+  }
+  return base;
 }
 
 /**

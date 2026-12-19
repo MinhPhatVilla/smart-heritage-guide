@@ -4,6 +4,8 @@ import { Animated, PanResponder, Platform, type ViewStyle } from 'react-native';
 export interface SheetDragGestureOptions {
   /** Bật/tắt cử chỉ kéo (ví dụ tắt ở dialog Desktop) */
   enabled?: boolean;
+  onDrag?: (dy: number) => void;
+  onSettle?: (dy: number, velocity: number) => void;
   /** Gọi khi người dùng trượt xuống vượt ngưỡng */
   onSwipeDown?: () => void;
   /** Gọi khi người dùng trượt lên vượt ngưỡng */
@@ -95,6 +97,8 @@ export function useSheetDragGesture(options: SheetDragGestureOptions) {
     resetKey,
   } = options;
 
+  const callbacks = useRef(options);
+  callbacks.current = options;
   const translateY = useRef(new Animated.Value(0)).current;
   const restoreWebDragRef = useRef<(() => void) | null>(null);
 
@@ -167,6 +171,10 @@ export function useSheetDragGesture(options: SheetDragGestureOptions) {
           const cfg = latestRef.current;
           if (!cfg.enabled) return;
 
+          if (callbacks.current.onDrag) {
+            callbacks.current.onDrag(g.dy);
+            return;
+          }
           if (g.dy > 0) {
             const next = cfg.allowDragDown
               ? Math.min(280, g.dy)
@@ -191,6 +199,10 @@ export function useSheetDragGesture(options: SheetDragGestureOptions) {
             return;
           }
 
+          if (callbacks.current.onSettle) {
+            callbacks.current.onSettle(g.dy, g.vy);
+            return;
+          }
           // Trượt xuống vượt ngưỡng hoặc vẩy nhanh xuống
           if (
             cfg.allowDragDown &&
@@ -230,6 +242,7 @@ export function useSheetDragGesture(options: SheetDragGestureOptions) {
           springBack();
         },
         onPanResponderTerminate: () => {
+          callbacks.current.onSettle?.(0, 0);
           restoreWebDrag();
           springBack();
         },

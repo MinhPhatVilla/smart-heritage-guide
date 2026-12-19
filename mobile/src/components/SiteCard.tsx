@@ -1,4 +1,5 @@
 import { Text } from './Typography';
+import { TripText } from './TripText';
 import React, { memo, useRef } from 'react';
 import {
   Animated,
@@ -11,10 +12,8 @@ import {
 } from 'react-native';
 import {
   ArrowRight,
-  Bike,
   Camera,
   Check,
-  Footprints,
   Navigation,
   Star,
 } from 'lucide-react-native';
@@ -24,12 +23,7 @@ import {
   SupportedLanguage,
   VisitedSiteRecord,
 } from '../types/heritage';
-import {
-  estimateTravelSeconds,
-  formatDistance,
-  formatTravelDuration,
-  formatWalkingDuration,
-} from '../utils/geoUtils';
+
 import { COLORS, RADII, SERIF_FONT, SHADOWS, SPACING } from '../theme';
 
 export interface SiteCardProps {
@@ -50,7 +44,6 @@ export interface SiteCardProps {
   onOpenPhotoCapture: (site: HeritageSite) => void;
 }
 
-const MOTORBIKE_THRESHOLD_METERS = 3500;
 
 const CATEGORY_VI_LABELS: Record<string, string> = {
   monument: 'DI TÍCH LỊCH SỬ',
@@ -63,8 +56,6 @@ const CATEGORY_VI_LABELS: Record<string, string> = {
 export const SiteCard: React.FC<SiteCardProps> = memo(
   ({
     site,
-    distanceMeters,
-    estimatedWalkingSeconds,
     selectedLanguage,
     visitedRecord,
     isActiveRouteTarget = false,
@@ -138,13 +129,7 @@ export const SiteCard: React.FC<SiteCardProps> = memo(
           : CATEGORY_VI_LABELS[site.category] || 'DI SẢN';
 
     const safeRating = Number.isFinite(site.rating) ? site.rating : 4.7;
-    const useMotorbikeEstimate = distanceMeters > MOTORBIKE_THRESHOLD_METERS;
-    const travelTimeLabel = useMotorbikeEstimate
-      ? `~${formatTravelDuration(
-          estimateTravelSeconds(distanceMeters, 'motorbike'),
-          'motorbike'
-        )}`
-      : `~${formatWalkingDuration(estimatedWalkingSeconds)}`;
+
 
     const shortDistrict = site.district || site.city.split('·')[0].trim();
 
@@ -230,18 +215,7 @@ export const SiteCard: React.FC<SiteCardProps> = memo(
                 {shortDistrict}
               </Text>
               <View style={styles.distanceWrap}>
-                {useMotorbikeEstimate ? (
-                  <Bike size={12} color={COLORS.accentDeep} strokeWidth={2} />
-                ) : (
-                  <Footprints
-                    size={11.5}
-                    color={COLORS.accentDeep}
-                    strokeWidth={2}
-                  />
-                )}
-                <Text style={styles.walkText} numberOfLines={1}>
-                  {travelTimeLabel} · {formatDistance(distanceMeters)}
-                </Text>
+                <Text style={styles.walkText} numberOfLines={1}><TripText place={site} interactive /></Text>
               </View>
             </View>
 

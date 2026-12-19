@@ -9,6 +9,7 @@ describe('routingService - giải mã polyline và chỉ đường đi bộ', ()
 
   afterEach(() => {
     vi.unstubAllGlobals();
+    vi.unstubAllEnvs();
     vi.restoreAllMocks();
     if (originalGoongKey === undefined) {
       delete process.env.EXPO_PUBLIC_GOONG_API_KEY;
@@ -137,6 +138,24 @@ describe('routingService - giải mã polyline và chỉ đường đi bộ', ()
     expect(result.coordinates).toHaveLength(3);
     expect(result.steps[0].instruction).toBe('Đi thẳng Lê Thánh Tôn');
     expect(result.steps[1].maneuverType).toBe('arrive');
+  });
+
+  it.each(['fallback', 'osrm'])('thử lại khi proxy trả tuyến %s thiếu dữ liệu dùng được', async provider => {
+    vi.stubEnv('EXPO_PUBLIC_API_BASE_URL', 'http://localhost:8000');
+    const fetcher = vi.fn()
+      .mockResolvedValueOnce({ ok: true, json: async () => ({
+        provider, total_distance_meters: 500,
+        coordinates: provider === 'fallback' ? [ORIGIN, DESTINATION] : [ORIGIN, ORIGIN],
+      }) })
+      .mockResolvedValueOnce({ ok: true, json: async () => ({ routes: [{
+        distance: 637, duration: 510,
+        geometry: { coordinates: [[106.698, 10.7725], [106.6953, 10.777]] },
+      }] }) });
+    vi.stubGlobal('fetch', fetcher);
+    const result = await fetchWalkingRoute(ORIGIN, DESTINATION, 'Dinh Độc Lập', 'heritage', 'dinh');
+    expect(fetcher).toHaveBeenCalledTimes(2);
+    expect(result.totalDistanceMeters).toBe(637);
+    expect(result.coordinates).toEqual([ORIGIN, DESTINATION]);
   });
 
   it('tạo tuyến nội suy offline khi cả FOSSGIS và Goong đều không khả dụng', async () => {

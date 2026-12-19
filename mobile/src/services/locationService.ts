@@ -128,7 +128,7 @@ export async function getCurrentLocation(options?: {
     }
   }
 
-  const accuracy = options?.accuracy ?? Location.Accuracy.Balanced;
+  const accuracy = options?.accuracy ?? Location.Accuracy.High;
   const timeoutMs = options?.timeoutMs ?? DEFAULT_LOCATION_TIMEOUT_MS;
 
   let timeoutId: ReturnType<typeof setTimeout> | null = null;
@@ -151,7 +151,7 @@ export async function getCurrentLocation(options?: {
   } catch {
     // Dự phòng: lấy tọa độ gần nhất được hệ điều hành lưu tạm
     try {
-      const lastKnown = await Location.getLastKnownPositionAsync();
+      const lastKnown = await Location.getLastKnownPositionAsync({ maxAge: 60000, requiredAccuracy: 100 });
       if (lastKnown) {
         const coords = mapLocationObject(lastKnown);
         return {

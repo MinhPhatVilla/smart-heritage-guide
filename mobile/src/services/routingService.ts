@@ -1,8 +1,7 @@
 import { RouteStep, TravelMode, WalkingRouteResult } from '../types/heritage';
 import {
   calculateDistanceMeters,
-  estimateTravelSeconds,
-  estimateWalkingSeconds,
+  roadSeconds,
 } from '../utils/geoUtils';
 
 /**
@@ -65,6 +64,7 @@ interface GoongDirectionResponse {
     overview_polyline?: { points?: string };
     legs?: Array<{
       distance?: { value?: number };
+      duration?: { value?: number };
       steps?: GoongStep[];
     }>;
   }>;
@@ -125,6 +125,14 @@ function maneuverFromModifier(modifier: string): RouteStep['maneuverType'] {
   return 'straight';
 }
 
+// A single point or invalid lat/lng cannot be drawn as a route by either map engine.
+function usablePath(points: unknown): points is [number, number][] {
+  return Array.isArray(points) && points.length >= 2 &&
+    points.every(p => Array.isArray(p) && Number.isFinite(p[0]) && Math.abs(p[0]) <= 90 &&
+      Number.isFinite(p[1]) && Math.abs(p[1]) <= 180) &&
+    points.some(p => p[0] !== points[0][0] || p[1] !== points[0][1]);
+}
+
 /** 1. FOSSGIS OSRM — profile đi bộ (`foot`) hoặc cơ giới (`driving` cho xe máy/ô tô) */
 async function fetchFromFossgisFoot(
   origin: [number, number],
@@ -139,11 +147,9 @@ async function fetchFromFossgisFoot(
     `${baseUrl}/${lng1},${lat1};${lng2},${lat2}?overview=full&geometries=geojson&steps=true`
   );
   const route = data?.routes?.[0];
-  if (!route?.geometry?.coordinates?.length) return null;
-
-  const coordinates: [number, number][] = route.geometry.coordinates.map(
-    (c: [number, number]) => [c[1], c[0]]
-  );
+  if (!Array.isArray(route?.geometry?.coordinates) || !route.distance || route.distance <= 0) return null;
+  const coordinates = route.geometry.coordinates.map(c => [c?.[1], c?.[0]]);
+  if (!usablePath(coordinates)) return null;
 
   const durationScale = travelMode === 'motorbike' ? 1.08 : 1.0;
   const verb = MODE_VERB_VI[travelMode] || 'đi bộ';
@@ -207,7 +213,7 @@ async function fetchFromGoong(
 
   const encoded = route.overview_polyline?.points;
   const coordinates = encoded ? decodePolyline(encoded) : [];
-  if (coordinates.length < 2) return null;
+  if (!usablePath(coordinates)) return null;
 
   const totalDistanceMeters = Math.round(leg.distance?.value ?? 0);
   if (!totalDistanceMeters) return null;
@@ -215,7 +221,7 @@ async function fetchFromGoong(
   const estimatedDurationSeconds =
     travelMode === 'walking'
       ? Math.round(totalDistanceMeters / 1.25)
-      : estimateTravelSeconds(totalDistanceMeters / 1.3, travelMode);
+      : Math.round(leg.duration?.value || roadSeconds(totalDistanceMeters, travelMode));
 
   const rawSteps: GoongStep[] = leg.steps || [];
   const steps: RouteStep[] = rawSteps.slice(0, 8).map((step, idx, arr) => {
@@ -233,7 +239,7 @@ async function fetchFromGoong(
       durationSeconds:
         travelMode === 'walking'
           ? Math.round(distanceMeters / 1.25)
-          : estimateTravelSeconds(distanceMeters / 1.3, travelMode),
+          : roadSeconds(distanceMeters, travelMode),
       maneuverType,
     };
   });
@@ -258,20 +264,16 @@ export function buildFallbackRoute(
   const [lat2, lng2] = destination;
   const straightDist = calculateDistanceMeters(lat1, lng1, lat2, lng2);
   const factor = travelMode === 'walking' ? 1.25 : 1.3;
-  const totalDistanceMeters = Math.max(50, Math.round(straightDist * factor));
-  const estimatedDurationSeconds =
-    travelMode === 'walking'
-      ? estimateWalkingSeconds(straightDist)
-      : estimateTravelSeconds(straightDist, travelMode);
+  const totalDistanceMeters = Math.round(straightDist * factor);
+  const estimatedDurationSeconds = roadSeconds(totalDistanceMeters, travelMode);
 
   const coordinates: [number, number][] = [];
   const segments = 8;
   for (let i = 0; i <= segments; i++) {
     const t = i / segments;
-    const curveOffset = Math.sin(t * Math.PI) * 0.00045;
     coordinates.push([
-      lat1 + (lat2 - lat1) * t + curveOffset,
-      lng1 + (lng2 - lng1) * t - curveOffset * 0.6,
+      lat1 + (lat2 - lat1) * t,
+      lng1 + (lng2 - lng1) * t,
     ]);
   }
 
@@ -281,6 +283,7 @@ export function buildFallbackRoute(
     totalDistanceMeters,
     estimatedDurationSeconds,
     travelMode,
+    approximate: true,
     steps: [
       {
         instruction: `Di chuyển (${verb}) theo hướng ${targetName} (tuyến nội suy offline)`,
@@ -319,13 +322,26 @@ function getBackendProxyBaseUrl(): string {
     return DEFAULT_BACKEND_URL;
   }
   const explicit = (process.env.EXPO_PUBLIC_API_BASE_URL || '').trim();
-  if (explicit) return explicit.replace(/\/+$/, '');
   // Trong môi trường unit test (Vitest) không cấu hình biến môi trường, bỏ qua proxy
   // để không can thiệp vào các bài test OSRM/Goong trực tiếp.
-  if (process.env.VITEST || process.env.NODE_ENV === 'test') {
+  if (!explicit && (process.env.VITEST || process.env.NODE_ENV === 'test')) {
     return '';
   }
-  return DEFAULT_BACKEND_URL;
+  let base = (explicit || DEFAULT_BACKEND_URL).replace(/\/+$/, '');
+  try {
+    const loc = (globalThis as { location?: { hostname?: string } }).location;
+    if (loc && (loc.hostname === 'localhost' || loc.hostname === '127.0.0.1')) {
+      const m = base.match(
+        /^https?:\/\/(10\.\d+\.\d+\.\d+|172\.(?:1[6-9]|2\d|3[01])\.\d+\.\d+|192\.168\.\d+\.\d+)(:\d+)?$/
+      );
+      if (m) {
+        base = `http://${loc.hostname}${m[2] || ':8000'}`;
+      }
+    }
+  } catch {
+    // Ignore non-browser environments
+  }
+  return base;
 }
 
 /** 0. Backend Routing Proxy (`POST /api/v1/routing/walking`) — ưu tiên khi máy chủ khả dụng */
@@ -365,14 +381,11 @@ async function fetchFromBackendProxy(
     if (!response.ok) return null;
 
     const data = (await response.json()) as BackendWalkingRouteResponse;
-    if (!Array.isArray(data?.coordinates) || data.coordinates.length < 2) {
-      return null;
-    }
-
-    const coordinates: [number, number][] = data.coordinates.map((pt) => [
-      Number(pt[0]),
-      Number(pt[1]),
-    ]);
+    // The proxy can return an estimate when its provider is unavailable.
+    // Try the device's route providers before settling for an offline line.
+    if (data?.provider === 'fallback' || !usablePath(data?.coordinates) ||
+        !data.total_distance_meters || data.total_distance_meters <= 0) return null;
+    const coordinates = data.coordinates;
     const steps: RouteStep[] = (data.steps || []).map((step, idx, arr) => ({
       instruction: step.instruction || `Di chuyển theo hướng ${targetName}`,
       distanceMeters: Math.max(0, Math.round(step.distance_meters ?? 0)),
@@ -384,14 +397,8 @@ async function fetchFromBackendProxy(
 
     return {
       coordinates,
-      totalDistanceMeters: Math.max(
-        50,
-        Math.round(data.total_distance_meters ?? 0)
-      ),
-      estimatedDurationSeconds: Math.max(
-        30,
-        Math.round(data.estimated_duration_seconds ?? 0)
-      ),
+      totalDistanceMeters: Math.round(data.total_distance_meters ?? 0),
+      estimatedDurationSeconds: Math.round(data.estimated_duration_seconds || 0),
       steps,
       travelMode,
     };
@@ -400,6 +407,37 @@ async function fetchFromBackendProxy(
   } finally {
     clearTimeout(timeoutId);
   }
+}
+
+function anchorRouteEndpoints(
+  coordinates: [number, number][],
+  origin: [number, number],
+  destination: [number, number]
+): [number, number][] {
+  if (!coordinates.length) {
+    return [origin, destination];
+  }
+  const anchored: [number, number][] = coordinates.map((pt) => [pt[0], pt[1]]);
+  const startGap = calculateDistanceMeters(
+    origin[0],
+    origin[1],
+    anchored[0][0],
+    anchored[0][1]
+  );
+  if (startGap > 3 && startGap <= 500) {
+    anchored.unshift([origin[0], origin[1]]);
+  }
+  const last = anchored[anchored.length - 1];
+  const endGap = calculateDistanceMeters(
+    last[0],
+    last[1],
+    destination[0],
+    destination[1]
+  );
+  if (endGap > 3 && endGap <= 500) {
+    anchored.push([destination[0], destination[1]]);
+  }
+  return anchored;
 }
 
 /**
@@ -426,6 +464,12 @@ export async function fetchWalkingRoute(
     (await fetchFromGoong(origin, destination, targetName, travelMode)) ??
     buildFallbackRoute(origin, destination, targetName, travelMode);
 
+  const anchoredCoords = anchorRouteEndpoints(
+    source.coordinates,
+    origin,
+    destination
+  );
+
   return {
     origin,
     destination,
@@ -434,5 +478,8 @@ export async function fetchWalkingRoute(
     targetId,
     travelMode,
     ...source,
+    coordinates: anchoredCoords,
+    estimatedDurationSeconds:
+      source.estimatedDurationSeconds || roadSeconds(source.totalDistanceMeters, travelMode),
   };
 }

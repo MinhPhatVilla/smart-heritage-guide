@@ -1,4 +1,6 @@
 import { Text } from './Typography';
+import { TripText } from './TripText';
+import { ArrowLeft } from 'lucide-react-native';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
@@ -16,7 +18,6 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { WebView } from 'react-native-webview';
 import {
-  Bike,
   Camera,
   Check,
   ChevronDown,
@@ -25,7 +26,6 @@ import {
   Clock,
   ExternalLink,
   Film,
-  Footprints,
   Headphones,
   Map as MapIcon,
   MapPin,
@@ -47,7 +47,6 @@ import {
   VisitedSiteRecord,
 } from '../types/heritage';
 import {
-  estimateTravelSeconds,
   formatDistance,
   getRecommendedRestaurants,
 } from '../utils/geoUtils';
@@ -73,11 +72,13 @@ export interface HeritageDetailModalProps {
   currentUserId?: string | null;
   initialTab?: HeritageDetailTab;
   userLocation: [number, number];
-  distanceMeters: number;
-  estimatedWalkingSeconds: number;
   selectedLanguage: SupportedLanguage;
   onLanguageChange: (lang: SupportedLanguage) => void;
   onClose: () => void;
+  onBack: () => void;
+  onTabChange: (tab: HeritageDetailTab) => void;
+  scrollOffset: React.MutableRefObject<number>;
+
   onStartNavigation: (site: HeritageSite) => void;
   onPreviewRestaurant: (restaurant: NearbyRestaurant, parentSite: HeritageSite) => void;
   onNavigateToRestaurant: (
@@ -418,11 +419,9 @@ export const HeritageDetailModal: React.FC<HeritageDetailModalProps> = ({
   currentUserId,
   initialTab = 'overview',
   userLocation,
-  distanceMeters,
-  estimatedWalkingSeconds,
   selectedLanguage,
   onLanguageChange,
-  onClose,
+  onClose, onBack, onTabChange, scrollOffset,
   onStartNavigation,
   onPreviewRestaurant,
   onNavigateToRestaurant,
@@ -434,7 +433,13 @@ export const HeritageDetailModal: React.FC<HeritageDetailModalProps> = ({
   const isDesktop = Platform.OS === 'web' && width >= 680;
   const copy = DETAIL_COPY[selectedLanguage] || DETAIL_COPY.vi;
 
-  const [activeTab, setActiveTab] = useState<HeritageDetailTab>(initialTab);
+  const activeTab = initialTab;
+  const setActiveTab = (tab: HeritageDetailTab) => {
+    scrollRef.current?.scrollTo({ y: 0, animated: false });
+    onTabChange(tab);
+  };
+  const scrollRef = React.useRef<React.ComponentRef<typeof ScrollView>>(null);
+  const restoreOffset = React.useRef(scrollOffset.current);
   const [minRatingFilter, setMinRatingFilter] = useState<number>(0);
   const [showDiningMap, setShowDiningMap] = useState<boolean>(false);
   const [showIntroDetails, setShowIntroDetails] = useState<boolean>(false);
@@ -471,14 +476,14 @@ export const HeritageDetailModal: React.FC<HeritageDetailModalProps> = ({
   }, [onClose]);
 
   useEffect(() => {
-    setActiveTab(initialTab);
+
     setMinRatingFilter(0);
     setShowDiningMap(false);
     setShowIntroDetails(false);
     setShowAllReviews(false);
     setLightboxMedia(null);
     setPlayingVideoId(null);
-  }, [site.id, initialTab]);
+  }, [site.id]);
 
   useEffect(() => {
     if (!visible) return;
@@ -509,12 +514,12 @@ export const HeritageDetailModal: React.FC<HeritageDetailModalProps> = ({
     const onKeyDown = (e: { key?: string }) => {
       if (e.key === 'Escape') {
         if (lightboxMedia) setLightboxMedia(null);
-        else handleCloseModal();
+        else onBack();
       }
     };
     win.addEventListener('keydown', onKeyDown);
     return () => win.removeEventListener?.('keydown', onKeyDown);
-  }, [visible, lightboxMedia, handleCloseModal]);
+  }, [visible, lightboxMedia, onBack]);
 
   const localized = site.translations?.[selectedLanguage] ||
     site.translations?.vi || {
@@ -571,10 +576,7 @@ export const HeritageDetailModal: React.FC<HeritageDetailModalProps> = ({
     copy.freeEntry
   );
 
-  const travelTimeLabel =
-    distanceMeters > 3500
-      ? copy.formatMinutes(estimateTravelSeconds(distanceMeters, 'motorbike'))
-      : copy.formatMinutes(estimatedWalkingSeconds);
+
 
   const handleOpenExternalVideo = async (url: string) => {
     try {
@@ -659,7 +661,7 @@ export const HeritageDetailModal: React.FC<HeritageDetailModalProps> = ({
     );
   };
 
-  if (!visible) return null;
+  if (!visible && Platform.OS !== 'web') restoreOffset.current = scrollOffset.current;
 
   const visibleReviews = showAllReviews
     ? communityReviews
@@ -674,8 +676,11 @@ export const HeritageDetailModal: React.FC<HeritageDetailModalProps> = ({
           : { paddingTop: Platform.OS === 'web' ? 0 : Math.max(insets.top, 6) },
       ]}
     >
-      {/* Single Clean Header (No duplicate Back button!) */}
+
       <View style={styles.header}>
+        <TouchableOpacity accessibilityLabel="Quay lại" onPress={onBack} style={styles.closeBtn}>
+          <ArrowLeft size={19} color={COLORS.accentDeep} />
+        </TouchableOpacity>
         <View style={styles.headerTitleCol}>
           <Text style={styles.headerTitle} numberOfLines={1}>
             {localized.name}
@@ -723,6 +728,15 @@ export const HeritageDetailModal: React.FC<HeritageDetailModalProps> = ({
 
       {/* Pure White Flat Editorial Scroll Body */}
       <ScrollView
+        ref={scrollRef}
+        onScroll={e => { scrollOffset.current = e.nativeEvent.contentOffset.y; }}
+        scrollEventThrottle={64}
+        onContentSizeChange={() => {
+          if (restoreOffset.current > 0) {
+            scrollRef.current?.scrollTo({ y: restoreOffset.current, animated: false });
+            restoreOffset.current = 0;
+          }
+        }}
         style={styles.scroll}
         contentContainerStyle={styles.scrollContent}
         showsVerticalScrollIndicator={false}
@@ -769,14 +783,7 @@ export const HeritageDetailModal: React.FC<HeritageDetailModalProps> = ({
           <View style={styles.editorialTitleBlock}>
             <Text style={styles.editorialTitle}>{localized.name}</Text>
             <View style={styles.quickFactsRow}>
-              {distanceMeters > 3500 ? (
-                <Bike size={13} color={COLORS.inkMuted} strokeWidth={2} />
-              ) : (
-                <Footprints size={13} color={COLORS.inkMuted} strokeWidth={2} />
-              )}
-              <Text style={styles.quickFactText}>
-                {travelTimeLabel} ({formatDistance(distanceMeters)})
-              </Text>
+              <Text style={styles.quickFactText}><TripText place={site} interactive /></Text>
               {localized.historicalEra ? (
                 <>
                   <Text style={styles.quickFactDot}>·</Text>
@@ -986,7 +993,7 @@ export const HeritageDetailModal: React.FC<HeritageDetailModalProps> = ({
                           style={styles.diningThumb}
                           resizeMode="cover"
                         />
-                        <View style={styles.diningMain}>
+                        <TouchableOpacity style={styles.diningMain} onPress={() => onPreviewRestaurant(res, site)}>
                           <Text style={styles.diningName} numberOfLines={1}>
                             {res.name}
                           </Text>
@@ -999,10 +1006,9 @@ export const HeritageDetailModal: React.FC<HeritageDetailModalProps> = ({
                             <Text style={styles.diningRating}>
                               {(res.rating ?? 4.5).toFixed(1)}
                             </Text>
-                            <Text style={styles.diningMuted}>
+                            <Text style={[styles.diningMuted, { flexShrink: 1 }]}>
                               ({res.reviewCount ?? 0}) ·{' '}
-                              {copy.formatMinutes(res.walkingSeconds)} ·{' '}
-                              {formatDistance(res.distanceMeters)}
+                              <TripText place={res} interactive />
                             </Text>
                           </View>
                           <Text style={styles.diningSub} numberOfLines={1}>
@@ -1015,7 +1021,7 @@ export const HeritageDetailModal: React.FC<HeritageDetailModalProps> = ({
                               {res.specialtyDishes.join(' · ')}
                             </Text>
                           ) : null}
-                        </View>
+                        </TouchableOpacity>
 
                         <TouchableOpacity
                           onPress={() => onNavigateToRestaurant(res, site)}
@@ -1477,7 +1483,7 @@ export const HeritageDetailModal: React.FC<HeritageDetailModalProps> = ({
   );
 
   if (Platform.OS === 'web') {
-    return <View style={styles.webFixedPortal}>{wrappedView}</View>;
+    return <View style={[styles.webFixedPortal, !visible && { display: 'none' }]}>{wrappedView}</View>;
   }
 
   return (
@@ -1485,7 +1491,8 @@ export const HeritageDetailModal: React.FC<HeritageDetailModalProps> = ({
       visible={visible}
       animationType="slide"
       presentationStyle="pageSheet"
-      onRequestClose={handleCloseModal}
+      onRequestClose={onBack}
+      allowSwipeDismissal
     >
       {wrappedView}
     </Modal>

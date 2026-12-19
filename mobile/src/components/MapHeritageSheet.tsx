@@ -1,3 +1,5 @@
+import { TripText } from './TripText';
+import { FlatList, PanResponder, useWindowDimensions } from 'react-native';
 import React, { useState } from 'react';
 import {
   Animated,
@@ -14,7 +16,6 @@ import {
   Check,
   ChevronRight,
   Clock,
-  Footprints,
   Landmark,
   MessageSquareText,
   Navigation,
@@ -24,7 +25,7 @@ import {
 } from 'lucide-react-native';
 import { Text } from './Typography';
 import { AudioGuidePlayer } from './AudioGuidePlayer';
-import type { SiteWithMetrics } from '../utils/mapSearch';
+import type { SiteWithMetrics, RestaurantSelection } from '../utils/mapSearch';
 import { useSheetDragGesture } from '../hooks/useSheetDragGesture';
 import {
   HeritageSite,
@@ -35,16 +36,20 @@ import { formatDistance } from '../utils/geoUtils';
 import { COLORS, RADII, SHADOWS, SPACING } from '../theme';
 
 export interface MapHeritageSheetProps {
+  nearbyState: React.MutableRefObject<{ level: number; offset: number; index: number }>;
+  heading: string;
   topInset: number;
   bottomInset: number;
   isWideWeb: boolean;
   site: HeritageSite | null;
   noResults: boolean;
   siteDistanceMeters?: number;
-  siteWalkingSeconds?: number;
   isVisited?: boolean;
+  isGps: boolean;
   isProximityTriggered?: boolean;
   nearbySites: SiteWithMetrics[];
+  restaurants: RestaurantSelection[];
+  onSelectFood: (item: RestaurantSelection) => void;
   visitedMap: Map<string, VisitedSiteRecord>;
   selectedLanguage: SupportedLanguage;
   onLanguageChange: (lang: SupportedLanguage) => void;
@@ -169,15 +174,14 @@ const HERITAGE_SHEET_COPY: Record<SupportedLanguage, HeritageSheetCopy> = {
 };
 
 export const MapHeritageSheet: React.FC<MapHeritageSheetProps> = ({
-  topInset,
+  topInset, nearbyState, heading,
   bottomInset,
   isWideWeb,
   site,
   siteDistanceMeters = 0,
-  siteWalkingSeconds = 0,
   isVisited = false,
-  isProximityTriggered = false,
-  nearbySites,
+  isGps, isProximityTriggered = false,
+  nearbySites, restaurants, onSelectFood,
   noResults,
   visitedMap,
   selectedLanguage,
@@ -192,40 +196,57 @@ export const MapHeritageSheet: React.FC<MapHeritageSheetProps> = ({
   onOpenGlobalAiChat,
   onSheetHeightChange,
 }) => {
-  const [nearbyExpanded, setNearbyExpanded] = useState<boolean>(false);
   const copy = HERITAGE_SHEET_COPY[selectedLanguage] || HERITAGE_SHEET_COPY.vi;
-
-  const closestItem = nearbySites[0] || null;
-
-  // Mode 1 Drag Gesture: Swipe Up -> expand Top 5 (or open nearest site); Swipe Down -> collapse Top 5
+  const { height } = useWindowDimensions();
+  const [index, setIndex] = useState(nearbyState.current.index);
+  const [visibleRows, setVisibleRows] = useState(() => new Set([0, 1, 2]));
+  const viewability = React.useRef({ minimumViewTime: 200, itemVisiblePercentThreshold: 25 }).current;
+  const onRowsChanged = React.useCallback(({ viewableItems }: { viewableItems: { index?: number | null }[] }) => {
+    setVisibleRows(new Set(viewableItems.map(row => row.index ?? -1)));
+  }, []);
+  const items: (SiteWithMetrics | RestaurantSelection)[] = React.useMemo(() => {
+    if (nearbySites.length === 0) return restaurants;
+    if (restaurants.length === 0) return nearbySites;
+    return [...nearbySites, ...restaurants];
+  }, [nearbySites, restaurants]);
+  const closestItem = items[index] || items[0];
+  const select = (item: typeof closestItem) =>
+    'site' in item ? onSelectSite(item.site) : onSelectFood(item);
+  const nameOf = (item: typeof closestItem) => 'site' in item
+    ? (item.site.translations[selectedLanguage] || item.site.translations.vi).name : item.restaurant.name;
+  const imageOf = (item: typeof closestItem) => 'site' in item ? item.site.coverImage : item.restaurant.imageUrl;
+  const maxHeight = Math.max(145, Math.min(height * 0.78, height - topInset - bottomInset - 132));
+  const stops = [96, Math.min(maxHeight, Math.max(196, height * 0.34)), maxHeight];
+  const [level, setLevel] = useState(nearbyState.current.level);
+  const target = items.length > 1 ? stops[level] : stops[0];
+  const size = React.useRef(new Animated.Value(target)).current;
+  const settle = (next: number) => {
+    const value = items.length > 1 ? stops[next] : stops[0];
+    nearbyState.current.level = next;
+    setLevel(next);
+    Animated.spring(size, { toValue: value, overshootClamping: true, speed: 22,
+      bounciness: 0, useNativeDriver: false }).start();
+    onSheetHeightChange?.(Math.round(value));
+  };
+  React.useEffect(() => {
+    if (!site) settle(level);
+  }, [site?.id, height, topInset, bottomInset, items.length > 1]);
   const peekDrag = useSheetDragGesture({
     enabled: !site,
-    allowDragUp: nearbySites.length > 1 || Boolean(closestItem),
-    allowDragDown: nearbyExpanded,
-    dismissOnSwipeDown: false,
-    onSwipeUp: () => {
-      if (!nearbyExpanded && nearbySites.length > 1) {
-        setNearbyExpanded(true);
-      } else if (closestItem) {
-        setNearbyExpanded(false);
-        onSelectSite(closestItem.site);
-      }
+    onDrag: dy => size.setValue(Math.max(96, Math.min(maxHeight, target - dy))),
+    onSettle: (dy, vy) => {
+      const delta = dy + vy * 90;
+      settle(Math.max(0, Math.min(2, level + (delta < -32 ? 1 : delta > 32 ? -1 : 0))));
     },
-    onSwipeDown: () => {
-      if (nearbyExpanded) {
-        setNearbyExpanded(false);
-      }
-    },
-    onTap: () => {
-      if (nearbySites.length > 1) {
-        setNearbyExpanded((prev) => !prev);
-      } else if (closestItem) {
-        onSelectSite(closestItem.site);
-      }
-    },
-    resetKey: `${Boolean(site)}-${nearbyExpanded}`,
+    onTap: () => settle((level + 1) % 3),
   });
-
+  const horizontal = React.useMemo(() => PanResponder.create({
+    onMoveShouldSetPanResponderCapture: (_, g) => Math.abs(g.dx) > 12 && Math.abs(g.dx) > Math.abs(g.dy) * 1.5,
+    onPanResponderRelease: (_, g) => {
+      if (Math.abs(g.dx) < 30) return;
+      setIndex(prev => nearbyState.current.index = Math.max(0, Math.min(items.length - 1, prev + (g.dx < 0 ? 1 : -1))));
+    },
+  }), [items.length, nearbyState]);
   // Mode 2 Drag Gesture: Swipe Down -> close sheet; Swipe Up -> open Full Heritage Details
   const detailDrag = useSheetDragGesture({
     enabled: Boolean(site) && !isWideWeb,
@@ -254,37 +275,32 @@ export const MapHeritageSheet: React.FC<MapHeritageSheetProps> = ({
 
   // Mode 1: Apple Mini-Player Peek Bar (Real 44x44 Photo · Tappable Site Info · 2 Clean AI Icons)
   if (!site) {
-    const closestLocalized = closestItem
-      ? closestItem.site.translations[selectedLanguage] ||
-        closestItem.site.translations.vi
-      : null;
-
     return (
       <View pointerEvents="box-none" style={[styles.wrapper, ...positionStyle]}>
         <Animated.View
-          onLayout={(e) =>
-            onSheetHeightChange?.(Math.round(e.nativeEvent.layout.height))
-          }
-          style={[styles.peekCard, peekDrag.animatedSheetStyle]}
+          style={[styles.peekCard, { height: size, overflow: 'hidden' }]}
         >
           <View
             {...peekDrag.panHandlers}
             style={[styles.grabberHitArea, peekDrag.grabberWebStyle]}
+            accessibilityActions={[{ name: 'increment' }, { name: 'decrement' }]}
+            onAccessibilityAction={({ nativeEvent }) => settle(Math.max(0, Math.min(2,
+              level + (nativeEvent.actionName === 'increment' ? 1 : -1))))}
             accessibilityRole="adjustable"
             accessibilityLabel={copy.nearbyHeading}
           >
             <View style={styles.grabberHandle} />
           </View>
 
-          <View style={styles.peekTopRow}>
-            {closestItem && closestLocalized ? (
+          <View {...horizontal.panHandlers} style={[styles.peekTopRow, Platform.OS === 'web' && { touchAction: 'pan-y' } as object]}>
+            {closestItem ? (
               <TouchableOpacity
                 activeOpacity={0.8}
-                onPress={() => onSelectSite(closestItem.site)}
+                onPress={() => select(closestItem)}
                 style={styles.peekSiteTapArea}
               >
                 <Image
-                  source={{ uri: closestItem.site.coverImage }}
+                  source={{ uri: imageOf(closestItem) }}
                   style={styles.peekThumb}
                   resizeMode="cover"
                 />
@@ -293,22 +309,16 @@ export const MapHeritageSheet: React.FC<MapHeritageSheetProps> = ({
                     <View
                       style={[
                         styles.livePulseDot,
-                        closestItem.distanceMeters < 150 &&
+                        'site' in closestItem && isGps && closestItem.distanceMeters < 150 &&
                           styles.livePulseDotActive,
                       ]}
                     />
                     <Text style={styles.peekEyebrow} numberOfLines={1}>
-                      {closestItem.distanceMeters < 150
-                        ? `${copy.rightHere} · ${formatDistance(
-                            closestItem.distanceMeters
-                          )}`
-                        : `${copy.nearestToYou} · ${formatDistance(
-                            closestItem.distanceMeters
-                          )}`}
+                      <TripText place={'site' in closestItem ? closestItem.site : closestItem.restaurant} />
                     </Text>
                   </View>
                   <Text style={styles.peekTitle} numberOfLines={1}>
-                    {closestLocalized.name}
+                    {nameOf(closestItem)}
                   </Text>
                 </View>
               </TouchableOpacity>
@@ -344,48 +354,43 @@ export const MapHeritageSheet: React.FC<MapHeritageSheetProps> = ({
             </View>
           </View>
 
-          {nearbyExpanded && nearbySites.length > 0 && (
-            <View style={styles.nearbyListSection}>
-              <Text style={styles.nearbyListHeading}>{copy.nearbyHeading}</Text>
-              {nearbySites.slice(0, 5).map((entry, idx) => {
-                const loc =
-                  entry.site.translations[selectedLanguage] ||
-                  entry.site.translations.vi;
-                const visited = visitedMap.has(entry.site.id);
-                const showDivider =
-                  idx < Math.min(5, nearbySites.length) - 1;
-                return (
-                  <View key={entry.site.id}>
-                    <TouchableOpacity
-                      activeOpacity={0.75}
-                      onPress={() => {
-                        setNearbyExpanded(false);
-                        onSelectSite(entry.site);
-                      }}
-                      style={styles.nearbyRow}
-                    >
-                      <Image
-                        source={{ uri: entry.site.coverImage }}
-                        style={styles.nearbyThumb}
-                        resizeMode="cover"
-                      />
-                      <View style={styles.nearbyInfo}>
-                        <Text style={styles.nearbyName} numberOfLines={1}>
-                          {loc.name}
-                        </Text>
-                        <Text style={styles.nearbySub} numberOfLines={1}>
-                          {copy.formatMinutes(entry.estimatedWalkingSeconds)}
-                          {visited ? ` · ${copy.visitedShort}` : ''}
-                        </Text>
-                      </View>
-                      <Text style={styles.nearbyDistText}>
-                        {formatDistance(entry.distanceMeters)}
+          {items.length > 1 && (
+            <View style={[styles.nearbyListSection, { flex: 1 }]}>
+              <TouchableOpacity onPress={() => settle(level === 2 ? 0 : 2)}>
+                <Text style={styles.nearbyListHeading}>{heading} · {items.length}   {level === 2 ? 'Thu gọn' : 'Xem tất cả'}</Text>
+              </TouchableOpacity>
+              <FlatList
+                data={items}
+                viewabilityConfig={viewability}
+                onViewableItemsChanged={onRowsChanged}
+                keyExtractor={entry => 'site' in entry ? entry.site.id : entry.parentSite.id + ':' + entry.restaurant.id}
+                initialNumToRender={5}
+                maxToRenderPerBatch={5}
+                windowSize={3}
+                nestedScrollEnabled
+                contentOffset={{ x: 0, y: nearbyState.current.offset }}
+                onScroll={e => { nearbyState.current.offset = e.nativeEvent.contentOffset.y; }}
+                scrollEventThrottle={64}
+                ItemSeparatorComponent={() => <View style={styles.nearbyHairline} />}
+                renderItem={({ item: entry, index: row }) => (
+                  <TouchableOpacity onPress={() => select(entry)} style={styles.nearbyRow}>
+                    <Image source={{ uri: imageOf(entry) }} style={styles.nearbyThumb} />
+                    <View style={styles.nearbyInfo}>
+                      <Text style={styles.nearbyName} numberOfLines={1}>
+                        {nameOf(entry)}
                       </Text>
-                    </TouchableOpacity>
-                    {showDivider && <View style={styles.nearbyHairline} />}
-                  </View>
-                );
-              })}
+                      <Text style={styles.nearbySub} numberOfLines={1}>
+                        <TripText place={'site' in entry ? entry.site : entry.restaurant} preview={level > 0 && visibleRows.has(row)} interactive />
+                        {'site' in entry && visitedMap.has(entry.site.id) ? ' · ' + copy.visitedShort : ''}
+                      </Text>
+                    </View>
+                    {'site' in entry && <TouchableOpacity accessibilityLabel={copy.navigateBtn} style={styles.peekIconBtn}
+                      onPress={() => onStartNavigation(entry.site)}>
+                      <Navigation size={16} color={COLORS.accentDeep} />
+                    </TouchableOpacity>}
+                  </TouchableOpacity>
+                )}
+              />
             </View>
           )}
         </Animated.View>
@@ -401,7 +406,7 @@ export const MapHeritageSheet: React.FC<MapHeritageSheetProps> = ({
     localized.architecturalHighlights.length > 0
       ? `${localized.historicalEra} · ${localized.architecturalHighlights[0]}`
       : localized.historicalEra;
-  const within150m = isProximityTriggered || siteDistanceMeters < 150;
+  const within150m = isGps && (isProximityTriggered || siteDistanceMeters < 150);
 
   return (
     <View pointerEvents="box-none" style={[styles.wrapper, ...positionStyle]}>
@@ -469,13 +474,7 @@ export const MapHeritageSheet: React.FC<MapHeritageSheetProps> = ({
                   {site.rating.toFixed(1)}
                 </Text>
                 <Text style={styles.metricDot}>·</Text>
-                <Footprints size={12} color={COLORS.inkSecondary} />
-                <Text style={styles.metricStrong}>
-                  {formatDistance(siteDistanceMeters)}
-                </Text>
-                <Text style={styles.metricMuted}>
-                  ({copy.formatMinutes(siteWalkingSeconds)})
-                </Text>
+                <Text style={[styles.metricStrong, { flexShrink: 1 }]}><TripText place={site} interactive /></Text>
               </View>
             </View>
 

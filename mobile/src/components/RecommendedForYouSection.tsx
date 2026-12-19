@@ -31,7 +31,7 @@ import {
   rankPersonalizedSites,
   venueTypeLabelVi,
 } from '../utils/recommendationEngine';
-import { formatSmartTravelLabel } from '../utils/travelTimeUtils';
+import { TripText } from './TripText';
 import { COLORS, RADII, SPACING } from '../theme';
 
 export interface RecommendedForYouSectionProps {
@@ -153,7 +153,7 @@ export const RecommendedForYouSection: React.FC<RecommendedForYouSectionProps> =
                   <View style={styles.webCardBody}>
                     <View style={styles.webMetaRow}>
                       <Text style={styles.webMetaText} numberOfLines={1}>
-                        {item.site.city} · {formatSmartTravelLabel(item.distanceMeters).fullLabel}
+                        {item.site.city} · <TripText place={item.site} />
                       </Text>
                       <View style={styles.webRatingInline}>
                         <Star
@@ -254,7 +254,7 @@ export const RecommendedForYouSection: React.FC<RecommendedForYouSectionProps> =
 
               <View style={styles.mobileBody}>
                 <Text style={styles.mobileMeta} numberOfLines={1}>
-                  {formatSmartTravelLabel(item.distanceMeters).fullLabel} · {item.site.rating.toFixed(1)} sao
+                  <TripText place={item.site} /> · {item.site.rating.toFixed(1)} sao
                 </Text>
                 <Text style={styles.mobileCardTitle} numberOfLines={1}>
                   {tr.name}
