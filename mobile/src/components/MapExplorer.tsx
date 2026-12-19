@@ -2129,23 +2129,76 @@ function buildExplorerMapHtml(
           if (TRAFFIC_TILE_URL && !map.getSource('shg-tomtom-traffic-flow')) {
             try {
               map.addSource('shg-tomtom-traffic-flow', {
-                type: 'raster',
+                type: 'vector',
                 tiles: [TRAFFIC_TILE_URL],
-                tileSize: 256,
-                minzoom: 9,
-                maxzoom: 19
+                minzoom: 10,
+                maxzoom: 18,
+                bounds: [106.36, 10.37, 107.03, 11.16]
               });
+              // Place traffic lines ABOVE roads, UNDER street/place labels, and strictly UNDER the HCMC spotlight mask
+              var trafficBeforeId = map.getLayer('shg-hcmc-mask-fill') ? 'shg-hcmc-mask-fill' : undefined;
+              try {
+                var styleLayers = (map.getStyle() && map.getStyle().layers) || [];
+                for (var ti = 0; ti < styleLayers.length; ti++) {
+                  var tl = styleLayers[ti];
+                  if (tl.id === 'shg-hcmc-mask-fill') break;
+                  if (tl.type === 'symbol' && tl.layout && tl.layout['text-field']) {
+                    trafficBeforeId = tl.id;
+                    break;
+                  }
+                }
+              } catch (e) {}
+
+              var congestedFilter = [
+                'all',
+                ['has', 'traffic_level'],
+                ['<', ['get', 'traffic_level'], 0.72],
+                ['!=', ['get', 'road_closure'], true]
+              ];
+
               map.addLayer(Object.assign({
-                id: 'shg-tomtom-traffic-flow-layer',
-                type: 'raster',
+                id: 'shg-tomtom-traffic-flow-casing',
+                type: 'line',
                 source: 'shg-tomtom-traffic-flow',
+                'source-layer': 'Traffic flow',
+                minzoom: 10,
+                filter: congestedFilter,
                 layout: {
+                  'line-cap': 'round',
+                  'line-join': 'round',
                   'visibility': lastShowTraffic ? 'visible' : 'none'
                 },
                 paint: {
-                  'raster-opacity': 0.88
+                  'line-color': currentTile.id === 'satellite' ? 'rgba(15, 23, 42, 0.72)' : 'rgba(255, 255, 255, 0.85)',
+                  'line-width': ['interpolate', ['linear'], ['zoom'], 10, 2.2, 12, 3.2, 14, 4.8, 16, 6.8, 18, 8.6],
+                  'line-opacity': 0.85
                 }
-              }, topSlotProps));
+              }, slotProps), trafficBeforeId);
+
+              map.addLayer(Object.assign({
+                id: 'shg-tomtom-traffic-flow-layer',
+                type: 'line',
+                source: 'shg-tomtom-traffic-flow',
+                'source-layer': 'Traffic flow',
+                minzoom: 10,
+                filter: congestedFilter,
+                layout: {
+                  'line-cap': 'round',
+                  'line-join': 'round',
+                  'visibility': lastShowTraffic ? 'visible' : 'none'
+                },
+                paint: {
+                  'line-color': [
+                    'step',
+                    ['get', 'traffic_level'],
+                    '#991B1B',
+                    0.25, '#EF4444',
+                    0.50, '#F59E0B'
+                  ],
+                  'line-width': ['interpolate', ['linear'], ['zoom'], 10, 1.2, 12, 1.8, 14, 2.8, 16, 4.2, 18, 5.4],
+                  'line-opacity': 0.92
+                }
+              }, slotProps), trafficBeforeId);
             } catch (e) {}
           }
 
@@ -2464,6 +2517,15 @@ function buildExplorerMapHtml(
             try {
               map.setLayoutProperty(
                 'shg-mapbox-traffic-line',
+                'visibility',
+                lastShowTraffic ? 'visible' : 'none'
+              );
+            } catch (e) {}
+          }
+          if (map.getLayer('shg-tomtom-traffic-flow-casing')) {
+            try {
+              map.setLayoutProperty(
+                'shg-tomtom-traffic-flow-casing',
                 'visibility',
                 lastShowTraffic ? 'visible' : 'none'
               );
@@ -4174,7 +4236,7 @@ export const MapExplorer: React.FC<MapExplorerProps> = React.memo(({
         activeMapboxToken,
         focusHcmcOnly,
         getRealtimeLightPreset(),
-        `${getApiBaseUrl()}/api/v1/map/traffic-tiles/{z}/{x}/{y}.png`
+        `${getApiBaseUrl()}/api/v1/map/traffic-tiles/{z}/{x}/{y}.pbf`
       ),
     // Keep static HTML shell per mapId so map never reloads on minor prop updates
     // eslint-disable-next-line react-hooks/exhaustive-deps

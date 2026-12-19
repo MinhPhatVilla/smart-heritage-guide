@@ -28,6 +28,7 @@ from app.services.map_hazards_service import (
     create_admin_hazard,
     deactivate_hazard,
     fetch_tomtom_traffic_flow_tile,
+    fetch_tomtom_traffic_flow_vector_tile,
     list_active_hazards,
 )
 
@@ -86,6 +87,19 @@ async def get_map_hazards(
             "traffic_flow_tiles": "enabled" if bool((settings.TOMTOM_API_KEY or "").strip()) else "unconfigured",
         },
         last_synced_at=last_synced_at,
+    )
+
+
+@router.get("/map/traffic-tiles/{z}/{x}/{y}.pbf")
+async def get_traffic_flow_vector_tile(z: int, x: int, y: int) -> Response:
+    """Proxy TomTom Traffic Flow Vector Tiles (`.pbf` MVT) for razor-sharp road-aligned congestion."""
+    tile_bytes = await fetch_tomtom_traffic_flow_vector_tile(z, x, y)
+    if not tile_bytes:
+        return Response(status_code=status.HTTP_204_NO_CONTENT)
+    return Response(
+        content=tile_bytes,
+        media_type="application/x-protobuf",
+        headers={"Cache-Control": "public, max-age=90"},
     )
 
 

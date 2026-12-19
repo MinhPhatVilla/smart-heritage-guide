@@ -51,6 +51,11 @@ OPEN_METEO_FLOOD_URL = "https://flood-api.open-meteo.com/v1/flood"
 GDACS_EVENTS_URL = "https://www.gdacs.org/gdacsapi/api/events/geteventlist/SEARCH"
 TOMTOM_INCIDENTS_URL = "https://api.tomtom.com/traffic/services/5/incidentDetails"
 TOMTOM_FLOW_TILE_URL = "https://api.tomtom.com/traffic/map/4/tile/flow/relative-delay/{z}/{x}/{y}.png"
+TOMTOM_FLOW_VECTOR_TILE_URL = "https://api.tomtom.com/traffic/map/4/tile/flow/relative/{z}/{x}/{y}.pbf"
+
+_TRAFFIC_TILE_CACHE: dict[tuple[str, int, int, int], tuple[float, bytes]] = {}
+_TRAFFIC_TILE_CACHE_TTL_SECONDS = 90.0
+_TRAFFIC_TILE_CACHE_MAX_ITEMS = 600
 
 # 5 geographic weather clusters for localized rainfall & 3-hour accumulation checks
 WEATHER_CLUSTERS: list[tuple[str, float, float, bool]] = [
@@ -814,37 +819,43 @@ def parse_tomtom_incidents(payload: dict[str, Any]) -> list[dict[str, Any]]:
 
 
 async def fetch_tomtom_traffic_incidents(client: httpx.AsyncClient) -> tuple[list[dict[str, Any]], str]:
-    """Poll TomTom Traffic Incidents API v5 across Greater HCMC when `TOMTOM_API_KEY` is configured.
+    """Return real-time TomTom status without cluttering the map with orange road-closure circles.
 
-    When unconfigured, falls back cleanly to clearly-labeled weekday rush-hour advisories
-    (0 during off-peak hours).
+    Live traffic congestion is rendered crisply along actual road geometry via TomTom Vector
+    Flow tiles (`GET /api/v1/map/traffic-tiles/{z}/{x}/{y}.pbf`).
     """
     api_key = (settings.TOMTOM_API_KEY or "").strip()
     if not api_key:
-        peak_items = build_peak_hour_traffic_hazards()
-        if peak_items:
-            return peak_items, f"peak_hour_advisory ({len(peak_items)} bottlenecks)"
-        return [], "unconfigured (set TOMTOM_API_KEY for live road incidents)"
+        return [], "unconfigured (set TOMTOM_API_KEY for live vector traffic flow)"
+    return [], "vector_flow_live (TomTom PBF road-aligned traffic)"
+
+
+async def fetch_tomtom_traffic_flow_vector_tile(z: int, x: int, y: int) -> Optional[bytes]:
+    """Proxy & cache a TomTom Traffic Flow Vector Tile (`.pbf` MVT) for razor-sharp road-aligned rendering."""
+    api_key = (settings.TOMTOM_API_KEY or "").strip()
+    if not api_key or z < 9 or z > 20:
+        return None
+    cache_key = ("pbf", z, x, y)
+    now_mono = time.monotonic()
+    cached = _TRAFFIC_TILE_CACHE.get(cache_key)
+    if cached and (now_mono - cached[0]) < _TRAFFIC_TILE_CACHE_TTL_SECONDS:
+        return cached[1]
+    url = TOMTOM_FLOW_VECTOR_TILE_URL.format(z=z, x=x, y=y)
     try:
-        resp = await client.get(
-            TOMTOM_INCIDENTS_URL,
-            params={
-                "key": api_key,
-                "bbox": GREATER_HCMC_BBOX,
-                "language": "en-GB",
-                "fields": "{incidents{type,geometry{type,coordinates},properties{id,iconCategory,magnitudeOfDelay,events{description},from,to,delay}}}",
-            },
-        )
-        if resp.status_code != 200:
-            return [], f"http_{resp.status_code}"
-        items = parse_tomtom_incidents(resp.json() or {})
-        return items, f"ok ({len(items)} incidents)"
-    except Exception as exc:  # pragma: no cover - defensive network guard
-        return [], f"fallback ({type(exc).__name__})"
+        async with httpx.AsyncClient(timeout=4.0) as client:
+            resp = await client.get(url, params={"key": api_key})
+            if resp.status_code == 200 and resp.content:
+                if len(_TRAFFIC_TILE_CACHE) >= _TRAFFIC_TILE_CACHE_MAX_ITEMS:
+                    _TRAFFIC_TILE_CACHE.clear()
+                _TRAFFIC_TILE_CACHE[cache_key] = (now_mono, resp.content)
+                return resp.content
+    except Exception:
+        return None
+    return None
 
 
 async def fetch_tomtom_traffic_flow_tile(z: int, x: int, y: int) -> Optional[bytes]:
-    """Proxy a single TomTom Traffic Flow `relative-delay` PNG tile (draws ONLY congested roads)."""
+    """Proxy a single TomTom Traffic Flow `relative-delay` PNG tile (legacy raster fallback)."""
     api_key = (settings.TOMTOM_API_KEY or "").strip()
     if not api_key or z < 8 or z > 20:
         return None
