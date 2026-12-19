@@ -915,6 +915,8 @@ class ItineraryReplanRequest(BaseModel):
     traffic_delay_factor: float = Field(default=1.0, ge=1.0, le=4.0)
     original_remaining_site_ids: list[str] = Field(default_factory=list)
     original_indoor_ratio: Optional[float] = Field(default=None, ge=0.0, le=1.0)
+    planned_current_time: Optional[str] = Field(default=None, max_length=8)
+    previous_severity: Optional[str] = Field(default=None, max_length=20)
     live_hazard_sync: bool = False
     language: SupportedLanguage = "vi"
 

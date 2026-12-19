@@ -206,6 +206,8 @@ async def ai_multi_day_itinerary_replan(
         active_hazards=hazards,
         original_remaining_site_ids=payload.original_remaining_site_ids,
         original_indoor_ratio=payload.original_indoor_ratio,
+        planned_current_time=payload.planned_current_time,
+        previous_severity=payload.previous_severity,
         language=payload.language,
     )
     return ItineraryReplanResponse(**result)

@@ -104,13 +104,89 @@ function slotForMinute(m: number): string {
   return 'evening';
 }
 
+function rushHourMultiplier(
+  departureMinute: number | undefined,
+  mode: ItineraryTransport
+): number {
+  if (departureMinute === undefined || mode === 'walking') return 1.0;
+  const m = ((Math.round(departureMinute) % 1440) + 1440) % 1440;
+  if (m >= 435 && m <= 540) return mode === 'car' ? 1.3 : 1.22;
+  if (m >= 1020 && m <= 1140) return mode === 'car' ? 1.38 : 1.28;
+  if (m >= 705 && m <= 780) return mode === 'car' ? 1.12 : 1.08;
+  return 1.0;
+}
+
+function pointToSegmentDistanceM(
+  plat: number,
+  plng: number,
+  lat1: number,
+  lng1: number,
+  lat2: number,
+  lng2: number
+): number {
+  const cosLat = Math.cos((((lat1 + lat2) * 0.5) * Math.PI) / 180);
+  const scaleLat = 111320;
+  const scaleLng = 111320 * Math.max(0.1, cosLat);
+  const bx = (lng2 - lng1) * scaleLng;
+  const by = (lat2 - lat1) * scaleLat;
+  const px = (plng - lng1) * scaleLng;
+  const py = (plat - lat1) * scaleLat;
+  const abLen2 = bx * bx + by * by;
+  if (abLen2 <= 1e-6) return Math.hypot(px, py);
+  const t = Math.max(0, Math.min(1, (px * bx + py * by) / abLen2));
+  return Math.hypot(px - t * bx, py - t * by);
+}
+
+function segmentHazardMultiplier(
+  lat1: number,
+  lng1: number,
+  lat2: number,
+  lng2: number,
+  hazards: MapHazardItem[] | undefined,
+  mode: ItineraryTransport
+): number {
+  if (!hazards || hazards.length === 0 || mode === 'walking') return 1.0;
+  let worst = 1.0;
+  for (const h of hazards) {
+    if (
+      h.hazardType !== 'heavy_traffic' &&
+      h.hazardType !== 'flood' &&
+      h.hazardType !== 'road_closure' &&
+      h.hazardType !== 'storm'
+    ) {
+      continue;
+    }
+    if (h.hazardType === 'flood' && h.severity === 'low') continue;
+    const dSeg = pointToSegmentDistanceM(
+      h.centerLat,
+      h.centerLng,
+      lat1,
+      lng1,
+      lat2,
+      lng2
+    );
+    if (dSeg <= (h.radiusMeters || 400)) {
+      let mult = 1.4;
+      if (h.hazardType === 'road_closure' || h.hazardType === 'flood') {
+        mult = h.severity === 'high' || h.severity === 'critical' ? 1.85 : 1.45;
+      } else if (h.hazardType === 'heavy_traffic') {
+        mult = h.severity === 'high' || h.severity === 'critical' ? 1.65 : 1.35;
+      }
+      if (mult > worst) worst = mult;
+    }
+  }
+  return worst;
+}
+
 function estimateTravel(
   lat1: number,
   lng1: number,
   lat2: number,
   lng2: number,
   mode: ItineraryTransport,
-  trafficDelayFactor = 1
+  trafficDelayFactor = 1,
+  departureMinute?: number,
+  activeHazards?: MapHazardItem[]
 ): { minutes: number; meters: number } {
   const air = calculateDistanceMeters(lat1, lng1, lat2, lng2);
   if (air < 25) return { minutes: 0, meters: 0 };
@@ -118,7 +194,17 @@ function estimateTravel(
   const cfg = TRANSPORT_CONFIG[mode] || TRANSPORT_CONFIG.motorbike;
   const kmh = road <= 12000 ? cfg.urbanKmh : cfg.interKmh;
   const rawMin = (road / 1000 / Math.max(1, kmh)) * 60;
-  const delayMult = mode === 'walking' ? 1 : Math.max(1, trafficDelayFactor);
+  const baseMult = mode === 'walking' ? 1 : Math.max(1, trafficDelayFactor);
+  const rushMult = rushHourMultiplier(departureMinute, mode);
+  const edgeMult = segmentHazardMultiplier(
+    lat1,
+    lng1,
+    lat2,
+    lng2,
+    activeHazards,
+    mode
+  );
+  const delayMult = Math.min(3.2, Math.max(baseMult, edgeMult) * rushMult);
   return {
     minutes: Math.max(1, Math.round(rawMin * delayMult + cfg.waitMin)),
     meters: Math.round(road),
@@ -314,7 +400,7 @@ function kMedoidsPartition(items: AdaptedSite[], k: number): AdaptedSite[][] {
     medoids.push(best);
   }
   let clusters: AdaptedSite[][] = Array.from({ length: k }, () => []);
-  for (let iter = 0; iter < 6; iter++) {
+  for (let iter = 0; iter < 8; iter++) {
     clusters = Array.from({ length: k }, () => []);
     for (const s of items) {
       let bestIdx = 0;
@@ -376,6 +462,7 @@ export function planMultiDayItineraryLocal(
   options?: {
     continuitySiteIds?: string[];
     firstDayStartOverrideMin?: number;
+    visitScaleOverride?: number;
   }
 ): MultiDayItineraryResponse {
   const t0 = Date.now();
@@ -562,9 +649,16 @@ export function planMultiDayItineraryLocal(
   let totalTicketVnd = 0;
   let totalFoodVnd = 0;
 
-  const visitScale = PACE_CONFIG[pace].visitScale;
+  const visitScale =
+    typeof options?.visitScaleOverride === 'number'
+      ? options.visitScaleOverride
+      : PACE_CONFIG[pace].visitScale;
   const maxStops = PACE_CONFIG[pace].maxStops;
   const maxLegM = TRANSPORT_CONFIG[mode].maxLegM;
+  const budgetVnd = req.budgetVnd && req.budgetVnd > 0 ? req.budgetVnd : null;
+  const budgetPerMealVnd = budgetVnd
+    ? Math.round((budgetVnd * 0.55) / Math.max(1, numDays * 2.5))
+    : null;
 
   for (let dIdx = 0; dIdx < numDays; dIdx++) {
     const { zonePath: primaryZone, pool: rawPool } = dayPools[dIdx] || {
@@ -613,6 +707,17 @@ export function planMultiDayItineraryLocal(
         : dayCandidates.slice(0, 5).reduce((a, b) => a + b.site.lng, 0) /
           Math.min(5, dayCandidates.length);
 
+    const dayMealBuffer =
+      req.includeMeals !== false && dayEndMin - thisDayStart >= 300 ? 35 : 0;
+    const effectiveDayEnd = Math.max(thisDayStart + 45, dayEndMin - dayMealBuffer);
+    const remainingTicketCap = budgetVnd
+      ? Math.max(
+          0,
+          Math.floor(budgetVnd * (req.includeMeals !== false ? 0.45 : 0.95)) -
+            totalTicketVnd
+        )
+      : null;
+
     const evaluateSeq = (seq: AdaptedSite[]) => {
       let curLat = anchorLat;
       let curLng = anchorLng;
@@ -620,6 +725,7 @@ export function planMultiDayItineraryLocal(
       let totalUtil = 0;
       let travelMinSum = 0;
       let distMSum = 0;
+      let ticketSum = 0;
       let zoneSwitches = 0;
       let prevZone: string | null = null;
       let firstAccess: string | null = null;
@@ -631,13 +737,23 @@ export function planMultiDayItineraryLocal(
         if (!firstAccess) firstAccess = item.meta.accessType;
         else if (item.meta.accessType !== firstAccess) return null;
 
+        if (
+          remainingTicketCap !== null &&
+          !mustSet.has(item.site.id) &&
+          ticketSum + item.meta.ticketVnd > remainingTicketCap
+        ) {
+          return null;
+        }
+
         const tr = estimateTravel(
           curLat,
           curLng,
           item.site.lat,
           item.site.lng,
           mode,
-          trafficFactor
+          trafficFactor,
+          curMin,
+          activeHazards
         );
         if (i > 0 && tr.meters > maxLegM) return null;
 
@@ -650,10 +766,11 @@ export function planMultiDayItineraryLocal(
           arrivalMin,
           visitMin,
           item.meta.openingWindows,
-          dayEndMin
+          effectiveDayEnd
         );
         if (startMin === null) return null;
         const endMin = startMin + visitMin;
+        ticketSum += item.meta.ticketVnd;
 
         const sc = scoreSite(item, {
           visitMin: startMin,
@@ -690,107 +807,169 @@ export function planMultiDayItineraryLocal(
       return { obj, stops, travelMinSum, distMSum };
     };
 
-    // Pre-rank top 22 candidates
-    const pool = [...dayCandidates]
-      .sort((a, b) => {
-        const sa =
-          scoreSite(a, {
-            visitMin: Math.round((thisDayStart + dayEndMin) / 2),
-            weather: dayWeather,
-            preferredTags: prefTags,
-            visitedIds: visitedSet,
-            catsSoFar: [],
-            mustIds: mustSet,
-            continuityIds: continuitySet,
-          }).score -
-          0.012 *
-            Math.min(
-              40,
-              calculateDistanceMeters(anchorLat, anchorLng, a.site.lat, a.site.lng) / 1000
-            );
-        const sb =
-          scoreSite(b, {
-            visitMin: Math.round((thisDayStart + dayEndMin) / 2),
-            weather: dayWeather,
-            preferredTags: prefTags,
-            visitedIds: visitedSet,
-            catsSoFar: [],
-            mustIds: mustSet,
-            continuityIds: continuitySet,
-          }).score -
-          0.012 *
-            Math.min(
-              40,
-              calculateDistanceMeters(anchorLat, anchorLng, b.site.lat, b.site.lng) / 1000
-            );
-        return sb - sa;
-      })
-      .slice(0, 22);
+    // Multi-slot pre-ranking (09:00, 12:30, 15:30, 19:00) keeping 100% mustSet + top rest up to 16
+    const probeSlots = [540, 750, 930, 1140].filter(
+      (m) => m >= thisDayStart - 30 && m <= dayEndMin
+    );
+    const effectiveProbes =
+      probeSlots.length > 0 ? probeSlots : [Math.round((thisDayStart + dayEndMin) / 2)];
+    const staticRank = (a: AdaptedSite) => {
+      let bestU = -1e9;
+      for (const pm of effectiveProbes) {
+        const u = scoreSite(a, {
+          visitMin: pm,
+          weather: dayWeather,
+          preferredTags: prefTags,
+          visitedIds: visitedSet,
+          catsSoFar: [],
+          mustIds: mustSet,
+          continuityIds: continuitySet,
+        }).score;
+        if (u > bestU) bestU = u;
+      }
+      return (
+        bestU -
+        0.012 *
+          Math.min(
+            40,
+            calculateDistanceMeters(anchorLat, anchorLng, a.site.lat, a.site.lng) / 1000
+          )
+      );
+    };
+    const rankedAll = [...dayCandidates].sort((a, b) => staticRank(b) - staticRank(a));
+    const mustPool = rankedAll.filter((s) => mustSet.has(s.site.id));
+    const restPool = rankedAll.filter((s) => !mustSet.has(s.site.id));
+    const pool = [...mustPool, ...restPool].slice(0, 16);
 
-    let bestSeq: AdaptedSite[] = [];
-    const usedLocal = new Set<string>();
-    while (bestSeq.length < maxStops) {
-      const curEval = evaluateSeq(bestSeq) || {
-        obj: -1e9,
+    const greedyFill = (startSeq: AdaptedSite[]) => {
+      let seq = [...startSeq];
+      const usedLocal = new Set(seq.map((s) => s.site.id));
+      while (seq.length < maxStops) {
+        const curEval = evaluateSeq(seq) || {
+          obj: -1e9,
+          stops: [],
+          travelMinSum: 0,
+          distMSum: 0,
+        };
+        const curEnd = curEval.stops.length
+          ? curEval.stops[curEval.stops.length - 1].endMin
+          : thisDayStart;
+        let bestRatio = -1e9;
+        let nextSeq: AdaptedSite[] | null = null;
+        let pickedId = '';
+
+        for (const cand of pool) {
+          if (usedLocal.has(cand.site.id)) continue;
+          for (let pos = 0; pos <= seq.length; pos++) {
+            const trial = [...seq.slice(0, pos), cand, ...seq.slice(pos)];
+            const ev = evaluateSeq(trial);
+            if (!ev) continue;
+            const dObj = ev.obj - curEval.obj;
+            const newEnd = ev.stops.length ? ev.stops[ev.stops.length - 1].endMin : curEnd;
+            const dTime = Math.max(20, newEnd - curEnd);
+            const ratio =
+              (dObj + (mustSet.has(cand.site.id) ? 5 : 0)) / Math.pow(dTime, 0.65);
+            if (ratio > bestRatio) {
+              bestRatio = ratio;
+              nextSeq = trial;
+              pickedId = cand.site.id;
+            }
+          }
+        }
+        if (!nextSeq) break;
+        seq = nextSeq;
+        usedLocal.add(pickedId);
+      }
+      return seq;
+    };
+
+    const localSearch = (seq: AdaptedSite[]) => {
+      let bSeq = [...seq];
+      let bEv = evaluateSeq(bSeq) || {
+        obj: 0,
         stops: [],
         travelMinSum: 0,
         distMSum: 0,
       };
-      const curEnd = curEval.stops.length
-        ? curEval.stops[curEval.stops.length - 1].endMin
-        : thisDayStart;
-      let bestRatio = -1e9;
-      let nextSeq: AdaptedSite[] | null = null;
-      let pickedId = '';
-
-      for (const cand of pool) {
-        if (usedLocal.has(cand.site.id)) continue;
-        for (let pos = 0; pos <= bestSeq.length; pos++) {
-          const trial = [...bestSeq.slice(0, pos), cand, ...bestSeq.slice(pos)];
-          const ev = evaluateSeq(trial);
-          if (!ev) continue;
-          const dObj = ev.obj - curEval.obj;
-          const newEnd = ev.stops.length ? ev.stops[ev.stops.length - 1].endMin : curEnd;
-          const dTime = Math.max(20, newEnd - curEnd);
-          const ratio =
-            (dObj + (mustSet.has(cand.site.id) ? 5 : 0)) / Math.pow(dTime, 0.65);
-          if (ratio > bestRatio) {
-            bestRatio = ratio;
-            nextSeq = trial;
-            pickedId = cand.site.id;
+      for (let pass = 0; pass < 3; pass++) {
+        let improved = false;
+        // 1. 2-Opt
+        for (let i = 0; i < bSeq.length - 1; i++) {
+          for (let j = i + 1; j < bSeq.length; j++) {
+            const trial = [
+              ...bSeq.slice(0, i),
+              ...bSeq.slice(i, j + 1).reverse(),
+              ...bSeq.slice(j + 1),
+            ];
+            const ev = evaluateSeq(trial);
+            if (ev && ev.obj > bEv.obj + 1e-4) {
+              bSeq = trial;
+              bEv = ev;
+              improved = true;
+            }
           }
         }
+        // 2. Relocate
+        for (let i = 0; i < bSeq.length; i++) {
+          const item = bSeq[i];
+          const rem = [...bSeq.slice(0, i), ...bSeq.slice(i + 1)];
+          for (let j = 0; j < bSeq.length; j++) {
+            if (i === j) continue;
+            const trial = [...rem.slice(0, j), item, ...rem.slice(j)];
+            const ev = evaluateSeq(trial);
+            if (ev && ev.obj > bEv.obj + 1e-4) {
+              bSeq = trial;
+              bEv = ev;
+              improved = true;
+            }
+          }
+        }
+        // 3. Swap-Out-In
+        const usedIds = new Set(bSeq.map((s) => s.site.id));
+        const unused = pool.filter((c) => !usedIds.has(c.site.id)).slice(0, 6);
+        for (let i = 0; i < bSeq.length; i++) {
+          if (mustSet.has(bSeq[i].site.id)) continue;
+          for (const cand of unused) {
+            const trial = [...bSeq.slice(0, i), cand, ...bSeq.slice(i + 1)];
+            const ev = evaluateSeq(trial);
+            if (ev && ev.obj > bEv.obj + 1e-4) {
+              bSeq = trial;
+              bEv = ev;
+              improved = true;
+              break;
+            }
+          }
+          if (improved) break;
+        }
+        if (!improved) break;
       }
-      if (!nextSeq) break;
-      bestSeq = nextSeq;
-      usedLocal.add(pickedId);
-    }
-
-    // 2-Opt + Relocate Local Search
-    let bestEv = evaluateSeq(bestSeq) || {
-      obj: 0,
-      stops: [],
-      travelMinSum: 0,
-      distMSum: 0,
+      return { seq: bSeq, ev: bEv };
     };
-    for (let pass = 0; pass < 4; pass++) {
-      let improved = false;
-      for (let i = 0; i < bestSeq.length - 1; i++) {
-        for (let j = i + 1; j < bestSeq.length; j++) {
-          const trial = [
-            ...bestSeq.slice(0, i),
-            ...bestSeq.slice(i, j + 1).reverse(),
-            ...bestSeq.slice(j + 1),
-          ];
-          const ev = evaluateSeq(trial);
-          if (ev && ev.obj > bestEv.obj + 1e-4) {
-            bestSeq = trial;
-            bestEv = ev;
-            improved = true;
-          }
-        }
+
+    let curRes = localSearch(greedyFill([]));
+    let bestSeq = curRes.seq;
+    let bestEv = curRes.ev;
+
+    // 6 deterministic ILS Shake iterations
+    for (let iter = 0; iter < 6; iter++) {
+      const removable = curRes.seq
+        .map((s, idx) => (mustSet.has(s.site.id) ? -1 : idx))
+        .filter((idx) => idx >= 0);
+      if (removable.length === 0) break;
+      const kRm = Math.min(removable.length, curRes.seq.length >= 4 ? 2 : 1);
+      const rmSet = new Set<number>();
+      for (let r = 0; r < kRm; r++) {
+        rmSet.add(removable[(iter * 3 + r + dIdx) % removable.length]);
       }
-      if (!improved) break;
+      const shaken = curRes.seq.filter((_, idx) => !rmSet.has(idx));
+      const candRes = localSearch(greedyFill(shaken));
+      if (candRes.ev.obj > bestEv.obj + 1e-4) {
+        bestSeq = candRes.seq;
+        bestEv = candRes.ev;
+        curRes = candRes;
+      } else if (candRes.ev.obj >= curRes.ev.obj - 0.04) {
+        curRes = candRes;
+      }
     }
 
     bestEv.stops.forEach((st) => {
@@ -884,9 +1063,15 @@ export function planMultiDayItineraryLocal(
           if (dAr > maxDetourRef * 2.2) continue;
           const dRb = calculateDistanceMeters(r.lat, r.lng, bLat, bLng);
           const detour = Math.max(0, dAr + dRb - direct);
+          const avgPriceR = estimateRestaurantAvgVnd(r.priceRange);
+          const budgetScore =
+            !budgetPerMealVnd || avgPriceR <= budgetPerMealVnd
+              ? 1.0
+              : Math.max(0.2, budgetPerMealVnd / Math.max(1, avgPriceR));
           const sc =
-            0.55 * Math.exp(-detour / maxDetourRef) +
-            0.45 * Math.max(0, Math.min(1, (r.rating - 3.5) / 1.5));
+            0.48 * Math.exp(-detour / maxDetourRef) +
+            0.34 * Math.max(0, Math.min(1, (r.rating - 3.5) / 1.5)) +
+            0.18 * budgetScore;
           if (sc > chosenScore) {
             chosenScore = sc;
             chosen = r;
@@ -898,7 +1083,6 @@ export function planMultiDayItineraryLocal(
         usedRestIds.add(chosen.id);
         dayMeals++;
         const avgPrice = estimateRestaurantAvgVnd(chosen.priceRange);
-        totalFoodVnd += avgPrice;
         const tr = estimateTravel(aLat, aLng, chosen.lat, chosen.lng, mode, trafficFactor);
         const arr = insertedAfter.get(gapIdx) || [];
         arr.push({
@@ -931,11 +1115,89 @@ export function planMultiDayItineraryLocal(
       }
     }
 
+    // Assemble strictly chronological timeline with ZERO time overlaps & hard opening-window check
     let order = 1;
+    let cursorMin = thisDayStart;
+    let prevCoords: [number, number] | null = null;
+    let acceptedMeals = 0;
+    let acceptedFoodVnd = 0;
+
     for (const m of insertedAfter.get(-1) || []) {
-      timeline.push({ ...m, order: order++ });
+      const mStart = Math.max(cursorMin, parseHhmm(m.arrivalTime, cursorMin));
+      const mEnd = mStart + m.durationMinutes;
+      if (bestEv.stops.length > 0) {
+        const trFirst = estimateTravel(
+          m.lat,
+          m.lng,
+          bestEv.stops[0].item.site.lat,
+          bestEv.stops[0].item.site.lng,
+          mode,
+          trafficFactor,
+          mEnd,
+          activeHazards
+        );
+        if (
+          mEnd <= dayEndMin &&
+          findFeasibleStart(
+            mEnd + trFirst.minutes,
+            bestEv.stops[0].visitMinutes,
+            bestEv.stops[0].item.meta.openingWindows,
+            dayEndMin
+          ) !== null
+        ) {
+          timeline.push({
+            ...m,
+            order: order++,
+            arrivalTime: formatHhmm(mStart),
+            departureTime: formatHhmm(mEnd),
+          });
+          cursorMin = mEnd;
+          prevCoords = [m.lat, m.lng];
+          acceptedMeals++;
+          acceptedFoodVnd += m.estimatedCostVnd;
+        }
+      }
     }
+
     bestEv.stops.forEach((st, idx) => {
+      let tMove = st.travelMinutes;
+      let dMove = st.travelMeters;
+      let arrMin = Math.max(cursorMin, st.startMin);
+      if (prevCoords) {
+        const tr = estimateTravel(
+          prevCoords[0],
+          prevCoords[1],
+          st.item.site.lat,
+          st.item.site.lng,
+          mode,
+          trafficFactor,
+          cursorMin,
+          activeHazards
+        );
+        tMove = tr.minutes;
+        dMove = tr.meters;
+        arrMin = cursorMin + tr.minutes;
+      }
+      let visitM = st.visitMinutes;
+      let feasibleStart = findFeasibleStart(
+        arrMin,
+        visitM,
+        st.item.meta.openingWindows,
+        dayEndMin
+      );
+      if (feasibleStart === null) {
+        const compV = Math.max(25, Math.round(visitM * 0.75));
+        feasibleStart = findFeasibleStart(
+          arrMin,
+          compV,
+          st.item.meta.openingWindows,
+          dayEndMin
+        );
+        if (feasibleStart !== null) visitM = compV;
+      }
+      if (feasibleStart === null) return;
+
+      const endMin = feasibleStart + visitM;
       timeline.push({
         order: order++,
         itemType: 'site',
@@ -948,21 +1210,77 @@ export function planMultiDayItineraryLocal(
         spaceType: st.item.meta.spaceType,
         lat: st.item.site.lat,
         lng: st.item.site.lng,
-        arrivalTime: formatHhmm(st.startMin),
-        departureTime: formatHhmm(st.endMin),
-        durationMinutes: st.visitMinutes,
-        travelFromPrevMinutes: st.travelMinutes,
-        travelFromPrevMeters: st.travelMeters,
+        arrivalTime: formatHhmm(feasibleStart),
+        departureTime: formatHhmm(endMin),
+        durationMinutes: visitM,
+        travelFromPrevMinutes: tMove,
+        travelFromPrevMeters: dMove,
         detourMeters: 0,
         estimatedCostVnd: st.item.meta.ticketVnd,
         score: Number(Math.min(1, st.utility).toFixed(3)),
         imageUrl: st.item.site.coverImage,
         reasons: st.reasons,
       });
+      cursorMin = endMin;
+      prevCoords = [st.item.site.lat, st.item.site.lng];
+
       for (const m of insertedAfter.get(idx) || []) {
-        timeline.push({ ...m, order: order++ });
+        const trM = estimateTravel(
+          prevCoords[0],
+          prevCoords[1],
+          m.lat,
+          m.lng,
+          mode,
+          trafficFactor,
+          cursorMin,
+          activeHazards
+        );
+        const mStart = Math.max(
+          cursorMin + trM.minutes,
+          parseHhmm(m.arrivalTime, cursorMin + trM.minutes)
+        );
+        const mEnd = mStart + m.durationMinutes;
+        if (mEnd > dayEndMin) continue;
+        if (idx + 1 < bestEv.stops.length) {
+          const nxt = bestEv.stops[idx + 1];
+          const trAfter = estimateTravel(
+            m.lat,
+            m.lng,
+            nxt.item.site.lat,
+            nxt.item.site.lng,
+            mode,
+            trafficFactor,
+            mEnd,
+            activeHazards
+          );
+          if (
+            findFeasibleStart(
+              mEnd + trAfter.minutes,
+              Math.max(25, Math.round(nxt.visitMinutes * 0.75)),
+              nxt.item.meta.openingWindows,
+              dayEndMin
+            ) === null
+          ) {
+            continue;
+          }
+        }
+        timeline.push({
+          ...m,
+          order: order++,
+          arrivalTime: formatHhmm(mStart),
+          departureTime: formatHhmm(mEnd),
+          travelFromPrevMinutes: trM.minutes,
+          travelFromPrevMeters: trM.meters,
+        });
+        cursorMin = mEnd;
+        prevCoords = [m.lat, m.lng];
+        acceptedMeals++;
+        acceptedFoodVnd += m.estimatedCostVnd;
       }
     });
+
+    dayMeals = acceptedMeals;
+    totalFoodVnd += acceptedFoodVnd;
 
     const zNode = GEO_ZONES.find((z) => z.path === primaryZone);
     const zLabel = zNode?.labelVi || 'TP. Hồ Chí Minh';
@@ -1017,10 +1335,15 @@ export function replanMultiDayItineraryLocal(
   let liveToday: ItineraryWeather =
     req.liveWeatherByDay[dayIdx - 1] || plannedToday;
 
+  const isHighPrev =
+    req.previousSeverity === 'warning' || req.previousSeverity === 'critical';
+  const rainTriggerProb = isHighPrev ? 60 : 70;
+  const trafficTriggerMult = isHighPrev ? 1.55 : 1.65;
+
   if ((req.windKmh || 0) >= 45) liveToday = 'storm';
   else if ((req.feelsLikeC || 30) >= 37 && (liveToday === 'clear' || liveToday === 'cloudy')) {
     liveToday = 'extreme_heat';
-  } else if ((req.precipitationProb || 0) >= 70 && (liveToday === 'clear' || liveToday === 'cloudy')) {
+  } else if ((req.precipitationProb || 0) >= rainTriggerProb && (liveToday === 'clear' || liveToday === 'cloudy')) {
     liveToday = 'rain';
   }
 
@@ -1061,7 +1384,7 @@ export function replanMultiDayItineraryLocal(
     });
   }
 
-  if ((req.trafficDelayFactor || 1) >= 1.65) {
+  if ((req.trafficDelayFactor || 1) >= trafficTriggerMult) {
     bump('warning');
     triggers.push({
       type: 'heavy_traffic',
@@ -1102,6 +1425,38 @@ export function replanMultiDayItineraryLocal(
     new Set([...req.lockedSiteIds, ...(req.forceAddSiteIds || [])])
   ).filter((id) => !completedSet.has(id));
 
+  const curTimeMin = parseHhmm(req.currentTime, 660);
+  let driftMinutes = 0;
+  if (req.plannedCurrentTime) {
+    const plannedMin = parseHhmm(req.plannedCurrentTime, curTimeMin);
+    driftMinutes = curTimeMin - plannedMin;
+    if (driftMinutes <= -15) {
+      bump('opportunity');
+      triggers.push({
+        type: 'schedule_ahead',
+        title: `Bạn đang đi sớm hơn kế hoạch ${Math.abs(driftMinutes)} phút!`,
+        detail: 'Đã kéo sớm khung giờ phần còn lại và đề xuất thêm điểm vào khoảng thời gian dư.',
+      });
+    } else if (driftMinutes >= 15 && driftMinutes <= 35) {
+      bump('warning');
+      triggers.push({
+        type: 'schedule_overstay_mild',
+        title: `Lệch tiến độ +${driftMinutes} phút (ở lại tham quan lâu hơn dự kiến)`,
+        detail: 'Có phương án nén nhẹ thời lượng (~22%) để giữ trọn lộ trình.',
+      });
+    } else if (driftMinutes > 35) {
+      bump('warning');
+      triggers.push({
+        type: 'schedule_overstay_heavy',
+        title: `Trễ tiến độ +${driftMinutes} phút — nguy cơ trễ domino giờ đóng cửa`,
+        detail:
+          completedSet.size === 0
+            ? 'Chưa đi điểm nào hôm nay: đề xuất dời trọn lịch trình sang ngày mai.'
+            : 'Đã tái tối ưu phần còn lại từ giờ thực tế.',
+      });
+    }
+  }
+
   const recommendedPlan = planMultiDayItineraryLocal(
     {
       numDays: remDays,
@@ -1126,7 +1481,7 @@ export function replanMultiDayItineraryLocal(
     activeHazards,
     {
       continuitySiteIds: req.originalRemainingSiteIds,
-      firstDayStartOverrideMin: parseHhmm(req.currentTime, 660),
+      firstDayStartOverrideMin: curTimeMin,
     }
   );
   recommendedPlan.days.forEach((d, off) => {
@@ -1134,6 +1489,159 @@ export function replanMultiDayItineraryLocal(
   });
 
   const alternatives: ItineraryAlternative[] = [];
+
+  // Alternative A: Visit-Time Compression (~22%, floor 0.68)
+  if (driftMinutes >= 15 || (req.trafficDelayFactor || 1) >= trafficTriggerMult) {
+    const compScale = Math.max(
+      0.68,
+      Number((PACE_CONFIG[req.pace || 'balanced'].visitScale * 0.78).toFixed(2))
+    );
+    const compressed = planMultiDayItineraryLocal(
+      {
+        numDays: remDays,
+        zonePath: req.zonePath,
+        startLat: req.currentLat,
+        startLng: req.currentLng,
+        transportMode: req.transportMode,
+        pace: req.pace,
+        preferredTags: req.preferredTags,
+        dayStartTime: req.dayStartTime,
+        dayEndTime: req.dayEndTime,
+        budgetVnd: req.budgetVnd,
+        includeMeals: req.includeMeals,
+        weatherByDay: remWeather,
+        visitedSiteIds: req.completedSiteIds,
+        mustIncludeSiteIds: Array.from(
+          new Set([
+            ...mustIds,
+            ...req.originalRemainingSiteIds.filter((id) => !excluded.includes(id)),
+          ])
+        ),
+        excludedSiteIds: excluded,
+        trafficDelayFactor: req.trafficDelayFactor,
+        language: req.language,
+      },
+      allSites,
+      activeHazards,
+      {
+        continuitySiteIds: req.originalRemainingSiteIds,
+        firstDayStartOverrideMin: curTimeMin,
+        visitScaleOverride: compScale,
+      }
+    );
+    compressed.days.forEach((d, off) => {
+      d.dayIndex = dayIdx + off;
+    });
+    alternatives.push({
+      strategyId: 'visit_compression',
+      label: 'Nén nhẹ thời lượng mỗi điểm (~22%) để giữ trọn toàn bộ điểm còn lại',
+      plan: compressed,
+    });
+  }
+
+  // Alternative B: Shift Entire Schedule to Next Day (when Day 1 unstarted & heavily delayed/storm/flood)
+  if (
+    completedSet.size === 0 &&
+    (driftMinutes > 35 ||
+      (req.trafficDelayFactor || 1) >= trafficTriggerMult ||
+      liveToday === 'storm' ||
+      floodHazards.length > 0)
+  ) {
+    const shiftedWeather: ItineraryWeather[] = Array.from(
+      { length: remDays },
+      (_, i) => (i + 1 < remWeather.length ? remWeather[i + 1] : 'clear')
+    );
+    const shifted = planMultiDayItineraryLocal(
+      {
+        numDays: remDays,
+        zonePath: req.zonePath,
+        startLat: req.currentLat,
+        startLng: req.currentLng,
+        transportMode: req.transportMode,
+        pace: req.pace,
+        preferredTags: req.preferredTags,
+        dayStartTime: req.dayStartTime,
+        dayEndTime: req.dayEndTime,
+        budgetVnd: req.budgetVnd,
+        includeMeals: req.includeMeals,
+        weatherByDay: shiftedWeather,
+        visitedSiteIds: [],
+        mustIncludeSiteIds: mustIds,
+        excludedSiteIds: req.droppedSiteIds,
+        trafficDelayFactor: 1.0,
+        language: req.language,
+      },
+      allSites,
+      [],
+      { continuitySiteIds: req.originalRemainingSiteIds }
+    );
+    shifted.days.forEach((d, off) => {
+      d.dayIndex = dayIdx + off;
+    });
+    alternatives.push({
+      strategyId: 'shift_schedule_next_day',
+      label: `Dời toàn bộ lịch trình ${remDays} ngày sang ngày mai (${req.dayStartTime || '08:00'}) để giữ trọn vẹn mọi điểm đến`,
+      plan: shifted,
+    });
+  }
+
+  // Alternative C: Spare-Time Bonus Suggestions
+  const dayEndMinVal = parseHhmm(req.dayEndTime, 1200);
+  const firstTl = recommendedPlan.days[0]?.timeline || [];
+  const lastEndMin =
+    firstTl.length > 0
+      ? parseHhmm(firstTl[firstTl.length - 1].departureTime, curTimeMin)
+      : curTimeMin;
+  const spareMinutes = Math.max(0, dayEndMinVal - Math.max(curTimeMin, lastEndMin));
+  if (driftMinutes <= -15 || (completedSet.size > 0 && spareMinutes >= 75)) {
+    if (
+      driftMinutes > -15 &&
+      !triggers.some((t) => t.type === 'schedule_ahead')
+    ) {
+      bump('opportunity');
+      triggers.push({
+        type: 'spare_time_available',
+        title: `Còn dư ~${spareMinutes} phút trống trong hôm nay!`,
+        detail: 'Bạn đã hoàn thành sớm hơn dự kiến. Có thể chèn thêm 1–2 di tích/quán đặc sản gần đây.',
+      });
+    }
+    const bonus = planMultiDayItineraryLocal(
+      {
+        numDays: remDays,
+        zonePath: req.zonePath,
+        startLat: req.currentLat,
+        startLng: req.currentLng,
+        transportMode: req.transportMode,
+        pace: 'packed',
+        preferredTags: req.preferredTags,
+        dayStartTime: req.dayStartTime,
+        dayEndTime: req.dayEndTime,
+        budgetVnd: req.budgetVnd,
+        includeMeals: req.includeMeals,
+        weatherByDay: remWeather,
+        excludeVisited: true,
+        visitedSiteIds: req.completedSiteIds,
+        mustIncludeSiteIds: mustIds,
+        excludedSiteIds: excluded,
+        trafficDelayFactor: req.trafficDelayFactor,
+        language: req.language,
+      },
+      allSites,
+      activeHazards,
+      {
+        continuitySiteIds: req.originalRemainingSiteIds,
+        firstDayStartOverrideMin: curTimeMin,
+      }
+    );
+    bonus.days.forEach((d, off) => {
+      d.dayIndex = dayIdx + off;
+    });
+    alternatives.push({
+      strategyId: 'spare_time_bonus_stops',
+      label: 'Đề xuất bổ sung thêm địa điểm gần đây vào khoảng thời gian còn trống hôm nay',
+      plan: bonus,
+    });
+  }
   if (
     remDays >= 2 &&
     (liveToday === 'rain' || liveToday === 'storm') &&
@@ -1355,6 +1863,8 @@ export async function requestItineraryReplan(
         traffic_delay_factor: req.trafficDelayFactor || 1.0,
         original_remaining_site_ids: req.originalRemainingSiteIds,
         original_indoor_ratio: req.originalIndoorRatio ?? null,
+        planned_current_time: req.plannedCurrentTime ?? null,
+        previous_severity: req.previousSeverity ?? null,
         live_hazard_sync: true,
         language: req.language || 'vi',
       },

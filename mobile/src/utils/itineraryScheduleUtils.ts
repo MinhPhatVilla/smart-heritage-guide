@@ -271,15 +271,74 @@ function estimateTravelMinutesByMode(
   if (meters <= 0) return 0;
   const speedKmh =
     transportMode === 'walking' ? 4.5 : transportMode === 'car' ? 22 : 24;
-  const roadMeters = meters * 1.28;
+  const roadMeters = meters * 1.32;
   return Math.max(2, Math.round((roadMeters / 1000 / speedKmh) * 60));
+}
+
+export interface TimelineWindowConflict {
+  order: number;
+  siteId: string;
+  title: string;
+  arrivalTime: string;
+  departureTime: string;
+  openingHours: string;
+  warning: string;
+}
+
+function parseOpeningWindowsSimple(hours: string): Array<[number, number]> {
+  const cleaned = (hours || '').trim();
+  if (!cleaned || /24\/7|cả ngày|24 giờ/i.test(cleaned)) {
+    return [[0, 24 * 60]];
+  }
+  const windows: Array<[number, number]> = [];
+  const regex = /(\d{1,2})[:h](\d{2})\s*[-–—]\s*(\d{1,2})[:h](\d{2})/g;
+  let m: RegExpExecArray | null;
+  while ((m = regex.exec(cleaned)) !== null) {
+    const s = Number(m[1]) * 60 + Number(m[2]);
+    const e = Number(m[3]) * 60 + Number(m[4]);
+    if (Number.isFinite(s) && Number.isFinite(e) && e > s) {
+      windows.push([s, e]);
+    }
+  }
+  return windows.length > 0 ? windows : [[0, 24 * 60]];
+}
+
+export function validateTimelineOpeningWindows(
+  day: ItineraryDay,
+  openingHoursBySiteId: Record<string, string>
+): TimelineWindowConflict[] {
+  const conflicts: TimelineWindowConflict[] = [];
+  for (const item of day.timeline || []) {
+    if (item.itemType !== 'site' || !item.siteId) continue;
+    const rawHours = openingHoursBySiteId[item.siteId];
+    if (!rawHours) continue;
+    const windows = parseOpeningWindowsSimple(rawHours);
+    const arr = parseHhmmToMinutes(item.arrivalTime);
+    const dep = parseHhmmToMinutes(item.departureTime);
+    const fitsAny = windows.some(([openM, closeM]) => arr >= openM - 20 && dep <= closeM);
+    if (!fitsAny) {
+      conflicts.push({
+        order: item.order,
+        siteId: item.siteId,
+        title: item.title,
+        arrivalTime: item.arrivalTime,
+        departureTime: item.departureTime,
+        openingHours: rawHours,
+        warning: `${item.title} (${item.arrivalTime}–${item.departureTime}) lệch giờ mở cửa (${rawHours}).`,
+      });
+    }
+  }
+  return conflicts;
 }
 
 export function reorderDayTimeline(
   day: ItineraryDay,
   fromIndex: number,
   toIndex: number,
-  transportMode: ItineraryTransport
+  transportMode: ItineraryTransport,
+  options?: {
+    lockedCompletedSiteIds?: ReadonlySet<string>;
+  }
 ): ItineraryDay {
   const list = Array.isArray(day.timeline) ? [...day.timeline] : [];
   if (
@@ -290,6 +349,16 @@ export function reorderDayTimeline(
     fromIndex === toIndex
   ) {
     return day;
+  }
+
+  // Do not allow reordering stops that are already photo-verified/checked-in
+  const locked = options?.lockedCompletedSiteIds;
+  if (locked) {
+    const aId = list[fromIndex]?.siteId;
+    const bId = list[toIndex]?.siteId;
+    if ((aId && locked.has(aId)) || (bId && locked.has(bId))) {
+      return day;
+    }
   }
 
   const [moved] = list.splice(fromIndex, 1);

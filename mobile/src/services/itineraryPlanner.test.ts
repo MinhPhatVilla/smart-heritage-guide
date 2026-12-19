@@ -163,4 +163,78 @@ describe('itineraryPlanner — Offline-First Multi-Day TOPTW + ILS & Mid-Trip Re
     expect(stops.length).toBeGreaterThan(0);
     expect(stops.every((st) => st.spaceType === 'indoor')).toBe(true);
   });
+
+  it('supports offline Schedule Drift strategies and strict zero-overlap timeline chronology', () => {
+    const base = planMultiDayItineraryLocal(
+      {
+        numDays: 2,
+        zonePath: 'hcm.core',
+        startLat: 10.7769,
+        startLng: 106.6953,
+        transportMode: 'motorbike',
+        pace: 'balanced',
+        includeMeals: true,
+      },
+      HERITAGE_SITES
+    );
+    const toMin = (hhmm: string) => {
+      const [h, m] = hhmm.split(':').map(Number);
+      return h * 60 + m;
+    };
+    for (const day of base.days) {
+      for (let i = 1; i < day.timeline.length; i++) {
+        expect(toMin(day.timeline[i].arrivalTime)).toBeGreaterThanOrEqual(
+          toMin(day.timeline[i - 1].departureTime)
+        );
+      }
+    }
+
+    const earlyRes = replanMultiDayItineraryLocal(
+      {
+        itineraryId: base.itineraryId,
+        zonePath: 'hcm.core',
+        numDays: 1,
+        currentDayIndex: 1,
+        currentTime: '09:30',
+        plannedCurrentTime: '10:15',
+        currentLat: 10.7769,
+        currentLng: 106.6953,
+        transportMode: 'motorbike',
+        pace: 'balanced',
+        completedSiteIds: ['dinh-doc-lap'],
+        lockedSiteIds: [],
+        droppedSiteIds: [],
+        plannedWeatherByDay: ['clear'],
+        liveWeatherByDay: ['clear'],
+        originalRemainingSiteIds: ['buu-dien-trung-tam-sai-gon'],
+      },
+      HERITAGE_SITES
+    );
+    expect(earlyRes.triggers.some((t) => t.type === 'schedule_ahead')).toBe(true);
+    expect(earlyRes.alternatives.some((a) => a.strategyId === 'spare_time_bonus_stops')).toBe(true);
+
+    const shiftRes = replanMultiDayItineraryLocal(
+      {
+        itineraryId: base.itineraryId,
+        zonePath: 'hcm.core',
+        numDays: 2,
+        currentDayIndex: 1,
+        currentTime: '11:30',
+        plannedCurrentTime: '08:00',
+        currentLat: 10.7769,
+        currentLng: 106.6953,
+        transportMode: 'motorbike',
+        pace: 'balanced',
+        completedSiteIds: [],
+        lockedSiteIds: [],
+        droppedSiteIds: [],
+        plannedWeatherByDay: ['clear', 'clear'],
+        liveWeatherByDay: ['clear', 'clear'],
+        originalRemainingSiteIds: ['dinh-doc-lap'],
+      },
+      HERITAGE_SITES
+    );
+    expect(shiftRes.triggers.some((t) => t.type === 'schedule_overstay_heavy')).toBe(true);
+    expect(shiftRes.alternatives.some((a) => a.strategyId === 'shift_schedule_next_day')).toBe(true);
+  });
 });

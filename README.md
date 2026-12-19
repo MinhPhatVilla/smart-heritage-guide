@@ -1,6 +1,35 @@
-# Smart Heritage Guide — Mobile App (React Native / Expo) & AI Backend (FastAPI + Supabase)
+# Smart Heritage Guide (DiGo) — Mobile App (React Native / Expo) & AI Backend (FastAPI + Supabase)
 
-Hệ thống hướng dẫn viên di sản thông minh TP.HCM (thuyết minh 5 ngôn ngữ `VI/EN/FR/ZH/JA`, định vị GPS, bản đồ & dẫn đường đi bộ, chụp ảnh lưu niệm, bảng xếp hạng thời gian đi bộ và 3 trụ cột AI).
+Hệ thống hướng dẫn viên du lịch di sản thông minh **DiGo** cho **TP. Hồ Chí Minh mở rộng** (Nội thành & Thủ Đức, Củ Chi & Cần Giờ, Bình Dương, Bà Rịa – Vũng Tàu, Côn Đảo): danh mục **115 điểm đến**, thuyết minh 5 ngôn ngữ (`VI/EN/FR/ZH/JA`), bản đồ cảnh báo thời tiết/ngập lụt/ùn tắc, gợi ý thích nghi theo ngữ cảnh, lập & điều chỉnh lịch trình 1–7 ngày, hỏi đáp RAG và xác minh hành trình đi bộ.
+
+## Cấu trúc dự án
+
+```text
+smart-heritage-guide/
+├── .github/workflows/ci.yml   # GitHub Actions CI kiểm tra tự động (Standards, Backend, Mobile)
+├── scripts/                   # Script khởi chạy đồng thời Backend & Expo (npm run dev / dev:ai)
+├── mobile/                    # Ứng dụng React Native (Expo SDK 58 + TypeScript, Offline-first)
+├── backend/                   # Máy chủ FastAPI + SQLAlchemy / Supabase + AI (RAG, Vision, TTS)
+├── docs/                      # Tài liệu kiến trúc, CSDL, thuật toán & đặc tả API (Markdown)
+└── CONTRIBUTING.md            # Bộ quy tắc kiến trúc, bảo mật & quy trình GitHub Flow
+```
+
+> **Dành cho thành viên trong nhóm:** Vui lòng đọc [CONTRIBUTING.md](./CONTRIBUTING.md) và bộ tài liệu kỹ thuật tại [docs/README.md](./docs/README.md) trước khi tạo nhánh mới hoặc mở Pull Request.
+
+## Tính năng nổi bật
+
+- **Dữ liệu TP.HCM mở rộng & đồng bộ Backend ↔ Mobile**:
+  - **115 điểm đến** thuộc 5 khu vực (Nội thành & Thủ Đức `54`, Bà Rịa – Vũng Tàu `35`, Bình Dương `12`, Côn Đảo `8`, Củ Chi & Cần Giờ `6`), tách riêng tuyến đảo Côn Đảo khỏi đất liền.
+  - Quán ăn đặc sản gắn theo từng điểm đến (**406 lượt liên kết** trên thiết bị, **160 bản ghi** trong CSDL cục bộ `local_dev.db`, đã chuẩn hóa không còn trùng mã quán `res-vt-btr-1`).
+  - Hoạt động **Offline-first** trên Expo Go (Android/iOS) và Expo Web, có bộ nhớ đệm RAM & nén ảnh/GZip.
+- **Ba thuật toán thông minh cốt lõi** (đồng bộ logic giữa `backend/app/services/` và `mobile/src/`):
+  1. **Xếp hạng điểm đến theo ngữ cảnh & MMR**: Kết hợp 6 tiêu chí chuẩn hóa (khoảng cách, độ mới, tương đồng sở thích/lịch sử, đánh giá Bayes, trạng thái mở cửa & phân hạng di sản, thời tiết 3 chế độ), trọng số thích nghi theo người dùng (gồm hành trình trung bình `≥ 5.000 m`), hệ số an toàn cảnh báo `h_safe` (không nhân lặp) và đa dạng hóa **MMR** (`λ_MMR = 0,78`).
+  2. **Lập lịch trình nhiều ngày (1–7 ngày)**: Phân cụm **K-Medoids** (8 vòng lặp), xét **nhiều ca mở cửa** (`W_max = 20 phút`), ước lượng di chuyển có hệ số đường vòng `1,32`, giờ cao điểm & vùng cảnh báo theo đoạn (`1,85/1,45` ngập/phong tỏa, `1,65/1,35` ùn tắc, `1,40` bão), tối ưu **TOPTW + ILS** (6 vòng), phân bổ ngân sách (`45%` vé / `55%` ăn uống, hoặc `95%` vé khi không kèm bữa ăn) và chèn bữa ăn không chồng lấn giờ.
+  3. **Tính lại lịch giữa chuyến (Mid-trip Replanning)**: Theo dõi độ lệch tiến độ `Δt`, giữ nguyên điểm đã hoàn thành/khóa/bỏ, dùng **vùng trễ (hysteresis)** cho ngưỡng mưa (`70%/60%`) và giao thông (`1,65/1,55`), đề xuất 4 nhánh điều chỉnh (*thêm điểm khi đi sớm/còn trống*, *nén thời lượng* `0,78×` sàn `0,68`, *dời toàn bộ sang ngày kế tiếp* khi chưa khởi hành, *đổi ngày theo thời tiết*).
+- **Trải nghiệm du lịch, bản đồ & quản trị**:
+  - **Bản đồ cảnh báo (`GET /map/hazards`)** hiển thị ngập lụt/ùn tắc/sự cố từ nguồn tự động và quản trị viên (không cho người dùng tự báo cáo), kết hợp **Routing Proxy + Cache** (OSRM → Goong → Fallback).
+  - **Quản lý lịch trình cá nhân (`saved_itineraries`)**, đổi thứ tự điểm tham quan (`↑/↓`) có kiểm tra lại ca mở cửa, **check-in xác minh lượt ghé (Anti-Fake)** kèm ảnh minh chứng (`POST /journeys/check-in`), 6 huy hiệu & bảng xếp hạng đi bộ.
+  - **Hỏi–Đáp RAG đa ngôn ngữ**, thuyết minh giọng nói TTS (`expo-speech` / API), nhận diện ảnh di tích (`Vision AI`) và phân quyền 4 vai trò (Khách, Người dùng, Biên tập viên, Quản trị viên).
 
 ## Chat tiếng Việt với Qwen3.5 và Ollama
 
@@ -16,35 +45,15 @@ Có thể đổi `OLLAMA_CHAT_MODEL` trong `backend/.env` thành `qwen3.5:0.8b` 
 
 Để so sánh hai model đã tải, chạy `python -m scripts.compare_ollama` trong `backend` với môi trường Python của dự án. Công cụ dùng cùng bốn câu hỏi trên SQLite tạm, in câu trả lời, nguồn và thời gian sau khi nạp từng model. Chỉ đánh giá câu có nhãn `ollama`. Câu cuối kiểm tra cách model xử lý thông tin thiếu trong danh mục.
 
-## Cấu trúc dự án
-
-```text
-smart-heritage-guide/
-├── .github/workflows/ci.yml   # GitHub Actions CI kiểm tra tự động (Standards, Backend, Mobile)
-├── mobile/                    # Ứng dụng di động React Native (Expo SDK 58 + TypeScript)
-├── backend/                   # Máy chủ FastAPI + Supabase (PostgreSQL/PostGIS/pgvector/Auth/Storage) + Gemini AI
-├── docs/                      # Tài liệu kiến trúc, CSDL, 3 trụ cột AI & đặc tả API (Markdown)
-└── CONTRIBUTING.md            # Bộ quy tắc kiến trúc, font chữ, bảo mật & làm việc nhóm (GitHub Flow)
-```
-
-> 📌 **Dành cho thành viên trong nhóm:** Vui lòng đọc kỹ [CONTRIBUTING.md](./CONTRIBUTING.md) và bộ tài liệu kiến trúc tại [docs/README.md](./docs/README.md) trước khi tạo nhánh mới hoặc mở Pull Request.
-
-## Tính năng nổi bật
-
-- **Ứng dụng Mobile (`mobile/`)**: Chạy mượt trên **Expo Go (Android/iOS)** và **Expo Web**, hoạt động **Offline-first**.
-  - 20 di tích lịch sử TP.HCM + quán ăn đặc sản gần đó có đánh giá cao.
-  - Thuyết minh giọng nói 5 ngôn ngữ (`expo-speech`) đồng bộ phụ đề.
-  - Định vị GPS (`expo-location`), cảnh báo & tự đọc khi đến gần `< 150m`, bản đồ 4 chế độ + dẫn đường đi bộ.
-  - Camera chụp ảnh lưu niệm có dấu tem di sản (`expo-camera` / `expo-image-picker`), nhật ký hành trình & bảng xếp hạng thời gian đi bộ.
-- **Backend Thông minh (`backend/`)**:
-  1. **Gợi ý ngữ cảnh & Lập lịch trình đi bộ tối ưu (Nearest-Neighbor + 2-Opt)** có giải thích lý do và tự chèn điểm ăn uống theo khung giờ.
-  2. **Trợ lý AI Hướng dẫn viên Hỏi–Đáp RAG 5 ngôn ngữ** (Hybrid Retrieval + Gemini 2.5 Flash + fallback cục bộ).
-  3. **Vision AI nhận diện di tích qua Camera** & **Xác thực chống gian lận GPS/tốc độ đi bộ (Anti-Fake Check-in)** cho Bảng xếp hạng Cộng đồng & 6 Huy hiệu thành tựu tự động.
-  4. **Routing Proxy + Cache** (OSRM → Goong Direction → Fallback) và **Admin CRUD** trên Swagger `/docs`.
-
 ## Hướng dẫn chạy nhanh
 
-### 1. Chạy Backend (FastAPI)
+### 0. Chạy đồng thời Backend & Mobile (khuyên dùng)
+```bash
+npm run dev        # Khởi chạy FastAPI + Expo
+npm run dev:ai     # Khởi chạy kèm Ollama (qwen3.5:2b-q4_K_M) cho chat tiếng Việt
+```
+
+### 1. Chạy riêng Backend (FastAPI)
 ```bash
 cd backend
 py -m venv .venv
@@ -52,9 +61,9 @@ py -m venv .venv
 .venv\Scripts\uvicorn.exe app.main:app --reload --host 0.0.0.0 --port 8000
 ```
 - Swagger UI: `http://localhost:8000/docs`
-- Kiểm thử: `.venv\Scripts\python.exe -m pytest -v` (40/40 tests)
+- Kiểm thử: `.venv\Scripts\python.exe -m pytest tests/ -q` (**120/120 tests** trên 16 tệp; 6 mô-đun thuật toán/cảnh báo/lưu lịch/anti-fake: **33/33** khi chạy độc lập)
 
-### 2. Chạy Mobile App (Expo)
+### 2. Chạy riêng Mobile App (Expo)
 ```bash
 cd mobile
 npm install
@@ -62,4 +71,4 @@ npx expo start        # Quét QR bằng ứng dụng Expo Go (Android/iOS)
 # Hoặc chạy thử trên trình duyệt:
 npm run web
 ```
-- Kiểm thử: `npm run typecheck && npm run test`
+- Kiểm tra kiểu & kiểm thử: `npm run typecheck && npm run test` (`tsc --noEmit` 0 lỗi, Vitest **19/19 tệp — 94/94 tests**)

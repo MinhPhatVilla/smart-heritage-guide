@@ -243,6 +243,88 @@ def adapt_restaurant_node(rest: Any) -> RestaurantNode:
     )
 
 
+def _rush_hour_multiplier(
+    departure_minute: Optional[int],
+    transport_mode: ItineraryTransportMode,
+) -> float:
+    """Time-dependent HCMC urban peak-hour congestion multiplier for motorized modes."""
+    if departure_minute is None or transport_mode == "walking":
+        return 1.0
+    m = int(departure_minute) % 1440
+    # Morning rush (07:15 - 09:00)
+    if 435 <= m <= 540:
+        return 1.30 if transport_mode == "car" else 1.22
+    # Evening rush (17:00 - 19:00)
+    if 1020 <= m <= 1140:
+        return 1.38 if transport_mode == "car" else 1.28
+    # Lunch micro-peak (11:45 - 13:00)
+    if 705 <= m <= 780:
+        return 1.12 if transport_mode == "car" else 1.08
+    return 1.0
+
+
+def _point_to_segment_distance_m(
+    plat: float,
+    plng: float,
+    lat1: float,
+    lng1: float,
+    lat2: float,
+    lng2: float,
+) -> float:
+    """Approximate perpendicular distance (meters) from point P to segment AB in local tangent plane."""
+    cos_lat = math.cos(math.radians((lat1 + lat2) * 0.5))
+    scale_lat = 111320.0
+    scale_lng = 111320.0 * max(0.1, cos_lat)
+    ax, ay = 0.0, 0.0
+    bx, by = (lng2 - lng1) * scale_lng, (lat2 - lat1) * scale_lat
+    px, py = (plng - lng1) * scale_lng, (plat - lat1) * scale_lat
+    ab_len2 = bx * bx + by * by
+    if ab_len2 <= 1e-6:
+        return math.hypot(px - ax, py - ay)
+    t = max(0.0, min(1.0, (px * bx + py * by) / ab_len2))
+    proj_x, proj_y = ax + t * bx, ay + t * by
+    return math.hypot(px - proj_x, py - proj_y)
+
+
+def _segment_hazard_multiplier(
+    lat1: float,
+    lng1: float,
+    lat2: float,
+    lng2: float,
+    hazards: Optional[Sequence[dict[str, Any]]],
+    transport_mode: ItineraryTransportMode,
+) -> float:
+    """Per-edge delay multiplier if straight-line route segment A->B intersects active hazards."""
+    if not hazards or transport_mode == "walking":
+        return 1.0
+    worst = 1.0
+    for haz in hazards:
+        if not haz.get("active", True):
+            continue
+        htype = str(haz.get("hazard_type") or haz.get("hazardType") or "").lower()
+        sev = str(haz.get("severity") or "medium").lower()
+        if htype not in ("heavy_traffic", "flood", "road_closure", "storm"):
+            continue
+        if htype == "flood" and sev == "low":
+            continue
+        h_lat = haz.get("center_lat") if haz.get("center_lat") is not None else haz.get("centerLat")
+        h_lng = haz.get("center_lng") if haz.get("center_lng") is not None else haz.get("centerLng")
+        if h_lat is None or h_lng is None:
+            continue
+        h_rad = float(haz.get("radius_meters") if haz.get("radius_meters") is not None else haz.get("radiusMeters", 400))
+        d_seg = _point_to_segment_distance_m(float(h_lat), float(h_lng), lat1, lng1, lat2, lng2)
+        if d_seg <= h_rad:
+            if htype in ("road_closure", "flood"):
+                mult = 1.85 if sev in ("high", "critical") else 1.45
+            elif htype == "heavy_traffic":
+                mult = 1.65 if sev in ("high", "critical") else 1.35
+            else:
+                mult = 1.40
+            if mult > worst:
+                worst = mult
+    return worst
+
+
 def estimate_travel(
     lat1: float,
     lng1: float,
@@ -250,8 +332,10 @@ def estimate_travel(
     lng2: float,
     transport_mode: ItineraryTransportMode,
     traffic_delay_factor: float = 1.0,
+    departure_minute: Optional[int] = None,
+    active_hazards: Optional[Sequence[dict[str, Any]]] = None,
 ) -> tuple[int, float]:
-    """Return `(travel_minutes, road_distance_meters)` between two WGS84 points."""
+    """Return `(travel_minutes, road_distance_meters)` with time-dependent rush-hour & per-edge hazard delay."""
     air_m = haversine_meters(lat1, lng1, lat2, lng2)
     if air_m < 25.0:
         return 0, 0.0
@@ -259,7 +343,11 @@ def estimate_travel(
     cfg = TRANSPORT_CONFIG.get(transport_mode, TRANSPORT_CONFIG["motorbike"])
     speed_kmh = cfg["urban_kmh"] if road_m <= 12000.0 else cfg["inter_kmh"]
     raw_min = (road_m / 1000.0) / max(1.0, speed_kmh) * 60.0
-    delay_mult = 1.0 if transport_mode == "walking" else max(1.0, float(traffic_delay_factor))
+    base_mult = 1.0 if transport_mode == "walking" else max(1.0, float(traffic_delay_factor))
+    rush_mult = _rush_hour_multiplier(departure_minute, transport_mode)
+    edge_mult = _segment_hazard_multiplier(lat1, lng1, lat2, lng2, active_hazards, transport_mode)
+    # Combine global traffic, peak-hour congestion, and per-edge hazard delay (capped at 3.2x)
+    delay_mult = min(3.2, max(base_mult, edge_mult) * rush_mult)
     total_min = max(1, int(round(raw_min * delay_mult + cfg["wait_min"])))
     return total_min, round(road_m, 1)
 
@@ -637,17 +725,26 @@ def evaluate_day_sequence(
     traffic_delay_factor: float = 1.0,
     language: str = "vi",
     include_reasons: bool = True,
-    travel_cache: Optional[dict[tuple[str, str], tuple[int, float]]] = None,
+    travel_cache: Optional[dict[tuple[str, str, int], tuple[int, float]]] = None,
+    active_hazards: Optional[Sequence[dict[str, Any]]] = None,
+    visit_scale_override: Optional[float] = None,
+    max_ticket_budget_vnd: Optional[int] = None,
+    meal_buffer_min: int = 0,
 ) -> Optional[tuple[float, list[ScheduledStop], int, float]]:
-    """Simulate a candidate stop order strictly validating opening_windows & day end time.
+    """Simulate a candidate stop order strictly validating opening_windows, budget & day end time.
 
     Returns `(objective_score, scheduled_stops, total_travel_min, total_distance_m)` or `None` if infeasible.
     """
     if not seq:
         return 0.0, [], 0, 0.0
 
-    visit_scale = PACE_CONFIG[pace]["visit_scale"]
+    visit_scale = (
+        float(visit_scale_override)
+        if visit_scale_override is not None
+        else PACE_CONFIG[pace]["visit_scale"]
+    )
     max_leg_m = TRANSPORT_CONFIG[transport_mode]["max_leg_m"]
+    effective_day_end = max(day_start_min + 45, day_end_min - max(0, int(meal_buffer_min)))
 
     cur_id = "__anchor__"
     cur_lat, cur_lng = anchor_lat, anchor_lng
@@ -655,6 +752,7 @@ def evaluate_day_sequence(
     total_util = 0.0
     total_travel_min = 0
     total_dist_m = 0.0
+    total_tickets_vnd = 0
     cats_so_far: list[str] = []
     stops: list[ScheduledStop] = []
     zone_switches = 0
@@ -667,12 +765,29 @@ def evaluate_day_sequence(
         elif site.access_type != first_access_type:
             return None
 
-        cache_key = (cur_id, site.id)
+        if max_ticket_budget_vnd is not None and site.id not in must_include_ids:
+            if total_tickets_vnd + site.ticket_vnd > max_ticket_budget_vnd:
+                return None
+
+        # 4-regime rush bucket (0=offpeak, 1=morning, 2=lunch, 3=evening) — zero string alloc!
+        m_mod = cur_min % 1440
+        rush_bucket = (
+            1 if 435 <= m_mod <= 540
+            else (3 if 1020 <= m_mod <= 1140 else (2 if 705 <= m_mod <= 780 else 0))
+        )
+        cache_key = (cur_id, site.id, rush_bucket)
         if travel_cache is not None and cache_key in travel_cache:
             t_min, d_m = travel_cache[cache_key]
         else:
             t_min, d_m = estimate_travel(
-                cur_lat, cur_lng, site.lat, site.lng, transport_mode, traffic_delay_factor
+                cur_lat,
+                cur_lng,
+                site.lat,
+                site.lng,
+                transport_mode,
+                traffic_delay_factor,
+                departure_minute=cur_min,
+                active_hazards=active_hazards,
             )
             if travel_cache is not None:
                 travel_cache[cache_key] = (t_min, d_m)
@@ -683,10 +798,12 @@ def evaluate_day_sequence(
         arrival_m = cur_min + t_min
         visit_m = max(20, int(round(site.recommended_visit_minutes * visit_scale)))
         start_m = find_feasible_start_minute(
-            arrival_m, visit_m, site.opening_windows, day_end_min
+            arrival_m, visit_m, site.opening_windows, effective_day_end
         )
         if start_m is None:
             return None
+
+        total_tickets_vnd += site.ticket_vnd
 
         end_m = start_m + visit_m
         util, reasons = compute_site_utility(
@@ -753,15 +870,19 @@ def solve_day_toptw_ils(
     continuity_site_ids: set[str],
     traffic_delay_factor: float = 1.0,
     language: str = "vi",
-    ils_iterations: int = 8,
+    ils_iterations: int = 6,
     seed: int = 42,
+    active_hazards: Optional[Sequence[dict[str, Any]]] = None,
+    visit_scale_override: Optional[float] = None,
+    max_ticket_budget_vnd: Optional[int] = None,
+    meal_buffer_min: int = 0,
 ) -> tuple[float, list[ScheduledStop], int, float]:
-    """Solve single-day TOPTW using Greedy Ratio Insertion + Local Search + ILS."""
+    """Solve single-day TOPTW using Multi-Slot Candidate Pool + Greedy Ratio Insertion + ILS."""
     max_stops = int(PACE_CONFIG[pace]["max_stops"])
     if not candidates or day_end_min - day_start_min < 35:
         return 0.0, [], 0, 0.0
 
-    travel_cache: dict[tuple[str, str], tuple[int, float]] = {}
+    travel_cache: dict[tuple[str, str, int], tuple[int, float]] = {}
 
     eval_kwargs_fast = dict(
         anchor_lat=anchor_lat,
@@ -779,26 +900,42 @@ def solve_day_toptw_ils(
         language=language,
         include_reasons=False,
         travel_cache=travel_cache,
+        active_hazards=active_hazards,
+        visit_scale_override=visit_scale_override,
+        max_ticket_budget_vnd=max_ticket_budget_vnd,
+        meal_buffer_min=meal_buffer_min,
     )
 
-    # Pre-rank top 16 candidates for ultra-fast ILS (< 25ms/day!)
-    def _static_rank(s: SiteNode) -> float:
-        u, _ = compute_site_utility(
-            s,
-            visit_minute=(day_start_min + day_end_min) // 2,
-            weather=weather,
-            preferred_tags=preferred_tags,
-            visited_site_ids=visited_site_ids,
-            day_categories_so_far=[],
-            must_include_ids=must_include_ids,
-            continuity_site_ids=continuity_site_ids,
-            language=language,
-            include_reasons=False,
-        )
-        dist_km = haversine_meters(anchor_lat, anchor_lng, s.lat, s.lng) / 1000.0
-        return u - 0.012 * min(dist_km, 40.0)
+    # Multi-slot pre-ranking: score each site at its BEST time slot within [day_start, day_end]
+    # so morning/evening specialists (e.g. nightlife, waterfront sunset) are NEVER prematurely pruned!
+    probe_slots = [
+        m for m in (540, 750, 930, 1140) if day_start_min - 30 <= m <= day_end_min
+    ] or [(day_start_min + day_end_min) // 2]
 
-    pool = sorted(candidates, key=_static_rank, reverse=True)[:16]
+    def _static_rank(s: SiteNode) -> float:
+        best_u = -1e9
+        for probe_m in probe_slots:
+            u, _ = compute_site_utility(
+                s,
+                visit_minute=probe_m,
+                weather=weather,
+                preferred_tags=preferred_tags,
+                visited_site_ids=visited_site_ids,
+                day_categories_so_far=[],
+                must_include_ids=must_include_ids,
+                continuity_site_ids=continuity_site_ids,
+                language=language,
+                include_reasons=False,
+            )
+            if u > best_u:
+                best_u = u
+        dist_km = haversine_meters(anchor_lat, anchor_lng, s.lat, s.lng) / 1000.0
+        return best_u - 0.012 * min(dist_km, 40.0)
+
+    ranked_all = sorted(candidates, key=_static_rank, reverse=True)
+    must_pool = [s for s in ranked_all if s.id in must_include_ids]
+    rest_pool = [s for s in ranked_all if s.id not in must_include_ids]
+    pool = (must_pool + rest_pool)[:16]
 
     def _greedy_fill(current: list[SiteNode]) -> list[SiteNode]:
         seq = list(current)
@@ -1087,23 +1224,137 @@ def build_day_timeline_with_meals(
         }
         inserted_meals.setdefault(best_gap_idx, []).append(meal_item)
 
-    # Assemble chronologically ordered timeline
+    # Assemble strictly chronological timeline with ZERO time overlaps and HARD opening-window enforcement
     order = 1
-    for m in inserted_meals.get(-1, []):
-        m["order"] = order
-        timeline.append(m)
-        order += 1
+    cursor_min = day_start_min
+    prev_coords: Optional[tuple[float, float]] = None
+    accepted_meals = 0
+    accepted_food_vnd = 0
 
-    for idx, st in enumerate(stops):
-        item = _stop_to_timeline_item(st, order)
-        timeline.append(item)
-        order += 1
-        for m in inserted_meals.get(idx, []):
+    # Optional breakfast before Stop 0 (only keep if Stop 0 still fits its opening windows!)
+    for m in inserted_meals.get(-1, []):
+        m_dur = int(m.get("duration_minutes", 35))
+        m_start = max(cursor_min, parse_hhmm(str(m["arrival_time"]), cursor_min))
+        m_end = m_start + m_dur
+        t_to_first, _ = estimate_travel(
+            float(m["lat"]), float(m["lng"]), stops[0].site.lat, stops[0].site.lng, transport_mode, traffic_delay_factor
+        )
+        if (
+            m_end <= day_end_min
+            and find_feasible_start_minute(
+                m_end + t_to_first,
+                stops[0].visit_minutes,
+                stops[0].site.opening_windows,
+                day_end_min,
+                max_wait_min=MAX_WAIT_BEFORE_OPEN_MINUTES,
+            )
+            is not None
+        ):
             m["order"] = order
+            m["arrival_time"] = format_hhmm(m_start)
+            m["departure_time"] = format_hhmm(m_end)
             timeline.append(m)
             order += 1
+            cursor_min = m_end
+            prev_coords = (float(m["lat"]), float(m["lng"]))
+            accepted_meals += 1
+            accepted_food_vnd += int(m.get("estimated_cost_vnd", 0))
 
-    return timeline, total_meals, total_food_vnd
+    for idx, st in enumerate(stops):
+        if prev_coords is not None:
+            t_move, d_move = estimate_travel(
+                prev_coords[0],
+                prev_coords[1],
+                st.site.lat,
+                st.site.lng,
+                transport_mode,
+                traffic_delay_factor,
+                departure_minute=cursor_min,
+            )
+            arr_min = cursor_min + t_move
+        else:
+            t_move, d_move = st.travel_minutes, st.travel_meters
+            arr_min = max(cursor_min, st.start_min)
+
+        visit_m = st.visit_minutes
+        feasible_start = find_feasible_start_minute(
+            arr_min, visit_m, st.site.opening_windows, day_end_min, max_wait_min=MAX_WAIT_BEFORE_OPEN_MINUTES
+        )
+        if feasible_start is None:
+            # Try gentle visit compression before dropping so we never violate opening hours
+            compressed_v = max(25, int(round(visit_m * 0.75)))
+            feasible_start = find_feasible_start_minute(
+                arr_min, compressed_v, st.site.opening_windows, day_end_min, max_wait_min=MAX_WAIT_BEFORE_OPEN_MINUTES
+            )
+            if feasible_start is not None:
+                visit_m = compressed_v
+
+        if feasible_start is None:
+            # Hard guarantee: NEVER schedule a heritage site outside its opening hours
+            continue
+
+        end_min = feasible_start + visit_m
+        validated_stop = ScheduledStop(
+            site=st.site,
+            arrival_min=arr_min,
+            start_min=feasible_start,
+            end_min=end_min,
+            visit_minutes=visit_m,
+            travel_minutes=t_move,
+            travel_meters=d_move,
+            utility_score=st.utility_score,
+            reasons=st.reasons,
+        )
+        timeline.append(_stop_to_timeline_item(validated_stop, order))
+        order += 1
+        cursor_min = end_min
+        prev_coords = (st.site.lat, st.site.lng)
+
+        for m in inserted_meals.get(idx, []):
+            m_dur = int(m.get("duration_minutes", 45))
+            t_to_m, d_to_m = estimate_travel(
+                prev_coords[0],
+                prev_coords[1],
+                float(m["lat"]),
+                float(m["lng"]),
+                transport_mode,
+                traffic_delay_factor,
+                departure_minute=cursor_min,
+            )
+            m_start = max(cursor_min + t_to_m, parse_hhmm(str(m["arrival_time"]), cursor_min + t_to_m))
+            m_end = m_start + m_dur
+            if m_end > day_end_min:
+                continue
+            # Ensure inserting this meal does not force the next heritage site past its closing time
+            if idx + 1 < len(stops):
+                nxt = stops[idx + 1]
+                t_after, _ = estimate_travel(
+                    float(m["lat"]), float(m["lng"]), nxt.site.lat, nxt.site.lng, transport_mode, traffic_delay_factor
+                )
+                if (
+                    find_feasible_start_minute(
+                        m_end + t_after,
+                        max(25, int(round(nxt.visit_minutes * 0.75))),
+                        nxt.site.opening_windows,
+                        day_end_min,
+                        max_wait_min=MAX_WAIT_BEFORE_OPEN_MINUTES,
+                    )
+                    is None
+                ):
+                    continue
+            m["order"] = order
+            m["arrival_time"] = format_hhmm(m_start)
+            m["departure_time"] = format_hhmm(m_end)
+            m["travel_from_prev_minutes"] = t_to_m
+            m["travel_from_prev_meters"] = round(d_to_m, 1)
+            timeline.append(m)
+            order += 1
+            cursor_min = m_end
+            prev_coords = (float(m["lat"]), float(m["lng"]))
+            accepted_meals += 1
+            accepted_food_vnd += int(m.get("estimated_cost_vnd", 0))
+
+    return timeline, accepted_meals, accepted_food_vnd
 
 
 def _stop_to_timeline_item(st: ScheduledStop, order: int) -> dict[str, Any]:
@@ -1174,6 +1425,7 @@ def plan_multi_day_itinerary(
     active_hazards: Sequence[dict[str, Any]] = (),
     traffic_delay_factor: float = 1.0,
     first_day_start_override: Optional[int] = None,
+    visit_scale_override: Optional[float] = None,
     language: LanguageCode = "vi",
 ) -> dict[str, Any]:
     t0 = time.perf_counter()
@@ -1268,7 +1520,7 @@ def plan_multi_day_itinerary(
     total_ticket_vnd = 0
     total_food_vnd = 0
     budget_per_meal = (
-        int(round((budget_vnd * 0.65) / max(1, days_count * 2.5)))
+        int(round((budget_vnd * 0.55) / max(1, days_count * 2.5)))
         if budget_vnd and budget_vnd > 0
         else None
     )
@@ -1328,6 +1580,14 @@ def plan_multi_day_itinerary(
             anchor_lng = sum(s.lng for s in day_candidates[:5]) / min(5, len(day_candidates))
 
         day_must = {s.id for s in day_candidates if s.id in must_set}
+        # Reserve soft meal buffer so Phase 4 meal anchoring doesn't push afternoon stops past closing time
+        day_meal_buffer = 35 if (include_meals and (day_end_min - this_day_start) >= 300) else 0
+        # Remaining ticket budget share for this day (45% tickets + 55% meals = 100% of total budget)
+        remaining_ticket_cap: Optional[int] = None
+        if budget_vnd is not None and budget_vnd > 0:
+            ticket_pool = int(budget_vnd * (0.45 if include_meals else 0.95))
+            remaining_ticket_cap = max(0, ticket_pool - total_ticket_vnd)
+
         _obj, stops, travel_min, dist_m = solve_day_toptw_ils(
             day_candidates,
             anchor_lat=anchor_lat,
@@ -1344,6 +1604,10 @@ def plan_multi_day_itinerary(
             traffic_delay_factor=traffic_delay_factor,
             language=language,
             seed=42 + d_idx * 17,
+            active_hazards=active_hazards,
+            visit_scale_override=visit_scale_override,
+            max_ticket_budget_vnd=remaining_ticket_cap,
+            meal_buffer_min=day_meal_buffer,
         )
 
         for st in stops:
@@ -1469,11 +1733,17 @@ def replan_multi_day_itinerary(
     active_hazards: Sequence[dict[str, Any]] = (),
     original_remaining_site_ids: Sequence[str] = (),
     original_indoor_ratio: Optional[float] = None,
+    planned_current_time: Optional[str] = None,
+    previous_severity: Optional[str] = None,
     language: LanguageCode = "vi",
 ) -> dict[str, Any]:
-    """Detect real-time disruptions and re-optimize strictly the remaining horizon."""
+    """Detect real-time disruptions (weather, traffic, floods, schedule drift/overstay) and re-optimize."""
     day_idx = max(1, min(num_days, int(current_day_index)))
     remaining_days = max(1, num_days - day_idx + 1)
+
+    # Hysteresis thresholds prevent alert flapping near borderline sensor readings
+    rain_trigger_prob = 60 if previous_severity in ("warning", "critical") else 70
+    traffic_trigger_mult = 1.55 if previous_severity in ("warning", "critical") else 1.65
 
     planned_today: WeatherKind = (
         planned_weather_by_day[day_idx - 1]
@@ -1491,7 +1761,7 @@ def replan_multi_day_itinerary(
         live_today = "storm"
     elif feels_like_c >= 37.0 and live_today in ("clear", "cloudy"):
         live_today = "extreme_heat"
-    elif precipitation_prob >= 70 and live_today in ("clear", "cloudy"):
+    elif precipitation_prob >= rain_trigger_prob and live_today in ("clear", "cloudy"):
         live_today = "rain"
 
     triggers: list[dict[str, str]] = []
@@ -1541,7 +1811,7 @@ def replan_multi_day_itinerary(
             }
         )
 
-    if traffic_delay_factor >= 1.65:
+    if traffic_delay_factor >= traffic_trigger_mult:
         _bump_sev("warning")
         triggers.append(
             {
@@ -1593,6 +1863,43 @@ def replan_multi_day_itinerary(
     must_all = list((set(locked_site_ids) | set(force_add_site_ids)) - completed_set)
     cur_time_min = parse_hhmm(current_time, parse_hhmm(day_start_time, 480))
 
+    # Schedule Drift Detection (Early departure vs Overstay / Domino Delay)
+    drift_minutes = 0
+    if planned_current_time:
+        planned_min = parse_hhmm(planned_current_time, cur_time_min)
+        drift_minutes = cur_time_min - planned_min
+        if drift_minutes <= -15:
+            _bump_sev("opportunity")
+            triggers.append(
+                {
+                    "type": "schedule_ahead",
+                    "title": f"Bạn đang đi sớm hơn kế hoạch {abs(drift_minutes)} phút!",
+                    "detail": "Đã kéo sớm khung giờ phần còn lại và tối ưu chèn thêm điểm phù hợp vào khoảng thời gian dư.",
+                }
+            )
+        elif 15 <= drift_minutes <= 35:
+            _bump_sev("warning")
+            triggers.append(
+                {
+                    "type": "schedule_overstay_mild",
+                    "title": f"Lệch tiến độ +{drift_minutes} phút (ở lại tham quan lâu hơn dự kiến)",
+                    "detail": "Đã kiểm tra lại giờ đóng cửa các điểm còn lại; có phương án nén nhẹ thời lượng để giữ trọn lộ trình.",
+                }
+            )
+        elif drift_minutes > 35:
+            _bump_sev("warning")
+            triggers.append(
+                {
+                    "type": "schedule_overstay_heavy",
+                    "title": f"Trễ tiến độ +{drift_minutes} phút — nguy cơ trễ domino giờ đóng cửa",
+                    "detail": (
+                        "Chưa đi điểm nào hôm nay: đề xuất dời trọn lịch trình sang ngày hôm sau để giữ nguyên chất lượng hành trình."
+                        if len(completed_set) == 0
+                        else "Đã tái tối ưu phần còn lại từ giờ thực tế và cung cấp phương án nén thời lượng để tránh vỡ lịch."
+                    ),
+                }
+            )
+
     recommended_plan = plan_multi_day_itinerary(
         raw_sites,
         raw_restaurants,
@@ -1622,8 +1929,157 @@ def replan_multi_day_itinerary(
     for offset, day_obj in enumerate(recommended_plan["days"]):
         day_obj["day_index"] = day_idx + offset
 
-    # Build Cross-Day Weather Swap alternative if today turned rainy and a later day is sunny!
     alternatives: list[dict[str, Any]] = []
+
+    # Alternative A: Visit-Time Compression when user overstays / faces moderate delay (+15..+60 min)
+    if drift_minutes >= 15 or traffic_delay_factor >= traffic_trigger_mult:
+        compressed_scale = max(0.68, round(PACE_CONFIG[pace]["visit_scale"] * 0.78, 2))
+        compressed_plan = plan_multi_day_itinerary(
+            raw_sites,
+            raw_restaurants,
+            num_days=remaining_days,
+            zone_path=zone_path,
+            start_lat=current_lat,
+            start_lng=current_lng,
+            transport_mode=transport_mode,
+            pace=pace,
+            preferred_tags=preferred_tags,
+            day_start_time=day_start_time,
+            day_end_time=day_end_time,
+            budget_vnd=budget_vnd,
+            include_meals=include_meals,
+            weather_by_day=rem_weather,
+            exclude_visited=False,
+            visited_site_ids=list(completed_set),
+            must_include_site_ids=list(set(must_all) | (set(original_remaining_site_ids) - set(excluded_all))),
+            excluded_site_ids=excluded_all,
+            continuity_site_ids=list(original_remaining_site_ids),
+            active_hazards=active_hazards,
+            traffic_delay_factor=traffic_delay_factor,
+            first_day_start_override=cur_time_min,
+            visit_scale_override=compressed_scale,
+            language=language,
+        )
+        for offset, day_obj in enumerate(compressed_plan["days"]):
+            day_obj["day_index"] = day_idx + offset
+        alternatives.append(
+            {
+                "strategy_id": "visit_compression",
+                "label": "Nén nhẹ thời lượng mỗi điểm (~22%) để giữ trọn toàn bộ điểm còn lại không bị cắt",
+                "plan": compressed_plan,
+            }
+        )
+
+    # Alternative B: Shift Entire Schedule to Next Day (when Day 1 hasn't started & is heavily delayed/disrupted)
+    # Never cram Day 1's missed stops into Day 2 — preserve full trip quality by shifting all days +1!
+    if len(completed_set) == 0 and (
+        drift_minutes > 35
+        or traffic_delay_factor >= traffic_trigger_mult
+        or live_today == "storm"
+        or bool(flood_hazards)
+    ):
+        shifted_weather: list[WeatherKind] = [
+            (rem_weather[i + 1] if i + 1 < len(rem_weather) else "clear")
+            for i in range(remaining_days)
+        ]
+        shifted_plan = plan_multi_day_itinerary(
+            raw_sites,
+            raw_restaurants,
+            num_days=remaining_days,
+            zone_path=zone_path,
+            start_lat=current_lat,
+            start_lng=current_lng,
+            transport_mode=transport_mode,
+            pace=pace,
+            preferred_tags=preferred_tags,
+            day_start_time=day_start_time,
+            day_end_time=day_end_time,
+            budget_vnd=budget_vnd,
+            include_meals=include_meals,
+            weather_by_day=shifted_weather,
+            exclude_visited=False,
+            visited_site_ids=[],
+            must_include_site_ids=must_all,
+            excluded_site_ids=list(dropped_site_ids),
+            continuity_site_ids=list(original_remaining_site_ids),
+            active_hazards=[],
+            traffic_delay_factor=1.0,
+            first_day_start_override=None,
+            language=language,
+        )
+        for offset, day_obj in enumerate(shifted_plan["days"]):
+            day_obj["day_index"] = day_idx + offset
+        alternatives.append(
+            {
+                "strategy_id": "shift_schedule_next_day",
+                "label": f"Dời toàn bộ lịch trình {remaining_days} ngày sang ngày mai ({day_start_time}) để giữ trọn vẹn mọi điểm đến",
+                "plan": shifted_plan,
+            }
+        )
+
+    # Alternative C: Spare-Time Bonus Suggestions (when user finishes stops early or still has >= 75 min free today)
+    day_end_min_val = parse_hhmm(day_end_time, 1200)
+    first_day_tl = (recommended_plan.get("days") or [{}])[0].get("timeline") or []
+    last_planned_end_min = (
+        parse_hhmm(str(first_day_tl[-1].get("departure_time", current_time)), cur_time_min)
+        if first_day_tl
+        else cur_time_min
+    )
+    spare_minutes_today = max(0, day_end_min_val - max(cur_time_min, last_planned_end_min))
+    if drift_minutes <= -15 or (len(completed_set) > 0 and spare_minutes_today >= 75):
+        if drift_minutes > -15 and not any(t["type"] == "schedule_ahead" for t in triggers):
+            _bump_sev("opportunity")
+            triggers.append(
+                {
+                    "type": "spare_time_available",
+                    "title": f"Còn dư ~{spare_minutes_today} phút trống trong hôm nay!",
+                    "detail": "Bạn đã hoàn thành các điểm nhanh hơn dự kiến. Có thể chèn thêm 1–2 di tích/quán đặc sản gần đây vào lịch trình.",
+                }
+            )
+        bonus_plan = plan_multi_day_itinerary(
+            raw_sites,
+            raw_restaurants,
+            num_days=remaining_days,
+            zone_path=zone_path,
+            start_lat=current_lat,
+            start_lng=current_lng,
+            transport_mode=transport_mode,
+            pace="packed",
+            preferred_tags=preferred_tags,
+            day_start_time=day_start_time,
+            day_end_time=day_end_time,
+            budget_vnd=budget_vnd,
+            include_meals=include_meals,
+            weather_by_day=rem_weather,
+            exclude_visited=True,
+            visited_site_ids=list(completed_set),
+            must_include_site_ids=must_all,
+            excluded_site_ids=excluded_all,
+            continuity_site_ids=list(original_remaining_site_ids),
+            active_hazards=active_hazards,
+            traffic_delay_factor=traffic_delay_factor,
+            first_day_start_override=cur_time_min,
+            language=language,
+        )
+        for offset, day_obj in enumerate(bonus_plan["days"]):
+            day_obj["day_index"] = day_idx + offset
+        bonus_new_count = len(
+            set(_remaining_site_ids_of_plan(bonus_plan, completed_set))
+            - set(original_remaining_site_ids)
+        )
+        alternatives.append(
+            {
+                "strategy_id": "spare_time_bonus_stops",
+                "label": (
+                    f"Đề xuất bổ sung thêm {bonus_new_count} địa điểm gần đây vào khoảng thời gian còn trống hôm nay"
+                    if bonus_new_count > 0
+                    else "Tận dụng thời gian còn trống hôm nay để mở rộng thêm điểm tham quan gần vị trí của bạn"
+                ),
+                "plan": bonus_plan,
+            }
+        )
+
+    # Alternative D: Cross-Day Weather Swap if today turned rainy and a later day is sunny!
     if (
         remaining_days >= 2
         and live_today in ("rain", "storm")

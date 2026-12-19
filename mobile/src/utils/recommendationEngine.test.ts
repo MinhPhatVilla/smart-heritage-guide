@@ -8,6 +8,7 @@ import {
 import {
   SavedTourPlan,
   classifySiteVenueType,
+  computeAdaptiveUserWeights,
   evaluateSavedTourWeather,
   rankPersonalizedSites,
   swapOutdoorStopsToIndoor,
@@ -267,5 +268,54 @@ describe('recommendationEngine & 7-day weather adaptation', () => {
     };
     const evalStorm = evaluateSavedTourWeather(savedPlan, stormDay, [stormDay], [indoorA, outdoorA]);
     expect(evalStorm.actionRecommended).toBe('cancel_or_reschedule');
+  });
+
+  it('applies adaptive user weights, hazard penalty, and MMR diversity parity with backend', () => {
+    const cold = computeAdaptiveUserWeights({ indoorMode: false, visitedCount: 0 });
+    const exp = computeAdaptiveUserWeights({
+      indoorMode: false,
+      visitedCount: 5,
+      avgJourneyDistanceM: 8000,
+    });
+    expect(Math.abs(cold.dist + cold.nov + cold.sim + cold.rat + cold.sta + cold.wea - 1)).toBeLessThan(0.005);
+    expect(Math.abs(exp.dist + exp.nov + exp.sim + exp.rat + exp.sta + exp.wea - 1)).toBeLessThan(0.005);
+    expect(exp.sim).toBeGreaterThan(cold.sim);
+    expect(exp.dist).toBeLessThan(cold.dist);
+
+    const m1 = makeSite('m1', 'Bảo tàng A', 'museum', 10.777, 106.695);
+    const m2 = makeSite('m2', 'Bảo tàng B', 'museum', 10.7771, 106.6951);
+    const m3 = makeSite('m3', 'Bảo tàng C', 'museum', 10.7772, 106.6952);
+    const t1 = makeSite('t1', 'Chùa Ngọc Hoàng', 'temple', 10.792, 106.698);
+    const f1 = makeSite('f1', 'Điểm bị ngập', 'monument', 10.7769, 106.6951);
+
+    const res = rankPersonalizedSites({
+      sites: [m1, m2, m3, t1, f1],
+      userLocation: [10.777, 106.695],
+      visitedRecords: [],
+      language: 'vi',
+      activeHazards: [
+        {
+          id: 'hz-1',
+          hazardType: 'flood',
+          severity: 'high',
+          title: 'Ngập sâu',
+          description: '',
+          zonePath: 'hcm.core',
+          centerLat: 10.7769,
+          centerLng: 106.6951,
+          radiusMeters: 50,
+          polygonCoords: [],
+          source: 'open_meteo_live',
+          reportCount: 1,
+          verified: true,
+          createdAt: '',
+          expiresAt: '',
+        },
+      ],
+      useMmrDiversity: true,
+      limit: 4,
+    });
+    expect(res.items[0].site.id).not.toBe('f1');
+    expect(res.items.slice(0, 3).map((x) => x.site.id)).toContain('t1');
   });
 });

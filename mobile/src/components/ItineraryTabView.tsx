@@ -108,6 +108,7 @@ import {
   evaluateTodayTimeWarning,
   reorderDayTimeline,
   resolveSmartDefaultSchedule,
+  validateTimelineOpeningWindows,
 } from '../utils/itineraryScheduleUtils';
 import { ADMIN_SANS_FONT, COLORS, RADII, SHADOWS, SPACING } from '../theme';
 
@@ -1174,14 +1175,21 @@ export const ItineraryTabView: React.FC<ItineraryTabViewProps> = ({
 
       const lastDone = [...daySiteItems]
         .reverse()
-        .find((it) => it.siteId && completedSiteIds.includes(it.siteId));
+        .find((it) => it.siteId && verifiedVisitedSet.has(it.siteId));
+      const nowDate = new Date();
+      const realNowHhmm = formatMinutesToHhmm(
+        nowDate.getHours() * 60 + nowDate.getMinutes()
+      );
+      const plannedAnchorHhmm =
+        lastDone?.departureTime || daySiteItems[0]?.arrivalTime || dayStartTime;
       const { result } = await requestItineraryReplan(
         {
           itineraryId: activePlan.itineraryId,
           zonePath: activePlan.zonePath,
           numDays: activePlan.numDays,
           currentDayIndex: activeDayIndex,
-          currentTime: lastDone ? lastDone.departureTime : '09:30',
+          currentTime: realNowHhmm,
+          plannedCurrentTime: plannedAnchorHhmm,
           currentLat: lastDone ? lastDone.lat : userLocation[0],
           currentLng: lastDone ? lastDone.lng : userLocation[1],
           transportMode: activePlan.transportMode,
@@ -1236,12 +1244,33 @@ export const ItineraryTabView: React.FC<ItineraryTabViewProps> = ({
     if (!activePlan || !currentDay) return;
     const toIndex = fromIndex + direction;
     if (toIndex < 0 || toIndex >= currentDay.timeline.length) return;
+    const itemA = currentDay.timeline[fromIndex];
+    const itemB = currentDay.timeline[toIndex];
+    if (
+      (itemA?.siteId && verifiedVisitedSet.has(itemA.siteId)) ||
+      (itemB?.siteId && verifiedVisitedSet.has(itemB.siteId))
+    ) {
+      setToastMsg('Không thể đảo vị trí điểm đã check-in ảnh minh chứng.');
+      return;
+    }
     const reorderedDay = reorderDayTimeline(
       currentDay,
       fromIndex,
       toIndex,
-      activePlan.transportMode
+      activePlan.transportMode,
+      { lockedCompletedSiteIds: verifiedVisitedSet }
     );
+    const hoursMap: Record<string, string> = {};
+    allSites.forEach((s) => {
+      if (s.translations?.vi?.openingHours) {
+        hoursMap[s.id] = s.translations.vi.openingHours;
+      }
+    });
+    const conflicts = validateTimelineOpeningWindows(reorderedDay, hoursMap);
+    if (conflicts.length > 0) {
+      setToastMsg(`Không thể đảo thứ tự: ${conflicts[0].warning}`);
+      return;
+    }
     const nextDays = (activePlan.days || []).map((d) =>
       d.dayIndex === currentDay.dayIndex ? reorderedDay : d
     );

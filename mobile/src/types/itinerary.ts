@@ -115,6 +115,8 @@ export interface ItineraryReplanRequest {
   trafficDelayFactor?: number;
   originalRemainingSiteIds: string[];
   originalIndoorRatio?: number;
+  plannedCurrentTime?: string;
+  previousSeverity?: 'info' | 'opportunity' | 'warning' | 'critical';
   language?: SupportedLanguage;
 }
 

@@ -12,6 +12,7 @@ import {
   findBestClearDay,
 } from '../services/weatherService';
 import { TourPlanResponse, TourStopItem, VenueType } from '../services/aiService';
+import type { MapHazardItem } from '../types/hazards';
 import {
   MAX_LEG_DISTANCE_M,
   MAX_TRAVEL_TIME_RATIO,
@@ -122,6 +123,122 @@ export interface PersonalizedRecommendationResult {
   basedOnVisitedNames: string[];
 }
 
+export function computeAdaptiveUserWeights(params: {
+  indoorMode: boolean;
+  visitedCount?: number;
+  preferredCount?: number;
+  avgJourneyDistanceM?: number | null;
+}): { dist: number; nov: number; sim: number; rat: number; sta: number; wea: number } {
+  const {
+    indoorMode,
+    visitedCount = 0,
+    preferredCount = 0,
+    avgJourneyDistanceM = null,
+  } = params;
+  const w = indoorMode
+    ? { dist: 0.18, nov: 0.18, sim: 0.18, rat: 0.12, sta: 0.06, wea: 0.28 }
+    : { dist: 0.24, nov: 0.22, sim: 0.22, rat: 0.14, sta: 0.08, wea: 0.1 };
+
+  if (visitedCount >= 3) {
+    const boost = Math.min(0.05, 0.015 * (visitedCount - 1));
+    w.sim += boost;
+    w.nov += boost * 0.4;
+    w.dist = Math.max(0.08, w.dist - boost * 0.8);
+    w.rat = Math.max(0.06, w.rat - boost * 0.6);
+  } else if (preferredCount >= 2) {
+    w.sim += 0.03;
+    w.dist = Math.max(0.1, w.dist - 0.03);
+  }
+
+  if (avgJourneyDistanceM !== null && avgJourneyDistanceM >= 5000) {
+    const shift = Math.min(0.06, (avgJourneyDistanceM - 4000) / 100000 + 0.03);
+    w.dist = Math.max(0.08, w.dist - shift);
+    w.rat += shift * 0.6;
+    w.sim += shift * 0.4;
+  }
+
+  const total = w.dist + w.nov + w.sim + w.rat + w.sta + w.wea;
+  if (total > 0) {
+    w.dist = Number((w.dist / total).toFixed(4));
+    w.nov = Number((w.nov / total).toFixed(4));
+    w.sim = Number((w.sim / total).toFixed(4));
+    w.rat = Number((w.rat / total).toFixed(4));
+    w.sta = Number((w.sta / total).toFixed(4));
+    w.wea = Number((w.wea / total).toFixed(4));
+  }
+  return w;
+}
+
+function computeSiteHazardPenalty(
+  lat: number,
+  lng: number,
+  activeHazards?: MapHazardItem[]
+): { mult: number; title: string | null } {
+  if (!activeHazards || activeHazards.length === 0) {
+    return { mult: 1.0, title: null };
+  }
+  let worstMult = 1.0;
+  let worstTitle: string | null = null;
+  for (const hz of activeHazards) {
+    const dist = haversineMeters(lat, lng, hz.centerLat, hz.centerLng);
+    if (dist <= (hz.radiusMeters || 600)) {
+      const t = hz.hazardType;
+      const sev = hz.severity;
+      let mult = 0.85;
+      if (t === 'flood' || t === 'storm' || t === 'road_closure') {
+        mult = sev === 'high' || sev === 'critical' ? 0.25 : sev === 'medium' ? 0.55 : 0.8;
+      } else if (t === 'heavy_traffic') {
+        mult = sev === 'high' || sev === 'critical' ? 0.72 : 0.88;
+      }
+      if (mult < worstMult) {
+        worstMult = mult;
+        worstTitle = hz.title || t;
+      }
+    }
+  }
+  return { mult: worstMult, title: worstTitle };
+}
+
+export function mmrRerankSites(
+  scoredItems: PersonalizedRecommendationItem[],
+  maxResults: number,
+  lambdaRel = 0.78
+): PersonalizedRecommendationItem[] {
+  if (scoredItems.length <= 2 || maxResults <= 1) {
+    return scoredItems.slice(0, maxResults);
+  }
+  const lam = Math.max(0.5, Math.min(1.0, lambdaRel));
+  const pool = scoredItems.slice(0, Math.max(maxResults * 3, 18));
+  const selected: PersonalizedRecommendationItem[] = [pool.shift()!];
+
+  while (pool.length > 0 && selected.length < maxResults) {
+    let bestIdx = 0;
+    let bestMmr = -1e9;
+    for (let idx = 0; idx < pool.length; idx++) {
+      const cand = pool[idx];
+      let maxSim = 0;
+      for (const prev of selected) {
+        const sameCat = cand.site.category === prev.site.category ? 1.0 : 0.0;
+        const sameDist =
+          cand.site.district && prev.site.district && cand.site.district === prev.site.district
+            ? 1.0
+            : 0.0;
+        const dM = haversineMeters(cand.site.lat, cand.site.lng, prev.site.lat, prev.site.lng);
+        const spatialSim = Math.exp(-dM / 500);
+        const sim = 0.6 * sameCat + 0.25 * sameDist + 0.15 * spatialSim;
+        if (sim > maxSim) maxSim = sim;
+      }
+      const mmrScore = lam * cand.score - (1 - lam) * maxSim;
+      if (mmrScore > bestMmr) {
+        bestMmr = mmrScore;
+        bestIdx = idx;
+      }
+    }
+    selected.push(pool.splice(bestIdx, 1)[0]);
+  }
+  return selected;
+}
+
 export function rankPersonalizedSites(params: {
   sites: HeritageSite[];
   userLocation: [number, number];
@@ -129,6 +246,9 @@ export function rankPersonalizedSites(params: {
   language: SupportedLanguage;
   weatherContext?: WeatherContextPayload | null;
   preferredCategories?: HeritageCategory[];
+  activeHazards?: MapHazardItem[];
+  avgJourneyDistanceM?: number | null;
+  useMmrDiversity?: boolean;
   limit?: number;
   excludeVisited?: boolean;
 }): PersonalizedRecommendationResult {
@@ -139,6 +259,9 @@ export function rankPersonalizedSites(params: {
     language,
     weatherContext,
     preferredCategories = [],
+    activeHazards = [],
+    avgJourneyDistanceM,
+    useMmrDiversity = true,
     limit = 6,
     excludeVisited = true,
   } = params;
@@ -186,6 +309,22 @@ export function rankPersonalizedSites(params: {
         : 'normal';
   const indoorMode = Boolean(weatherContext?.indoor_preferred) || severity !== 'normal';
 
+  const positiveDists = visitedRecords
+    .map((r) => Number(r.walkingDistanceMeters || 0))
+    .filter((d) => Number.isFinite(d) && d > 0);
+  const derivedAvgDist =
+    avgJourneyDistanceM !== undefined
+      ? avgJourneyDistanceM
+      : positiveDists.length > 0
+        ? positiveDists.reduce((a, b) => a + b, 0) / positiveDists.length
+        : null;
+  const adaptiveW = computeAdaptiveUserWeights({
+    indoorMode,
+    visitedCount: visitedSet.size,
+    preferredCount: prefSet.size,
+    avgJourneyDistanceM: derivedAvgDist,
+  });
+
   const pool = excludeVisited ? sites.filter((s) => !visitedSet.has(s.id)) : sites;
   const effectivePool = pool.length > 0 ? pool : sites;
 
@@ -194,7 +333,7 @@ export function rankPersonalizedSites(params: {
     const dist = haversineMeters(userLocation[0], userLocation[1], site.lat, site.lng);
     const sDist = Math.exp(-Math.max(0, dist) / 3000);
     const isUnvisited = !visitedSet.has(site.id);
-    const sNovelty = isUnvisited ? 1.0 : 0.2;
+    const sNovelty = isUnvisited ? 1.0 : 0.25;
 
     // Similarity S_similarity
     let sSim = 0.62;
@@ -266,21 +405,20 @@ export function rankPersonalizedSites(params: {
       sWeather = venueType === 'outdoor' ? 0.95 : venueType === 'mixed' ? 0.9 : 0.85;
     }
 
-    const total = indoorMode
-      ? 0.18 * sDist +
-        0.18 * sNovelty +
-        0.18 * sSim +
-        0.12 * sRating +
-        0.06 * sStatus +
-        0.28 * sWeather
-      : 0.24 * sDist +
-        0.22 * sNovelty +
-        0.22 * sSim +
-        0.14 * sRating +
-        0.08 * sStatus +
-        0.1 * sWeather;
+    const hazard = computeSiteHazardPenalty(site.lat, site.lng, activeHazards);
+    const total =
+      (adaptiveW.dist * sDist +
+        adaptiveW.nov * sNovelty +
+        adaptiveW.sim * sSim +
+        adaptiveW.rat * sRating +
+        adaptiveW.sta * sStatus +
+        adaptiveW.wea * sWeather) *
+      hazard.mult;
 
     const reasons: string[] = [];
+    if (hazard.title && hazard.mult < 1) {
+      reasons.push(`Cảnh báo khu vực: ${hazard.title} (đã hạ điểm ưu tiên an toàn)`);
+    }
     if (indoorMode && venueType === 'indoor') {
       reasons.push('Không gian trong nhà · Lý tưởng khi trời mưa/dông');
     } else if (indoorMode && venueType === 'mixed') {
@@ -333,8 +471,12 @@ export function rankPersonalizedSites(params: {
     headlineReason = `Gợi ý tương tự các điểm bạn đã đi: ${visitedNames.slice(0, 2).join(', ')}.`;
   }
 
+  const finalItems = useMmrDiversity
+    ? mmrRerankSites(scored, limit, 0.78)
+    : scored.slice(0, limit);
+
   return {
-    items: scored.slice(0, limit),
+    items: finalItems,
     weatherAdapted: indoorMode,
     weatherSeverity: severity,
     headlineReason,
