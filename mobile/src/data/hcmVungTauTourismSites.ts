@@ -493,7 +493,7 @@ export const HCM_VUNG_TAU_TOURISM_SITES: HeritageSite[] = [
     ],
     nearbyRestaurants: [
       {
-        id: 'res-vt-bt-1',
+        id: 'res-vt-btr-1',
         name: 'Kem Bơ Sầu Riêng Alibaba – Lê Lợi (Bãi Trước)',
         cuisine: 'Tráng miệng đặc sản Vũng Tàu',
         specialtyDishes: ['Kem bơ sầu riêng tươi', 'Kem dừa Thổ Nhĩ Kỳ', 'Sinh tố bơ sáp'],
