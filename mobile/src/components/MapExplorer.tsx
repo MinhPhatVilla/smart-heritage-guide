@@ -5090,32 +5090,26 @@ export const MapExplorer: React.FC<MapExplorerProps> = React.memo(({
                 Giao thông &amp; Ngập lụt
               </Text>
             </View>
-            {isMapboxActive && (
-              <TouchableOpacity
-                activeOpacity={0.8}
-                onPress={() => setShowTrafficLayer((prev) => !prev)}
+            <TouchableOpacity
+              activeOpacity={0.8}
+              onPress={() => setShowTrafficLayer((prev) => !prev)}
+              style={[
+                styles.styleOptionRow,
+                showTrafficLayer && styles.styleOptionRowActive,
+              ]}
+            >
+              <Text
                 style={[
-                  styles.styleOptionRow,
-                  showTrafficLayer && styles.styleOptionRowActive,
+                  styles.styleOptionText,
+                  showTrafficLayer && styles.styleOptionTextActive,
                 ]}
               >
-                <Text
-                  style={[
-                    styles.styleOptionText,
-                    showTrafficLayer && styles.styleOptionTextActive,
-                  ]}
-                >
-                  Giao thông trực tiếp
-                </Text>
-                {showTrafficLayer && <Check size={14} color={COLORS.accent} />}
-              </TouchableOpacity>
-            )}
-            {isMapboxActive && showTrafficLayer && (
+                Giao thông trực tiếp
+              </Text>
+              {showTrafficLayer && <Check size={14} color={COLORS.accent} />}
+            </TouchableOpacity>
+            {showTrafficLayer && (
               <View style={styles.trafficLegendRow}>
-                <View style={styles.trafficLegendItem}>
-                  <View style={[styles.trafficDot, { backgroundColor: '#22C55E' }]} />
-                  <Text style={styles.trafficLegendText}>Thông</Text>
-                </View>
                 <View style={styles.trafficLegendItem}>
                   <View style={[styles.trafficDot, { backgroundColor: '#F59E0B' }]} />
                   <Text style={styles.trafficLegendText}>Đông</Text>
