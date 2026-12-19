@@ -167,10 +167,16 @@ async def ai_multi_day_itinerary_replan(
         if payload.current_day_index - 1 < len(payload.live_weather_by_day)
         else "clear"
     )
+    inferred_rain_mm = (
+        25.0
+        if live_today == "storm"
+        else (14.0 if live_today == "rain" and payload.precipitation_prob >= 80 else None)
+    )
     hazards, _, _ = await list_active_hazards(
         db,
         zone_path=None if payload.zone_path == "auto" else payload.zone_path,
         weather_condition=live_today if live_today in ("rain", "storm") else None,
+        rain_mm=inferred_rain_mm,
         precipitation_prob=payload.precipitation_prob if payload.precipitation_prob >= 75 else None,
         wind_kmh=payload.wind_kmh if payload.wind_kmh >= 45 else None,
         live_sync=payload.live_hazard_sync,
