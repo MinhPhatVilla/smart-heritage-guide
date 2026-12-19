@@ -247,9 +247,9 @@ export function extractWeatherHazardContext(
   const weatherCondition: WeatherHazardContext['weatherCondition'] =
     kind === 'storm' || wind >= 45 || rainMm >= 15
       ? 'storm'
-      : kind === 'rain' || rainMm >= 5 || maxPop >= 75
+      : rainMm >= 5 || maxPop >= 75
         ? 'rain'
-        : kind === 'cloudy' || kind === 'partly_cloudy'
+        : kind === 'cloudy' || kind === 'partly_cloudy' || kind === 'rain'
           ? 'cloudy'
           : 'clear';
   return {
@@ -277,7 +277,7 @@ export function buildWeatherAutoHazards(params: {
 
   const isStorm =
     cond === 'storm' || cond === 'typhoon' || wind >= 45 || rainMm >= 15;
-  const isHeavyRain = isStorm || cond === 'rain' || rainMm >= 5 || pop >= 75;
+  const isHeavyRain = isStorm || rainMm >= 5 || (pop >= 80 && rainMm >= 2);
 
   const out: MapHazardItem[] = [];
   if (isHeavyRain || params.includeRiskPreview) {

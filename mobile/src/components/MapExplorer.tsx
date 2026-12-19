@@ -66,6 +66,7 @@ import {
   fetchActiveHazards,
   findHazardsOnRoute,
 } from '../services/hazardsService';
+import { getApiBaseUrl } from '../services/apiClient';
 import { WeatherSnapshot } from '../services/weatherService';
 import {
   HeritageSite,
@@ -290,13 +291,15 @@ function buildExplorerMapHtml(
   initialTile: MapTileConfig,
   mapboxToken: string,
   initialFocusHcmcOnly: boolean,
-  initialLightPreset: MapboxLightPreset
+  initialLightPreset: MapboxLightPreset,
+  trafficTileUrl: string
 ): string {
   const useMapboxEngine = Boolean(mapboxToken);
   const safeMapId = JSON.stringify(mapId);
   const safeCenter = JSON.stringify(initialCenter);
   const safeTile = JSON.stringify(initialTile);
   const safeMapboxToken = JSON.stringify(mapboxToken);
+  const safeTrafficTileUrl = JSON.stringify(trafficTileUrl);
   const safeInitialFocusHcmc = JSON.stringify(initialFocusHcmcOnly);
   const safeInitialLightPreset = JSON.stringify(initialLightPreset);
   const initialCanvasBg =
@@ -448,6 +451,7 @@ function buildExplorerMapHtml(
     (function() {
       var MAP_ID = ${safeMapId};
       var INITIAL_CENTER = ${safeCenter}; // [lat, lng]
+      var TRAFFIC_TILE_URL = ${safeTrafficTileUrl};
       var INITIAL_TILE = ${safeTile};
       var MAPBOX_TOKEN = ${safeMapboxToken};
       var USE_MAPBOX = Boolean(MAPBOX_TOKEN);
@@ -1047,6 +1051,26 @@ function buildExplorerMapHtml(
           }
           if (lyr.type === 'fill' && lower.indexOf('bridge') !== -1) {
             try { map.setPaintProperty(id, 'fill-color', fillBridge); } catch (e) {}
+            continue;
+          }
+          // Giảm độ rực màu xanh lá của công viên / thảm thực vật để đường phố & cảnh báo kẹt xe/ngập lụt nổi rõ
+          if (
+            lyr.type === 'fill' &&
+            (lower.indexOf('park') !== -1 ||
+              lower.indexOf('grass') !== -1 ||
+              lower.indexOf('wood') !== -1 ||
+              lower.indexOf('forest') !== -1 ||
+              lower.indexOf('green') !== -1 ||
+              lower.indexOf('meadow') !== -1 ||
+              lower.indexOf('recreation') !== -1)
+          ) {
+            try {
+              map.setPaintProperty(
+                id,
+                'fill-color',
+                isNight ? '#192230' : (isDusk ? '#DEDBD2' : (isDawn ? '#E6E4DC' : '#E7EBE4'))
+              );
+            } catch (e) {}
             continue;
           }
           if (lyr.type !== 'line') continue;
@@ -2066,7 +2090,7 @@ function buildExplorerMapHtml(
           }
 
           // =========================================================================
-          // Live Mapbox Traffic Layer (mapbox-traffic-v1) & 3-Tier Flood/Hazard Layers
+          // Live Traffic Layer (Mapbox Traffic v1 + TomTom Relative-Delay Flow on OSM) & 3-Tier Flood/Hazard Layers
           // =========================================================================
           if (USE_MAPBOX && currentTile.renderMode === 'mapbox' && !map.getSource('shg-mapbox-traffic')) {
             try {
@@ -2079,6 +2103,8 @@ function buildExplorerMapHtml(
                 type: 'line',
                 source: 'shg-mapbox-traffic',
                 'source-layer': 'traffic',
+                // Chỉ tô màu đoạn đường ĐÔNG / KẸT (vàng-cam-đỏ), không tô xanh đường thông thoáng
+                filter: ['in', ['get', 'congestion'], ['literal', ['moderate', 'heavy', 'severe']]],
                 layout: {
                   'visibility': lastShowTraffic ? 'visible' : 'none',
                   'line-join': 'round',
@@ -2088,16 +2114,38 @@ function buildExplorerMapHtml(
                   'line-color': [
                     'match',
                     ['get', 'congestion'],
-                    'low', '#22C55E',
                     'moderate', '#F59E0B',
                     'heavy', '#EF4444',
                     'severe', '#991B1B',
-                    '#22C55E'
+                    '#F59E0B'
                   ],
-                  'line-width': ['interpolate', ['linear'], ['zoom'], 10, 1.4, 14, 3.2, 17, 5.4],
-                  'line-opacity': 0.86
+                  'line-width': ['interpolate', ['linear'], ['zoom'], 10, 1.8, 14, 3.6, 17, 5.8],
+                  'line-opacity': 0.9
                 }
               }, slotProps));
+            } catch (e) {}
+          }
+
+          if (TRAFFIC_TILE_URL && !map.getSource('shg-tomtom-traffic-flow')) {
+            try {
+              map.addSource('shg-tomtom-traffic-flow', {
+                type: 'raster',
+                tiles: [TRAFFIC_TILE_URL],
+                tileSize: 256,
+                minzoom: 9,
+                maxzoom: 19
+              });
+              map.addLayer(Object.assign({
+                id: 'shg-tomtom-traffic-flow-layer',
+                type: 'raster',
+                source: 'shg-tomtom-traffic-flow',
+                layout: {
+                  'visibility': lastShowTraffic ? 'visible' : 'none'
+                },
+                paint: {
+                  'raster-opacity': 0.88
+                }
+              }, topSlotProps));
             } catch (e) {}
           }
 
@@ -2416,6 +2464,15 @@ function buildExplorerMapHtml(
             try {
               map.setLayoutProperty(
                 'shg-mapbox-traffic-line',
+                'visibility',
+                lastShowTraffic ? 'visible' : 'none'
+              );
+            } catch (e) {}
+          }
+          if (map.getLayer('shg-tomtom-traffic-flow-layer')) {
+            try {
+              map.setLayoutProperty(
+                'shg-tomtom-traffic-flow-layer',
                 'visibility',
                 lastShowTraffic ? 'visible' : 'none'
               );
@@ -4116,7 +4173,8 @@ export const MapExplorer: React.FC<MapExplorerProps> = React.memo(({
         getTileConfig(getDefaultMapStyle(activeMapboxToken)),
         activeMapboxToken,
         focusHcmcOnly,
-        getRealtimeLightPreset()
+        getRealtimeLightPreset(),
+        `${getApiBaseUrl()}/api/v1/map/traffic-tiles/{z}/{x}/{y}.png`
       ),
     // Keep static HTML shell per mapId so map never reloads on minor prop updates
     // eslint-disable-next-line react-hooks/exhaustive-deps

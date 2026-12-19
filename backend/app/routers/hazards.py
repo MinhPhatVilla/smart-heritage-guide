@@ -11,9 +11,10 @@ from __future__ import annotations
 
 from typing import Optional
 
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.config import settings
 from app.core.database import get_db
 from app.core.security import require_admin
 from app.models.entities import Profile
@@ -26,6 +27,7 @@ from app.services.map_hazards_service import (
     build_hazards_geojson,
     create_admin_hazard,
     deactivate_hazard,
+    fetch_tomtom_traffic_flow_tile,
     list_active_hazards,
 )
 
@@ -79,8 +81,24 @@ async def get_map_hazards(
         total=len(items),
         items=[MapHazardOut(**it) for it in items],
         geojson=build_hazards_geojson(items),
-        sources_status=sources_status,
+        sources_status={
+            **sources_status,
+            "traffic_flow_tiles": "enabled" if bool((settings.TOMTOM_API_KEY or "").strip()) else "unconfigured",
+        },
         last_synced_at=last_synced_at,
+    )
+
+
+@router.get("/map/traffic-tiles/{z}/{x}/{y}.png")
+async def get_traffic_flow_tile(z: int, x: int, y: int) -> Response:
+    """Proxy TomTom Traffic Flow `relative-delay` tiles (shows ONLY congested roads, no green clutter)."""
+    tile_bytes = await fetch_tomtom_traffic_flow_tile(z, x, y)
+    if not tile_bytes:
+        return Response(status_code=status.HTTP_204_NO_CONTENT)
+    return Response(
+        content=tile_bytes,
+        media_type="image/png",
+        headers={"Cache-Control": "public, max-age=120"},
     )
 
 
