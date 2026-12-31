@@ -102,10 +102,28 @@ _OUTDOOR_KEYWORDS = (
 
 
 def classify_site_venue_type(site: Any) -> VenueType:
-    """Classify a heritage site as indoor, mixed, or outdoor consistently."""
+    """Classify a heritage site as indoor, mixed, or outdoor consistently.
+
+    Unified Single Source of Truth with `tour_taxonomy.extract_tour_meta_from_site`
+    so the Recommendation Service and Multi-Day Itinerary Planner always agree:
+    `indoor -> indoor`, `semi_indoor -> mixed`, `outdoor -> outdoor`.
+    """
     explicit = getattr(site, "venue_type", None)
     if explicit in ("indoor", "outdoor", "mixed"):
         return explicit
+
+    try:
+        from app.services.tour_taxonomy import extract_tour_meta_from_site
+
+        space_type = str(extract_tour_meta_from_site(site).get("space_type") or "")
+        if space_type == "indoor":
+            return "indoor"
+        if space_type == "semi_indoor":
+            return "mixed"
+        if space_type == "outdoor":
+            return "outdoor"
+    except Exception:
+        pass
 
     category = str(getattr(site, "category", "")).lower()
     name_vi = str(get_localized_site_field(site, "vi", "name", "")).lower()
