@@ -1,10 +1,12 @@
-"""In-memory Demo Simulation state for live dual-screen algorithm defense.
+"""In-memory Demo Simulation state & active-itinerary sync for live dual-screen defense.
 
 When `active` is False (default), ZERO overrides are applied and the system
 behaves 100% identically to production. When controlled from the laptop panel
-(`GET /demo-control`), weather, time drift, traffic delay, hysteresis state,
-and Quận 1 flood/traffic hazard zones override live inputs so the phone displays
-real algorithm reactions without cluttering the phone UI.
+(`GET /demo-control`), weather, simulated phone clock (`simulated_time_hhmm`),
+time drift, traffic delay, hysteresis state, and Quận 1 flood/traffic hazard
+zones override live inputs. The phone also silently publishes its active
+itinerary snapshot so the laptop inspector and the phone always compute on the
+EXACT same itinerary (whether newly created or loaded from saved itineraries).
 """
 
 from __future__ import annotations
@@ -28,10 +30,12 @@ class DemoSimState(BaseModel):
     wind_kmh: Optional[float] = Field(default=None, ge=0.0, le=150.0)
     feels_like_c: Optional[float] = Field(default=None, ge=15.0, le=50.0)
     time_offset_minutes: int = Field(default=0, ge=-120, le=180)
+    simulated_time_hhmm: Optional[str] = None  # Explicit simulated clock on phone, e.g. "11:15"
     traffic_delay_factor: float = Field(default=1.0, ge=1.0, le=3.0)
     previous_severity: Optional[DemoSeverityKind] = None
     inject_q1_flood: bool = False
     inject_q1_jam: bool = False
+    selected_itinerary_id: Optional[str] = None
     updated_at: str = ""
 
 
@@ -43,13 +47,42 @@ class DemoSimUpdateRequest(BaseModel):
     wind_kmh: Optional[float] = Field(default=None, ge=0.0, le=150.0)
     feels_like_c: Optional[float] = Field(default=None, ge=15.0, le=50.0)
     time_offset_minutes: int = Field(default=0, ge=-120, le=180)
+    simulated_time_hhmm: Optional[str] = None
     traffic_delay_factor: float = Field(default=1.0, ge=1.0, le=3.0)
     previous_severity: Optional[DemoSeverityKind] = None
     inject_q1_flood: bool = False
     inject_q1_jam: bool = False
+    selected_itinerary_id: Optional[str] = None
+
+
+class ActiveItinerarySnapshot(BaseModel):
+    """Lightweight mirror of the itinerary currently open on the user's phone."""
+
+    itinerary_id: str
+    title: str = "Lịch trình trên điện thoại"
+    zone_path: str = "hcm.core"
+    num_days: int = 1
+    current_day_index: int = 1
+    transport_mode: str = "motorbike"
+    pace: str = "balanced"
+    day_start_time: str = "08:30"
+    day_end_time: str = "17:30"
+    budget_vnd: Optional[int] = None
+    include_meals: bool = True
+    completed_site_ids: list[str] = Field(default_factory=list)
+    locked_site_ids: list[str] = Field(default_factory=list)
+    dropped_site_ids: list[str] = Field(default_factory=list)
+    planned_weather_by_day: list[str] = Field(default_factory=list)
+    remaining_site_ids: list[str] = Field(default_factory=list)
+    planned_anchor_time: str = "08:30"
+    current_lat: float = 10.7725
+    current_lng: float = 106.6980
+    stops_preview: list[dict[str, Any]] = Field(default_factory=list)
+    synced_at: str = ""
 
 
 _state = DemoSimState(updated_at=datetime.now(timezone.utc).isoformat())
+_phone_snapshot: Optional[ActiveItinerarySnapshot] = None
 
 
 def get_demo_state() -> DemoSimState:
@@ -58,6 +91,7 @@ def get_demo_state() -> DemoSimState:
 
 def update_demo_state(req: DemoSimUpdateRequest) -> DemoSimState:
     global _state
+    clean_hhmm = (req.simulated_time_hhmm or "").strip() or None
     _state = DemoSimState(
         active=req.active,
         version=_state.version + 1,
@@ -67,10 +101,12 @@ def update_demo_state(req: DemoSimUpdateRequest) -> DemoSimState:
         wind_kmh=req.wind_kmh,
         feels_like_c=req.feels_like_c,
         time_offset_minutes=req.time_offset_minutes,
+        simulated_time_hhmm=clean_hhmm,
         traffic_delay_factor=req.traffic_delay_factor,
         previous_severity=req.previous_severity,
         inject_q1_flood=req.inject_q1_flood,
         inject_q1_jam=req.inject_q1_jam,
+        selected_itinerary_id=req.selected_itinerary_id,
         updated_at=datetime.now(timezone.utc).isoformat(),
     )
     return _state
@@ -82,9 +118,21 @@ def reset_demo_state() -> DemoSimState:
         active=False,
         version=_state.version + 1,
         label="Thực tế (không mô phỏng)",
+        selected_itinerary_id=_state.selected_itinerary_id,
         updated_at=datetime.now(timezone.utc).isoformat(),
     )
     return _state
+
+
+def set_phone_itinerary_snapshot(snap: ActiveItinerarySnapshot) -> ActiveItinerarySnapshot:
+    global _phone_snapshot
+    snap.synced_at = datetime.now(timezone.utc).isoformat()
+    _phone_snapshot = snap
+    return _phone_snapshot
+
+
+def get_phone_itinerary_snapshot() -> Optional[ActiveItinerarySnapshot]:
+    return _phone_snapshot
 
 
 def _circle_polygon(center_lat: float, center_lng: float, radius_m: float, steps: int = 20) -> list[list[float]]:
@@ -107,7 +155,6 @@ def get_demo_injected_hazards() -> list[dict[str, Any]]:
     expires = now + timedelta(hours=2)
     items: list[dict[str, Any]] = []
     if st.inject_q1_flood:
-        # High-severity flood covering Dinh Độc Lập / Bưu điện TP.HCM core area
         lat, lng, rad = 10.7774, 106.6968, 380
         items.append(
             {
@@ -130,7 +177,6 @@ def get_demo_injected_hazards() -> list[dict[str, Any]]:
             }
         )
     if st.inject_q1_jam:
-        # Heavy traffic jam along Nam Kỳ Khởi Nghĩa / Nguyễn Thị Minh Khai
         lat, lng, rad = 10.7745, 106.6995, 420
         items.append(
             {

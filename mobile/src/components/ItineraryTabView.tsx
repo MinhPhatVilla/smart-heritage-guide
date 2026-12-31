@@ -92,7 +92,10 @@ import {
   updateSavedItineraryRecord,
 } from '../services/savedItineraryService';
 import { WeatherSnapshot } from '../services/weatherService';
-import { fetchDemoSimState } from '../services/demoSimService';
+import {
+  fetchDemoSimState,
+  pushPhoneItinerarySnapshot,
+} from '../services/demoSimService';
 import {
   MonthCalendarModal,
   WheelTimePickerModal,
@@ -1104,10 +1107,12 @@ export const ItineraryTabView: React.FC<ItineraryTabViewProps> = ({
     nextDropped?: string[];
     autoApply?: boolean;
     timeOffsetMinutes?: number;
+    simulatedTimeHhmm?: string;
     precipitationProb?: number;
     windKmh?: number;
     feelsLikeC?: number;
     previousSeverity?: 'normal' | 'warning' | 'critical';
+    notifyToast?: string;
   }) => {
     if (!activePlan) return;
     setIsReplanning(true);
@@ -1186,8 +1191,9 @@ export const ItineraryTabView: React.FC<ItineraryTabViewProps> = ({
       const plannedAnchorHhmm =
         lastDone?.departureTime || daySiteItems[0]?.arrivalTime || dayStartTime;
       const realNowMin = nowDate.getHours() * 60 + nowDate.getMinutes();
-      const simulatedCurrentMin =
-        typeof override.timeOffsetMinutes === 'number'
+      const simulatedCurrentMin = override.simulatedTimeHhmm
+        ? parseHhmmToMinutes(override.simulatedTimeHhmm)
+        : typeof override.timeOffsetMinutes === 'number'
           ? Math.max(
               0,
               Math.min(
@@ -1249,11 +1255,93 @@ export const ItineraryTabView: React.FC<ItineraryTabViewProps> = ({
         applyReplanPlan(result.recommendedPlan, nextLiveWeather);
       } else {
         setReplanProposal(result);
+        if (override.notifyToast && result.shouldNotifyUser) {
+          setToastMsg(override.notifyToast);
+        }
       }
     } finally {
       setIsReplanning(false);
     }
   };
+
+  // Silently sync whichever itinerary is currently open on the phone (new or saved)
+  // to `/api/v1/demo/active-itinerary` so `/demo-control` mirrors the exact same trip.
+  useEffect(() => {
+    if (!activePlan) return;
+    const dayObj =
+      activePlan.days.find((d) => d.dayIndex === activeDayIndex) ||
+      activePlan.days[0];
+    const daySiteItems = (dayObj?.timeline || []).filter(
+      (it) => it.itemType === 'site'
+    );
+    const lastDone = [...daySiteItems]
+      .reverse()
+      .find((it) => it.siteId && verifiedVisitedSet.has(it.siteId));
+    const plannedAnchor =
+      lastDone?.departureTime || daySiteItems[0]?.arrivalTime || dayStartTime;
+    const remainingIds: string[] = [];
+    const stopsPreview: Array<{
+      day: number;
+      site_id: string;
+      title: string;
+      arrival: string;
+      departure: string;
+      completed: boolean;
+    }> = [];
+    activePlan.days.forEach((d) => {
+      (d.timeline || []).forEach((it) => {
+        if (it.itemType === 'site' && it.siteId) {
+          const isDone = completedSiteIds.includes(it.siteId);
+          if (!isDone) remainingIds.push(it.siteId);
+          stopsPreview.push({
+            day: d.dayIndex,
+            site_id: it.siteId,
+            title: it.title || it.siteId,
+            arrival: it.arrivalTime || '',
+            departure: it.departureTime || '',
+            completed: isDone,
+          });
+        }
+      });
+    });
+    void pushPhoneItinerarySnapshot({
+      itinerary_id: activePlan.itineraryId,
+      title:
+        activePlan.days[0]?.themeTitle ||
+        `Lịch trình ${activePlan.numDays} ngày`,
+      zone_path: activePlan.zonePath,
+      num_days: activePlan.numDays,
+      current_day_index: activeDayIndex,
+      transport_mode: activePlan.transportMode,
+      pace: activePlan.pace,
+      day_start_time: dayStartTime,
+      day_end_time: dayEndTime,
+      budget_vnd: budgetVnd,
+      include_meals: includeMeals,
+      completed_site_ids: completedSiteIds,
+      locked_site_ids: lockedSiteIds,
+      dropped_site_ids: droppedSiteIds,
+      planned_weather_by_day: plannedWeatherByDay,
+      remaining_site_ids: remainingIds,
+      planned_anchor_time: plannedAnchor,
+      current_lat: lastDone ? lastDone.lat : userLocation[0],
+      current_lng: lastDone ? lastDone.lng : userLocation[1],
+      stops_preview: stopsPreview.slice(0, 12),
+    });
+  }, [
+    activePlan,
+    activeDayIndex,
+    completedSiteIds,
+    lockedSiteIds,
+    droppedSiteIds,
+    plannedWeatherByDay,
+    dayStartTime,
+    dayEndTime,
+    budgetVnd,
+    includeMeals,
+    userLocation,
+    verifiedVisitedSet,
+  ]);
 
   // Silent background listener for the laptop Demo Control Panel (`/demo-control`):
   // Keeps the phone UI 100% clean while automatically reacting when a scenario is clicked on laptop.
@@ -1282,11 +1370,13 @@ export const ItineraryTabView: React.FC<ItineraryTabViewProps> = ({
         trafficFactor: st.traffic_delay_factor || 1.0,
         includeFloodHazards: st.inject_q1_flood,
         timeOffsetMinutes: st.time_offset_minutes,
+        simulatedTimeHhmm: st.simulated_time_hhmm || undefined,
         precipitationProb:
           st.precipitation_prob !== null ? st.precipitation_prob : undefined,
         windKmh: st.wind_kmh !== null ? st.wind_kmh : undefined,
         feelsLikeC: st.feels_like_c !== null ? st.feels_like_c : undefined,
         previousSeverity: st.previous_severity || undefined,
+        notifyToast: `Có biến động mới (${st.label}) — xem đề xuất điều chỉnh hành trình!`,
       });
     };
     void poll();
