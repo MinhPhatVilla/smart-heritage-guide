@@ -37,6 +37,28 @@ async def generate_vietnamese(req: AiChatRequest, documents: list[str]) -> str |
     return answer
 
 
+async def warmup_ollama_in_background() -> None:
+    """Preload the configured Ollama model into RAM/VRAM on server startup so first chat is fast."""
+    if not settings.use_ollama or settings.APP_ENV.lower() == "test":
+        return
+    payload = {
+        "model": settings.OLLAMA_CHAT_MODEL,
+        "prompt": "",
+        "keep_alive": "30m",
+        "stream": False,
+    }
+    try:
+        async with httpx.AsyncClient(trust_env=False, timeout=httpx.Timeout(15, connect=1.5)) as client:
+            resp = await client.post(
+                settings.OLLAMA_BASE_URL.rstrip("/") + "/api/generate",
+                json=payload,
+            )
+            if resp.is_success:
+                logger.info("Ollama model '%s' preloaded (keep_alive=30m)", settings.OLLAMA_CHAT_MODEL)
+    except Exception as exc:
+        logger.debug("Ollama background warmup skipped (%s)", type(exc).__name__)
+
+
 async def _chat(system: str, prompt: str) -> str | None:
     payload = {
         "model": settings.OLLAMA_CHAT_MODEL,
@@ -45,7 +67,8 @@ async def _chat(system: str, prompt: str) -> str | None:
             {"role": "user", "content": prompt},
         ],
         "stream": False,
-        "options": {"temperature": 0.15, "num_ctx": 4096, "num_predict": 240},
+        "keep_alive": "30m",
+        "options": {"temperature": 0.15, "num_ctx": 2048, "num_predict": 240},
     }
     if settings.OLLAMA_CHAT_MODEL.lower().startswith("qwen3.5:"):
         payload["think"] = False

@@ -55,7 +55,8 @@ export const PHOTO_PIN_CSS = `
     position: relative; display: block; padding: 0; border: 0; background: none;
     width: var(--diameter); height: calc(var(--diameter) + 8px);
     cursor: pointer; user-select: none; font: 700 12px/1.25 system-ui, sans-serif;
-    transition: width .18s, height .18s, opacity .2s;
+    contain: layout style;
+    transition: opacity .18s;
   }
   .digo-pin.mapboxgl-marker, .digo-pin.maplibregl-marker { position: absolute; }
   .digo-pin:disabled { cursor: default; opacity: 1; }
@@ -117,8 +118,14 @@ export const PHOTO_PIN_SCRIPT = `
       var photoQueue = [];
       var activePhotos = 0;
       var photoHits = new Map();
+      var photoLoadPaused = false;
+      function setPhotoLoadPaused(paused) {
+        photoLoadPaused = !!paused;
+        if (!photoLoadPaused) loadNextPhoto();
+      }
       function loadNextPhoto() {
-        while (activePhotos < 5 && photoQueue.length) {
+        if (photoLoadPaused) return;
+        while (activePhotos < 4 && photoQueue.length) {
           var job = photoQueue.shift();
           if (!job.face.isConnected) continue;
           activePhotos++;
