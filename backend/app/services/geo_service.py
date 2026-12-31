@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from functools import lru_cache
 import math
 from typing import Iterable, Optional, Sequence
 
@@ -27,6 +28,7 @@ MAX_LEG_DISTANCE_M: dict[str, float] = {
 MAX_TRAVEL_TIME_RATIO = 0.40
 
 
+@lru_cache(maxsize=16384)
 def haversine_meters(lat1: float, lng1: float, lat2: float, lng2: float) -> float:
     """Compute great-circle distance in meters between two WGS84 coordinates."""
     phi1 = math.radians(lat1)

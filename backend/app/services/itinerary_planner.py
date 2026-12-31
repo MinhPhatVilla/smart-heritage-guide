@@ -726,6 +726,7 @@ def evaluate_day_sequence(
     language: str = "vi",
     include_reasons: bool = True,
     travel_cache: Optional[dict[tuple[str, str, int], tuple[int, float]]] = None,
+    util_cache: Optional[dict[tuple[str, str, int], float]] = None,
     active_hazards: Optional[Sequence[dict[str, Any]]] = None,
     visit_scale_override: Optional[float] = None,
     max_ticket_budget_vnd: Optional[int] = None,
@@ -806,18 +807,42 @@ def evaluate_day_sequence(
         total_tickets_vnd += site.ticket_vnd
 
         end_m = start_m + visit_m
-        util, reasons = compute_site_utility(
-            site,
-            visit_minute=start_m,
-            weather=weather,
-            preferred_tags=preferred_tags,
-            visited_site_ids=visited_site_ids,
-            day_categories_so_far=cats_so_far,
-            must_include_ids=must_include_ids,
-            continuity_site_ids=continuity_site_ids,
-            language=language,
-            include_reasons=include_reasons,
-        )
+        if not include_reasons and util_cache is not None:
+            same_cat_count = cats_so_far.count(site.category)
+            last_same = bool(cats_so_far and cats_so_far[-1] == site.category)
+            div_state = (1 if same_cat_count == 1 else 2) if last_same else (3 if same_cat_count >= 2 else 0)
+            u_key = (site.id, time_slot_for_minute(start_m), div_state)
+            cached_u = util_cache.get(u_key)
+            if cached_u is not None:
+                util = cached_u
+                reasons: list[str] = []
+            else:
+                util, reasons = compute_site_utility(
+                    site,
+                    visit_minute=start_m,
+                    weather=weather,
+                    preferred_tags=preferred_tags,
+                    visited_site_ids=visited_site_ids,
+                    day_categories_so_far=cats_so_far,
+                    must_include_ids=must_include_ids,
+                    continuity_site_ids=continuity_site_ids,
+                    language=language,
+                    include_reasons=False,
+                )
+                util_cache[u_key] = util
+        else:
+            util, reasons = compute_site_utility(
+                site,
+                visit_minute=start_m,
+                weather=weather,
+                preferred_tags=preferred_tags,
+                visited_site_ids=visited_site_ids,
+                day_categories_so_far=cats_so_far,
+                must_include_ids=must_include_ids,
+                continuity_site_ids=continuity_site_ids,
+                language=language,
+                include_reasons=include_reasons,
+            )
         if include_reasons and idx > 0 and d_m <= 900:
             reasons.append(
                 f"Chỉ cách điểm trước {int(round(d_m))}m (~{t_min} phút)"
@@ -883,6 +908,7 @@ def solve_day_toptw_ils(
         return 0.0, [], 0, 0.0
 
     travel_cache: dict[tuple[str, str, int], tuple[int, float]] = {}
+    util_cache: dict[tuple[str, str, int], float] = {}
 
     eval_kwargs_fast = dict(
         anchor_lat=anchor_lat,
@@ -900,6 +926,7 @@ def solve_day_toptw_ils(
         language=language,
         include_reasons=False,
         travel_cache=travel_cache,
+        util_cache=util_cache,
         active_hazards=active_hazards,
         visit_scale_override=visit_scale_override,
         max_ticket_budget_vnd=max_ticket_budget_vnd,
