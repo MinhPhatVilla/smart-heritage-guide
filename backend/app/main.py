@@ -13,7 +13,8 @@ from fastapi.staticfiles import StaticFiles
 
 from app.core.config import settings
 from app.core.database import close_db, init_db
-from app.routers import admin, ai, auth, hazards, health, itineraries, journeys, leaderboard, routing, sites
+from app.routers import admin, ai, auth, demo, hazards, health, itineraries, journeys, leaderboard, routing, sites
+from app.services.ollama_service import warmup_ollama_in_background
 from app.services.tts_service import warmup_tts_in_background
 from scripts.seed_supabase import ensure_seeded_if_empty
 
@@ -60,9 +61,11 @@ async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
     if settings.is_sqlite or settings.APP_ENV.lower() in ("development", "local", "test"):
         await ensure_seeded_if_empty()
     tts_warmup_task = asyncio.create_task(warmup_tts_in_background())
+    ollama_warmup_task = asyncio.create_task(warmup_ollama_in_background())
     yield
-    if not tts_warmup_task.done():
-        tts_warmup_task.cancel()
+    for task in (tts_warmup_task, ollama_warmup_task):
+        if not task.done():
+            task.cancel()
     await close_db()
 
 
@@ -109,6 +112,8 @@ def create_app() -> FastAPI:
     application.include_router(itineraries.router, prefix=api_prefix)
     application.include_router(journeys.router, prefix=api_prefix)
     application.include_router(leaderboard.router, prefix=api_prefix)
+    application.include_router(demo.api_router, prefix=api_prefix)
+    application.include_router(demo.page_router)
 
     @application.get("/", include_in_schema=False)
     async def root() -> dict[str, str]:

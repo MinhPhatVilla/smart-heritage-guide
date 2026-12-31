@@ -39,6 +39,7 @@ from app.schemas.dto import (
     VisionIdentifyRequest,
     VisionIdentifyResponse,
 )
+from app.services.demo_sim_service import get_demo_injected_hazards, get_demo_state
 from app.services.itinerary_planner import (
     plan_multi_day_itinerary,
     replan_multi_day_itinerary,
@@ -109,12 +110,27 @@ async def ai_multi_day_itinerary_plan(
         ).scalars().all()
         visited_ids = [str(sid) for sid in rows if sid]
 
-    day0_weather = payload.weather_by_day[0] if payload.weather_by_day else "clear"
+    demo_st = get_demo_state()
+    effective_weather_by_day = list(payload.weather_by_day)
+    if demo_st.active and demo_st.weather_condition:
+        if effective_weather_by_day:
+            effective_weather_by_day[0] = demo_st.weather_condition
+        else:
+            effective_weather_by_day = [demo_st.weather_condition] + ["clear"] * max(0, payload.num_days - 1)
+    day0_weather = effective_weather_by_day[0] if effective_weather_by_day else "clear"
     hazards, _, _ = await list_active_hazards(
         db,
         zone_path=None if payload.zone_path == "auto" else payload.zone_path,
         weather_condition=day0_weather if day0_weather in ("rain", "storm") else None,
         live_sync=payload.live_hazard_sync,
+    )
+    demo_hazards = get_demo_injected_hazards()
+    if demo_hazards:
+        hazards = list(demo_hazards) + list(hazards)
+    effective_traffic = (
+        max(payload.traffic_delay_factor, demo_st.traffic_delay_factor)
+        if demo_st.active
+        else payload.traffic_delay_factor
     )
 
     result = plan_multi_day_itinerary(
@@ -131,14 +147,14 @@ async def ai_multi_day_itinerary_plan(
         day_end_time=payload.day_end_time,
         budget_vnd=payload.budget_vnd,
         include_meals=payload.include_meals,
-        weather_by_day=payload.weather_by_day,
+        weather_by_day=effective_weather_by_day,
         exclude_visited=payload.exclude_visited,
         visited_site_ids=visited_ids,
         allow_island_transfer=payload.allow_island_transfer,
         must_include_site_ids=payload.must_include_site_ids,
         excluded_site_ids=payload.excluded_site_ids,
         active_hazards=hazards,
-        traffic_delay_factor=payload.traffic_delay_factor,
+        traffic_delay_factor=effective_traffic,
         language=payload.language,
     )
     return MultiDayItineraryResponse(**result)
@@ -162,25 +178,60 @@ async def ai_multi_day_itinerary_replan(
     sites = list((await db.execute(stmt)).scalars().all())
     restaurants = list((await db.execute(select(Restaurant))).scalars().all())
 
+    demo_st = get_demo_state()
+    effective_live_weather = list(payload.live_weather_by_day)
+    if demo_st.active and demo_st.weather_condition:
+        idx = max(0, payload.current_day_index - 1)
+        while len(effective_live_weather) <= idx:
+            effective_live_weather.append("clear")
+        effective_live_weather[idx] = demo_st.weather_condition
     live_today = (
-        payload.live_weather_by_day[payload.current_day_index - 1]
-        if payload.current_day_index - 1 < len(payload.live_weather_by_day)
+        effective_live_weather[payload.current_day_index - 1]
+        if payload.current_day_index - 1 < len(effective_live_weather)
         else "clear"
+    )
+    eff_prob = (
+        demo_st.precipitation_prob
+        if (demo_st.active and demo_st.precipitation_prob is not None)
+        else payload.precipitation_prob
+    )
+    eff_wind = (
+        demo_st.wind_kmh
+        if (demo_st.active and demo_st.wind_kmh is not None)
+        else payload.wind_kmh
+    )
+    eff_feels = (
+        demo_st.feels_like_c
+        if (demo_st.active and demo_st.feels_like_c is not None)
+        else payload.feels_like_c
+    )
+    eff_traffic = (
+        max(payload.traffic_delay_factor, demo_st.traffic_delay_factor)
+        if demo_st.active
+        else payload.traffic_delay_factor
+    )
+    eff_prev_sev = (
+        demo_st.previous_severity
+        if (demo_st.active and demo_st.previous_severity is not None)
+        else payload.previous_severity
     )
     inferred_rain_mm = (
         25.0
         if live_today == "storm"
-        else (14.0 if live_today == "rain" and payload.precipitation_prob >= 80 else None)
+        else (14.0 if live_today == "rain" and eff_prob >= 80 else None)
     )
     hazards, _, _ = await list_active_hazards(
         db,
         zone_path=None if payload.zone_path == "auto" else payload.zone_path,
         weather_condition=live_today if live_today in ("rain", "storm") else None,
         rain_mm=inferred_rain_mm,
-        precipitation_prob=payload.precipitation_prob if payload.precipitation_prob >= 75 else None,
-        wind_kmh=payload.wind_kmh if payload.wind_kmh >= 45 else None,
+        precipitation_prob=eff_prob if eff_prob >= 75 else None,
+        wind_kmh=eff_wind if eff_wind >= 45 else None,
         live_sync=payload.live_hazard_sync,
     )
+    demo_hazards = get_demo_injected_hazards()
+    if demo_hazards:
+        hazards = list(demo_hazards) + list(hazards)
 
     result = replan_multi_day_itinerary(
         sites,
@@ -204,16 +255,16 @@ async def ai_multi_day_itinerary_replan(
         dropped_site_ids=payload.dropped_site_ids,
         force_add_site_ids=payload.force_add_site_ids,
         planned_weather_by_day=payload.planned_weather_by_day,
-        live_weather_by_day=payload.live_weather_by_day,
-        precipitation_prob=payload.precipitation_prob,
-        wind_kmh=payload.wind_kmh,
-        feels_like_c=payload.feels_like_c,
-        traffic_delay_factor=payload.traffic_delay_factor,
+        live_weather_by_day=effective_live_weather,
+        precipitation_prob=eff_prob,
+        wind_kmh=eff_wind,
+        feels_like_c=eff_feels,
+        traffic_delay_factor=eff_traffic,
         active_hazards=hazards,
         original_remaining_site_ids=payload.original_remaining_site_ids,
         original_indoor_ratio=payload.original_indoor_ratio,
         planned_current_time=payload.planned_current_time,
-        previous_severity=payload.previous_severity,
+        previous_severity=eff_prev_sev,
         language=payload.language,
     )
     return ItineraryReplanResponse(**result)

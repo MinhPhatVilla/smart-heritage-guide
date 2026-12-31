@@ -23,6 +23,7 @@ from app.schemas.dto import (
     MapHazardOut,
     MapHazardsResponse,
 )
+from app.services.demo_sim_service import get_demo_injected_hazards
 from app.services.map_hazards_service import (
     build_hazards_geojson,
     create_admin_hazard,
@@ -78,6 +79,12 @@ async def get_map_hazards(
         live_sync=live_sync,
         force_refresh=force_refresh,
     )
+    demo_hazards = get_demo_injected_hazards()
+    if demo_hazards:
+        if hazard_type:
+            demo_hazards = [h for h in demo_hazards if h["hazard_type"] == hazard_type]
+        existing_ids = {str(it.get("id")) for it in items}
+        items = [h for h in demo_hazards if str(h["id"]) not in existing_ids] + list(items)
     return MapHazardsResponse(
         total=len(items),
         items=[MapHazardOut(**it) for it in items],

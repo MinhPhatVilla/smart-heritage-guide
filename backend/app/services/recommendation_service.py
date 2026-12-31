@@ -1686,13 +1686,20 @@ async def get_recommendations(
             avg_journey_distance_m = sum(float(d) for d in dist_rows) / len(dist_rows)
 
     # Load cached/DB active hazards (non-blocking, live_sync=False) for real-time safety penalty
+    from app.services.demo_sim_service import build_demo_weather_context, get_demo_injected_hazards
+
+    effective_weather = req.weather_context
+    demo_wx_dict = build_demo_weather_context()
+    if demo_wx_dict is not None:
+        effective_weather = WeatherContextDTO(**demo_wx_dict)
+
     active_hazards: list[dict[str, Any]] = []
     try:
         from app.services.map_hazards_service import list_active_hazards
 
         weather_cond = None
-        if req.weather_context is not None:
-            cond = (req.weather_context.condition_kind or "").lower()
+        if effective_weather is not None:
+            cond = (effective_weather.condition_kind or "").lower()
             if cond in ("rain", "storm"):
                 weather_cond = cond
         active_hazards, _, _ = await list_active_hazards(
@@ -1702,6 +1709,9 @@ async def get_recommendations(
         )
     except Exception:
         active_hazards = []
+    demo_hazards = get_demo_injected_hazards()
+    if demo_hazards:
+        active_hazards = list(demo_hazards) + list(active_hazards)
 
     return rank_heritage_sites(
         sites,
@@ -1715,7 +1725,7 @@ async def get_recommendations(
         current_hour=req.current_hour,
         radius_m=req.radius_m,
         postgis_distances=postgis_dists,
-        weather_context=req.weather_context,
+        weather_context=effective_weather,
         active_hazards=active_hazards,
         avg_journey_distance_m=avg_journey_distance_m,
         use_mmr_diversity=True,

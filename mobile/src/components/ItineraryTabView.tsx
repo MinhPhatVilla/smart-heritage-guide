@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Image,
@@ -92,6 +92,7 @@ import {
   updateSavedItineraryRecord,
 } from '../services/savedItineraryService';
 import { WeatherSnapshot } from '../services/weatherService';
+import { fetchDemoSimState } from '../services/demoSimService';
 import {
   MonthCalendarModal,
   WheelTimePickerModal,
@@ -1102,6 +1103,11 @@ export const ItineraryTabView: React.FC<ItineraryTabViewProps> = ({
     includeFloodHazards?: boolean;
     nextDropped?: string[];
     autoApply?: boolean;
+    timeOffsetMinutes?: number;
+    precipitationProb?: number;
+    windKmh?: number;
+    feelsLikeC?: number;
+    previousSeverity?: 'normal' | 'warning' | 'critical';
   }) => {
     if (!activePlan) return;
     setIsReplanning(true);
@@ -1177,11 +1183,20 @@ export const ItineraryTabView: React.FC<ItineraryTabViewProps> = ({
         .reverse()
         .find((it) => it.siteId && verifiedVisitedSet.has(it.siteId));
       const nowDate = new Date();
-      const realNowHhmm = formatMinutesToHhmm(
-        nowDate.getHours() * 60 + nowDate.getMinutes()
-      );
       const plannedAnchorHhmm =
         lastDone?.departureTime || daySiteItems[0]?.arrivalTime || dayStartTime;
+      const realNowMin = nowDate.getHours() * 60 + nowDate.getMinutes();
+      const simulatedCurrentMin =
+        typeof override.timeOffsetMinutes === 'number'
+          ? Math.max(
+              0,
+              Math.min(
+                23 * 60 + 55,
+                parseHhmmToMinutes(plannedAnchorHhmm) + override.timeOffsetMinutes
+              )
+            )
+          : realNowMin;
+      const realNowHhmm = formatMinutesToHhmm(simulatedCurrentMin);
       const { result } = await requestItineraryReplan(
         {
           itineraryId: activePlan.itineraryId,
@@ -1202,11 +1217,26 @@ export const ItineraryTabView: React.FC<ItineraryTabViewProps> = ({
           plannedWeatherByDay,
           liveWeatherByDay: nextLiveWeather,
           precipitationProb:
-            override.liveToday === 'rain' || override.liveToday === 'storm'
-              ? 85
-              : 15,
-          windKmh: override.liveToday === 'storm' ? 52 : 14,
+            typeof override.precipitationProb === 'number'
+              ? override.precipitationProb
+              : override.liveToday === 'rain' || override.liveToday === 'storm'
+                ? 85
+                : 15,
+          windKmh:
+            typeof override.windKmh === 'number'
+              ? override.windKmh
+              : override.liveToday === 'storm'
+                ? 52
+                : 14,
+          feelsLikeC:
+            typeof override.feelsLikeC === 'number'
+              ? override.feelsLikeC
+              : undefined,
           trafficDelayFactor: override.trafficFactor || 1.0,
+          previousSeverity:
+            override.previousSeverity === 'normal'
+              ? 'info'
+              : override.previousSeverity,
           originalRemainingSiteIds: remIds,
           originalIndoorRatio: origIndoor,
           language: selectedLanguage,
@@ -1224,6 +1254,50 @@ export const ItineraryTabView: React.FC<ItineraryTabViewProps> = ({
       setIsReplanning(false);
     }
   };
+
+  // Silent background listener for the laptop Demo Control Panel (`/demo-control`):
+  // Keeps the phone UI 100% clean while automatically reacting when a scenario is clicked on laptop.
+  const lastDemoVersionRef = useRef<number>(-1);
+  const triggerReplanRef = useRef(triggerReplan);
+  triggerReplanRef.current = triggerReplan;
+  useEffect(() => {
+    if (!activePlan) return;
+    let cancelled = false;
+    const poll = async () => {
+      const st = await fetchDemoSimState();
+      if (cancelled || !st) return;
+      if (lastDemoVersionRef.current === -1) {
+        lastDemoVersionRef.current = st.version;
+        if (!st.active) return;
+      } else if (st.version === lastDemoVersionRef.current) {
+        return;
+      }
+      lastDemoVersionRef.current = st.version;
+      if (!st.active) {
+        setReplanProposal(null);
+        return;
+      }
+      void triggerReplanRef.current({
+        liveToday: st.weather_condition || undefined,
+        trafficFactor: st.traffic_delay_factor || 1.0,
+        includeFloodHazards: st.inject_q1_flood,
+        timeOffsetMinutes: st.time_offset_minutes,
+        precipitationProb:
+          st.precipitation_prob !== null ? st.precipitation_prob : undefined,
+        windKmh: st.wind_kmh !== null ? st.wind_kmh : undefined,
+        feelsLikeC: st.feels_like_c !== null ? st.feels_like_c : undefined,
+        previousSeverity: st.previous_severity || undefined,
+      });
+    };
+    void poll();
+    const timer = setInterval(() => {
+      void poll();
+    }, 2500);
+    return () => {
+      cancelled = true;
+      clearInterval(timer);
+    };
+  }, [activePlan?.itineraryId]);
 
   const handleCheckInStop = (item: ItineraryTimelineItem) => {
     if (!item.siteId) return;

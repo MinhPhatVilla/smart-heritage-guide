@@ -137,6 +137,7 @@ if (runMobile) {
 }
 if (runBackend) {
   console.log(`  Backend API : ${COLORS.cyan}http://${lanIp ?? 'localhost'}:8000/docs${COLORS.reset}`);
+  console.log(`  Demo Control: ${COLORS.yellow}http://localhost:8000/demo-control${COLORS.reset}  (màn hình mô phỏng thuật toán)`);
 }
 console.log(`  Nhấn Ctrl + C để tắt cùng lúc cả Backend & Mobile.`);
 console.log(`${COLORS.dim}======================================================${COLORS.reset}\n`);
