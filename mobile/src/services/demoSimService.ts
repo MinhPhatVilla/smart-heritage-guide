@@ -1,5 +1,5 @@
 import { getApiBaseUrl } from './apiClient';
-import { ItineraryWeather } from '../types/itinerary';
+import { ItineraryDay, ItineraryWeather } from '../types/itinerary';
 
 export interface DemoSimState {
   active: boolean;
@@ -17,10 +17,15 @@ export interface DemoSimState {
   inject_q1_flood: boolean;
   inject_q1_jam: boolean;
   selected_itinerary_id: string | null;
+  target_itinerary_id: string | null;
+  completion_site_id: string | null;
+  swap_out_site_id?: string | null;
+  swap_in_site_id?: string | null;
   updated_at: string;
 }
 
 export interface PhoneItinerarySnapshotPayload {
+  days: ItineraryDay[];
   itinerary_id: string;
   title: string;
   zone_path: string;
@@ -69,6 +74,45 @@ export async function fetchDemoSimState(): Promise<DemoSimState | null> {
   } catch {
     return null;
   }
+}
+
+// Share one request across the main map, site previews and itinerary screen.
+type DemoListener = (state: DemoSimState) => void;
+const listeners = new Set<DemoListener>();
+let timer: ReturnType<typeof setInterval> | undefined;
+let polling = false;
+let latest: DemoSimState | null = null;
+
+async function pollDemoState() {
+  if (polling) return;
+  polling = true;
+  try {
+    const state = await fetchDemoSimState();
+    if (!state || !listeners.size || (
+      latest?.version === state.version && latest.updated_at === state.updated_at
+    )) return;
+    latest = state;
+    listeners.forEach(listener => listener(state));
+  } finally {
+    polling = false;
+  }
+}
+
+export function subscribeDemoState(listener: DemoListener): () => void {
+  listeners.add(listener);
+  if (latest) listener(latest);
+  if (timer === undefined) {
+    void pollDemoState();
+    timer = setInterval(pollDemoState, 2500);
+  }
+  return () => {
+    listeners.delete(listener);
+    if (!listeners.size) {
+      clearInterval(timer);
+      timer = undefined;
+      latest = null;
+    }
+  };
 }
 
 /**

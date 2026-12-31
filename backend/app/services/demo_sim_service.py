@@ -37,10 +37,15 @@ class DemoSimState(BaseModel):
     inject_q1_flood: bool = False
     inject_q1_jam: bool = False
     selected_itinerary_id: Optional[str] = None
+    target_itinerary_id: Optional[str] = None
+    completion_site_id: Optional[str] = None
+    swap_out_site_id: Optional[str] = None
+    swap_in_site_id: Optional[str] = None
     updated_at: str = ""
 
 
 class DemoSimUpdateRequest(BaseModel):
+    base_token: Optional[str] = None
     active: bool = True
     label: str = "Kịch bản mô phỏng"
     weather_condition: Optional[DemoWeatherKind] = None
@@ -48,13 +53,17 @@ class DemoSimUpdateRequest(BaseModel):
     wind_kmh: Optional[float] = Field(default=None, ge=0.0, le=150.0)
     feels_like_c: Optional[float] = Field(default=None, ge=15.0, le=50.0)
     time_offset_minutes: int = Field(default=0, ge=-120, le=180)
-    simulated_time_hhmm: Optional[str] = None
+    simulated_time_hhmm: Optional[str] = Field(default=None, pattern=r"^(?:[01]\d|2[0-3]):[0-5]\d$")
     simulate_completed_count: Optional[int] = Field(default=None, ge=0, le=10)
     traffic_delay_factor: float = Field(default=1.0, ge=1.0, le=3.0)
     previous_severity: Optional[DemoSeverityKind] = None
     inject_q1_flood: bool = False
     inject_q1_jam: bool = False
     selected_itinerary_id: Optional[str] = None
+    target_itinerary_id: Optional[str] = None
+    completion_site_id: Optional[str] = None
+    swap_out_site_id: Optional[str] = None
+    swap_in_site_id: Optional[str] = None
 
 
 class ActiveItinerarySnapshot(BaseModel):
@@ -79,6 +88,7 @@ class ActiveItinerarySnapshot(BaseModel):
     planned_anchor_time: str = "08:30"
     current_lat: float = 10.7725
     current_lng: float = 106.6980
+    days: list[dict[str, Any]] = Field(default_factory=list)
     stops_preview: list[dict[str, Any]] = Field(default_factory=list)
     synced_at: str = ""
 
@@ -110,8 +120,23 @@ def update_demo_state(req: DemoSimUpdateRequest) -> DemoSimState:
         inject_q1_flood=req.inject_q1_flood,
         inject_q1_jam=req.inject_q1_jam,
         selected_itinerary_id=req.selected_itinerary_id,
+        target_itinerary_id=req.target_itinerary_id,
+        completion_site_id=req.completion_site_id,
+        swap_out_site_id=(req.swap_out_site_id or "").strip() or None,
+        swap_in_site_id=(req.swap_in_site_id or "").strip() or None,
         updated_at=datetime.now(timezone.utc).isoformat(),
     )
+    return _state
+
+
+def notify_demo_applied(clock: str) -> DemoSimState:
+    global _state
+    _state = _state.model_copy(update={
+        "version": _state.version + 1, "updated_at": datetime.now(timezone.utc).isoformat(),
+        "completion_site_id": None, "simulate_completed_count": None,
+        "swap_out_site_id": None, "swap_in_site_id": None,
+        "time_offset_minutes": 0, "simulated_time_hhmm": clock,
+    })
     return _state
 
 

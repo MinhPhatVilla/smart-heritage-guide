@@ -1729,7 +1729,7 @@ export function replanMultiDayItineraryLocal(
 }
 
 // Snake-case -> camelCase mappers for Backend API responses
-function mapBackendPlan(raw: Record<string, unknown>): MultiDayItineraryResponse {
+export function mapBackendPlan(raw: Record<string, unknown>): MultiDayItineraryResponse {
   const s = (raw.summary || {}) as Record<string, unknown>;
   const rawDays = Array.isArray(raw.days) ? (raw.days as Record<string, unknown>[]) : [];
   return {

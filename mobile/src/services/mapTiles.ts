@@ -36,11 +36,23 @@ export type MapboxLightPreset = 'dawn' | 'day' | 'dusk' | 'night';
  * - 19:00 – 04:59: Ban đêm (`night`)
  */
 export function getRealtimeLightPreset(date: Date = new Date()): MapboxLightPreset {
-  const hour = date.getHours();
+  return lightPresetForHour(date.getHours());
+}
+
+function lightPresetForHour(hour: number): MapboxLightPreset {
   if (hour >= 5 && hour < 7) return 'dawn';
   if (hour >= 7 && hour < 17) return 'day';
   if (hour >= 17 && hour < 19) return 'dusk';
   return 'night';
+}
+
+export function resolveMapClock(simulatedTime: string | null, now = new Date()) {
+  const fixed = simulatedTime && /^(?:[01]\d|2[0-3]):[0-5]\d$/.test(simulatedTime)
+    ? simulatedTime : null;
+  const clockLabel = fixed ?? [now.getHours(), now.getMinutes()]
+    .map(value => String(value).padStart(2, '0')).join(':');
+  const preset = fixed ? lightPresetForHour(Number(fixed.slice(0, 2))) : getRealtimeLightPreset(now);
+  return { clockLabel, preset, fixed };
 }
 
 export function getLightPresetLabel(preset: MapboxLightPreset): string {

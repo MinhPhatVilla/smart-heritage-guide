@@ -6,7 +6,6 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   ActivityIndicator,
   Animated,
-  AppState,
   Image,
   Linking,
   Modal,
@@ -97,11 +96,11 @@ import {
   getAvailableMapStyles,
   getDefaultMapStyle,
   getLightPresetLabel,
-  getRealtimeLightPreset,
   getTileConfig,
   isValidMapboxPublicToken,
   resolveMapboxAccessToken,
 } from '../services/mapTiles';
+import { useMapClock } from '../hooks/useMapClock';
 import {
   HCMC_BOUNDARY_RINGS,
   HCMC_FOCUS_BOUNDS,
@@ -4187,14 +4186,10 @@ export const MapExplorer: React.FC<MapExplorerProps> = React.memo(({
     getDefaultMapStyle()
   );
   const [is3DView, setIs3DView] = useState<boolean>(true);
-  const [autoLightByTime, setAutoLightByTime] = useState<boolean>(true);
-  const [lightPreset, setLightPreset] = useState<MapboxLightPreset>(() =>
-    getRealtimeLightPreset()
-  );
-  const [clockLabel, setClockLabel] = useState<string>(() => {
-    const now = new Date();
-    return `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
-  });
+  const { clockLabel, preset: automaticLight, fixed } = useMapClock();
+  const [previewLight, setPreviewLight] = useState<MapboxLightPreset | null>(null);
+  const autoLightByTime = previewLight === null;
+  const lightPreset = previewLight ?? automaticLight;
   const [showRestaurantsInternal, setShowRestaurantsInternal] =
     useState<boolean>(true);
   const showRestaurantsOnMap =
@@ -4309,7 +4304,7 @@ export const MapExplorer: React.FC<MapExplorerProps> = React.memo(({
         getTileConfig(getDefaultMapStyle(activeMapboxToken)),
         activeMapboxToken,
         focusHcmcOnly,
-        getRealtimeLightPreset(),
+        lightPreset,
         `${getApiBaseUrl()}/api/v1/map/traffic-tiles/{z}/{x}/{y}.pbf`
       ),
     // Keep static HTML shell per mapId so map never reloads on minor prop updates
@@ -4766,72 +4761,22 @@ export const MapExplorer: React.FC<MapExplorerProps> = React.memo(({
     });
   }, [sendToMap]);
 
-  // Tự động đồng bộ ánh sáng bản đồ realtime theo giờ thực tế (mỗi 30s + khi mở lại app/tab)
+  // A new simulated time or reset takes precedence over a manual preview.
+  useEffect(() => setPreviewLight(null), [fixed]);
+
   useEffect(() => {
-    const syncClockAndLight = () => {
-      const now = new Date();
-      const nextClock = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
-      setClockLabel((prev) => (prev === nextClock ? prev : nextClock));
-      if (!autoLightByTime) return;
-      const nextPreset = getRealtimeLightPreset(now);
-      setLightPreset((prev) => {
-        if (prev === nextPreset) return prev;
-        sendToMap({ type: 'CMD', command: { type: 'SET_LIGHT', preset: nextPreset } });
-        return nextPreset;
-      });
-    };
-
-    syncClockAndLight();
-    const timer = setInterval(syncClockAndLight, 30000);
-    const appStateSub = AppState.addEventListener('change', (state) => {
-      if (state === 'active') syncClockAndLight();
-    });
-
-    let cleanupVisibility: (() => void) | undefined;
-    if (Platform.OS === 'web' && typeof document !== 'undefined') {
-      const onVis = () => {
-        if (document.visibilityState === 'visible') syncClockAndLight();
-      };
-      document.addEventListener('visibilitychange', onVis);
-      cleanupVisibility = () => document.removeEventListener('visibilitychange', onVis);
+    if (isMapReady && isVisible) {
+      sendToMap({ type: 'CMD', command: { type: 'SET_LIGHT', preset: lightPreset } });
     }
+  }, [isMapReady, isVisible, lightPreset, sendToMap]);
 
-    return () => {
-      clearInterval(timer);
-      appStateSub.remove();
-      cleanupVisibility?.();
-    };
-  }, [autoLightByTime, sendToMap]);
-
-  const handleResumeRealtimeLight = useCallback(() => {
-    const realtime = getRealtimeLightPreset();
-    setAutoLightByTime(true);
-    setLightPreset(realtime);
-    sendToMap({ type: 'CMD', command: { type: 'SET_LIGHT', preset: realtime } });
-  }, [sendToMap]);
+  const handleResumeRealtimeLight = useCallback(() => setPreviewLight(null), []);
 
   const handleCycleLightPreset = useCallback(() => {
     const order: MapboxLightPreset[] = ['dawn', 'day', 'dusk', 'night'];
-    if (autoLightByTime) {
-      // Đang ở chế độ tự động theo giờ -> chuyển sang xem trước khung giờ kế tiếp
-      setAutoLightByTime(false);
-      setLightPreset((prev) => {
-        const next = order[(order.indexOf(prev) + 1) % order.length];
-        sendToMap({ type: 'CMD', command: { type: 'SET_LIGHT', preset: next } });
-        return next;
-      });
-      return;
-    }
-    const realtime = getRealtimeLightPreset();
-    const nextIdx = (order.indexOf(lightPreset) + 1) % order.length;
-    const next = order[nextIdx];
-    if (next === realtime) {
-      // Khi quay vòng đúng khung giờ thực tế -> bật lại chế độ tự động realtime
-      setAutoLightByTime(true);
-    }
-    setLightPreset(next);
-    sendToMap({ type: 'CMD', command: { type: 'SET_LIGHT', preset: next } });
-  }, [autoLightByTime, lightPreset, sendToMap]);
+    const next = order[(order.indexOf(lightPreset) + 1) % order.length];
+    setPreviewLight(next === automaticLight ? null : next);
+  }, [automaticLight, lightPreset]);
 
   const handleOpenTokenModal = useCallback(() => {
     setShowStyleMenu(false);

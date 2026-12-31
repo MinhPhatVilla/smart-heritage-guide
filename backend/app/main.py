@@ -3,16 +3,17 @@
 from __future__ import annotations
 
 import asyncio
+import logging
 from contextlib import asynccontextmanager
 from typing import AsyncIterator
 
-from fastapi import FastAPI
+from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.staticfiles import StaticFiles
 
 from app.core.config import settings
-from app.core.database import close_db, init_db
+from app.core.database import close_db, get_db, init_db
 from app.routers import admin, ai, auth, demo, hazards, health, itineraries, journeys, leaderboard, routing, sites
 from app.services.ollama_service import warmup_ollama_in_background
 from app.services.tts_service import warmup_tts_in_background
@@ -53,20 +54,53 @@ TAGS_METADATA = [
 ]
 
 
-@asynccontextmanager
-async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
-    """Initialize upload directory, database tables, auto-seed, and background TTS warmup."""
-    settings.upload_dir_path.mkdir(parents=True, exist_ok=True)
+async def initialize_database() -> None:
     await init_db()
     if settings.is_sqlite or settings.APP_ENV.lower() in ("development", "local", "test"):
         await ensure_seeded_if_empty()
+
+
+async def prepare_dev_database(application: FastAPI) -> None:
+    logger = logging.getLogger("uvicorn.error")
+    while True:
+        try:
+            await initialize_database()
+        except Exception as exc:
+            logger.warning("Database startup failed (%s). Retrying in 10 seconds.", type(exc).__name__)
+            await asyncio.sleep(10)
+        else:
+            application.dependency_overrides.pop(get_db, None)
+            logger.info("Database ready.")
+            return
+
+
+async def database_starting() -> None:
+    raise HTTPException(status_code=503, detail="database_starting", headers={"Retry-After": "5"})
+
+
+@asynccontextmanager
+async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
+    """Allow local demo pages to load while the remote database starts."""
+    settings.upload_dir_path.mkdir(parents=True, exist_ok=True)
+    tasks = []
+    if (settings.is_postgres and settings.APP_ENV.lower() in ("development", "local")
+            and get_db not in _app.dependency_overrides):
+        _app.dependency_overrides[get_db] = database_starting
+        tasks.append(asyncio.create_task(prepare_dev_database(_app)))
+    else:
+        await initialize_database()
     tts_warmup_task = asyncio.create_task(warmup_tts_in_background())
     ollama_warmup_task = asyncio.create_task(warmup_ollama_in_background())
-    yield
-    for task in (tts_warmup_task, ollama_warmup_task):
-        if not task.done():
+    tasks.extend([tts_warmup_task, ollama_warmup_task])
+    try:
+        yield
+    finally:
+        for task in tasks:
             task.cancel()
-    await close_db()
+        await asyncio.gather(*tasks, return_exceptions=True)
+        if _app.dependency_overrides.get(get_db) is database_starting:
+            _app.dependency_overrides.pop(get_db)
+        await close_db()
 
 
 def create_app() -> FastAPI:

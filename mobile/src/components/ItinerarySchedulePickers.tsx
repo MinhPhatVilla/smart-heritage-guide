@@ -366,9 +366,11 @@ export const MonthCalendarModal: React.FC<MonthCalendarModalProps> = ({
 const WHEEL_ITEM_HEIGHT = 42;
 const WHEEL_VISIBLE_ROWS = 5;
 const WHEEL_HOURS = Array.from({ length: 19 }, (_, i) => i + 5); // 05:00 .. 23:00
-const WHEEL_MINUTES = [0, 15, 30, 45];
+const QUARTER_HOURS = [0, 15, 30, 45];
+const EVERY_MINUTE = Array.from({ length: 60 }, (_, i) => i);
 
 export interface WheelTimePickerModalProps {
+  arrivalTime?: string;
   visible: boolean;
   title: string;
   valueHhmm: string;
@@ -377,6 +379,7 @@ export interface WheelTimePickerModalProps {
 }
 
 export const WheelTimePickerModal: React.FC<WheelTimePickerModalProps> = ({
+  arrivalTime,
   visible,
   title,
   valueHhmm,
@@ -384,8 +387,9 @@ export const WheelTimePickerModal: React.FC<WheelTimePickerModalProps> = ({
   onClose,
 }) => {
   const initialMins = parseHhmmToMinutes(valueHhmm);
+  const minutes = arrivalTime ? EVERY_MINUTE : QUARTER_HOURS;
   const initialHour = Math.max(5, Math.min(23, Math.floor(initialMins / 60)));
-  const initialMinSnap = WHEEL_MINUTES.reduce((best, cand) =>
+  const initialMinSnap = minutes.reduce((best, cand) =>
     Math.abs(cand - (initialMins % 60)) < Math.abs(best - (initialMins % 60))
       ? cand
       : best
@@ -401,13 +405,13 @@ export const WheelTimePickerModal: React.FC<WheelTimePickerModalProps> = ({
     if (!visible) return;
     const mins = parseHhmmToMinutes(valueHhmm);
     const h = Math.max(5, Math.min(23, Math.floor(mins / 60)));
-    const m = WHEEL_MINUTES.reduce((best, cand) =>
+    const m = minutes.reduce((best, cand) =>
       Math.abs(cand - (mins % 60)) < Math.abs(best - (mins % 60)) ? cand : best
     );
     setPickedHour(h);
     setPickedMinute(m);
     const hIdx = WHEEL_HOURS.indexOf(h);
-    const mIdx = WHEEL_MINUTES.indexOf(m);
+    const mIdx = minutes.indexOf(m);
     const timer = setTimeout(() => {
       hourScrollRef.current?.scrollTo({
         y: Math.max(0, hIdx) * WHEEL_ITEM_HEIGHT,
@@ -419,7 +423,7 @@ export const WheelTimePickerModal: React.FC<WheelTimePickerModalProps> = ({
       });
     }, 30);
     return () => clearTimeout(timer);
-  }, [visible, valueHhmm]);
+  }, [visible, valueHhmm, minutes]);
 
   const handleHourScrollEnd = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
     const idx = Math.round(e.nativeEvent.contentOffset.y / WHEEL_ITEM_HEIGHT);
@@ -429,8 +433,8 @@ export const WheelTimePickerModal: React.FC<WheelTimePickerModalProps> = ({
 
   const handleMinScrollEnd = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
     const idx = Math.round(e.nativeEvent.contentOffset.y / WHEEL_ITEM_HEIGHT);
-    const clamped = Math.max(0, Math.min(WHEEL_MINUTES.length - 1, idx));
-    setPickedMinute(WHEEL_MINUTES[clamped]);
+    const clamped = Math.max(0, Math.min(minutes.length - 1, idx));
+    setPickedMinute(minutes[clamped]);
   };
 
   const selectHour = (h: number, idx: number) => {
@@ -451,16 +455,18 @@ export const WheelTimePickerModal: React.FC<WheelTimePickerModalProps> = ({
 
   const stepByQuarter = (deltaQuarters: number) => {
     const current = pickedHour * 60 + pickedMinute;
-    const next = Math.max(5 * 60, Math.min(23 * 60 + 45, current + deltaQuarters * 15));
+    const next = Math.max(5 * 60, Math.min(23 * 60 + (arrivalTime ? 59 : 45), current + deltaQuarters * 15));
     const nextH = Math.floor(next / 60);
     const nextM = next % 60;
     const hIdx = WHEEL_HOURS.indexOf(nextH);
-    const mIdx = WHEEL_MINUTES.indexOf(nextM);
+    const mIdx = minutes.indexOf(nextM);
     if (hIdx >= 0) selectHour(nextH, hIdx);
     if (mIdx >= 0) selectMinute(nextM, mIdx);
   };
 
   const formatted = `${String(pickedHour).padStart(2, '0')}:${String(pickedMinute).padStart(2, '0')}`;
+  const drift = pickedHour * 60 + pickedMinute - initialMins;
+  const invalid = !!arrivalTime && formatted <= arrivalTime;
 
   return (
     <Modal
@@ -483,7 +489,10 @@ export const WheelTimePickerModal: React.FC<WheelTimePickerModalProps> = ({
           </View>
 
           <Text style={styles.wheelHint}>
-            Cuộn hoặc chạm trực tiếp vào cột Giờ / Phút để xoay khung giờ mong muốn
+            {arrivalTime
+              ? invalid ? `Giờ rời điểm phải sau ${arrivalTime}`
+                : `Đến lúc ${arrivalTime} · ${drift === 0 ? 'Đúng giờ' : (drift < 0 ? 'Sớm ' : 'Trễ ') + Math.abs(drift) + ' phút'} · Giữ cả các điểm trước đó`
+              : 'Cuộn hoặc chạm vào cột Giờ / Phút để chọn thời gian'}
           </Text>
 
           <View style={styles.wheelStage}>
@@ -544,7 +553,7 @@ export const WheelTimePickerModal: React.FC<WheelTimePickerModalProps> = ({
                   paddingVertical: WHEEL_ITEM_HEIGHT * 2,
                 }}
               >
-                {WHEEL_MINUTES.map((m, idx) => {
+                {minutes.map((m, idx) => {
                   const active = m === pickedMinute;
                   return (
                     <TouchableOpacity
@@ -590,9 +599,10 @@ export const WheelTimePickerModal: React.FC<WheelTimePickerModalProps> = ({
               onConfirm(formatted);
               onClose();
             }}
-            style={styles.confirmBtn}
+            disabled={invalid}
+            style={[styles.confirmBtn, invalid && { opacity: 0.5 }]}
           >
-            <Text style={styles.confirmBtnText}>Xác nhận khung giờ {formatted}</Text>
+            <Text style={styles.confirmBtnText}>{arrivalTime ? 'Tính lại lịch từ' : 'Xác nhận khung giờ'} {formatted}</Text>
           </TouchableOpacity>
         </View>
       </View>
