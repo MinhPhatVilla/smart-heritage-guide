@@ -1108,6 +1108,7 @@ export const ItineraryTabView: React.FC<ItineraryTabViewProps> = ({
     autoApply?: boolean;
     timeOffsetMinutes?: number;
     simulatedTimeHhmm?: string;
+    simulateCompletedCount?: number;
     precipitationProb?: number;
     windKmh?: number;
     feelsLikeC?: number;
@@ -1184,9 +1185,26 @@ export const ItineraryTabView: React.FC<ItineraryTabViewProps> = ({
           })
         : activeHazards;
 
-      const lastDone = [...daySiteItems]
-        .reverse()
-        .find((it) => it.siteId && verifiedVisitedSet.has(it.siteId));
+      const effectiveCompletedIds =
+        typeof override.simulateCompletedCount === 'number'
+          ? daySiteItems
+              .slice(0, override.simulateCompletedCount)
+              .map((it) => it.siteId)
+              .filter((id): id is string => Boolean(id))
+          : completedSiteIds;
+      const effectiveCompletedSet = new Set(effectiveCompletedIds);
+      const lastDone =
+        typeof override.simulateCompletedCount === 'number' &&
+        override.simulateCompletedCount > 0
+          ? daySiteItems[
+              Math.min(
+                daySiteItems.length - 1,
+                override.simulateCompletedCount - 1
+              )
+            ]
+          : [...daySiteItems]
+              .reverse()
+              .find((it) => it.siteId && verifiedVisitedSet.has(it.siteId));
       const nowDate = new Date();
       const plannedAnchorHhmm =
         lastDone?.departureTime || daySiteItems[0]?.arrivalTime || dayStartTime;
@@ -1217,7 +1235,7 @@ export const ItineraryTabView: React.FC<ItineraryTabViewProps> = ({
           pace: activePlan.pace,
           preferredTags: selectedTags,
           includeMeals,
-          completedSiteIds,
+          completedSiteIds: effectiveCompletedIds,
           lockedSiteIds,
           droppedSiteIds: drop,
           plannedWeatherByDay,
@@ -1243,7 +1261,9 @@ export const ItineraryTabView: React.FC<ItineraryTabViewProps> = ({
             override.previousSeverity === 'normal'
               ? 'info'
               : override.previousSeverity,
-          originalRemainingSiteIds: remIds,
+          originalRemainingSiteIds: remIds.filter(
+            (id) => !effectiveCompletedSet.has(id)
+          ),
           originalIndoorRatio: origIndoor,
           language: selectedLanguage,
         },
@@ -1371,6 +1391,10 @@ export const ItineraryTabView: React.FC<ItineraryTabViewProps> = ({
         includeFloodHazards: st.inject_q1_flood,
         timeOffsetMinutes: st.time_offset_minutes,
         simulatedTimeHhmm: st.simulated_time_hhmm || undefined,
+        simulateCompletedCount:
+          st.simulate_completed_count !== null
+            ? st.simulate_completed_count
+            : undefined,
         precipitationProb:
           st.precipitation_prob !== null ? st.precipitation_prob : undefined,
         windKmh: st.wind_kmh !== null ? st.wind_kmh : undefined,

@@ -365,3 +365,29 @@ def test_replan_walking_in_rain_proposes_car_upgrade_and_pareto_prunes_dominated
     }
     filtered = _filter_pareto_alternatives(rec, [dominated_alt, distinct_alt])
     assert [a["strategy_id"] for a in filtered] == ["upgrade_transport_to_car"]
+
+    # Extreme heat (>= 37°C) on a walking trip MUST also propose air-conditioned car upgrade!
+    heat_replan = replan_multi_day_itinerary(
+        sites,
+        [],
+        itinerary_id="walk-extreme-heat",
+        zone_path="hcm.core",
+        num_days=1,
+        current_day_index=1,
+        current_time="10:00",
+        planned_current_time="10:00",
+        current_lat=10.777,
+        current_lng=106.695,
+        transport_mode="walking",
+        pace="balanced",
+        day_start_time="08:00",
+        day_end_time="18:00",
+        include_meals=False,
+        completed_site_ids=["s-1"],
+        planned_weather_by_day=["clear"],
+        live_weather_by_day=["extreme_heat"],
+        feels_like_c=39.0,
+        original_remaining_site_ids=["s-2", "s-3", "s-4"],
+    )
+    heat_strats = [a["strategy_id"] for a in heat_replan["alternatives"]]
+    assert "upgrade_transport_to_car" in heat_strats

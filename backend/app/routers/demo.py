@@ -81,23 +81,25 @@ def _snapshot_from_saved_row(row: SavedItinerary) -> ActiveItinerarySnapshot:
 
     for d in days:
         for it in (d.get("timeline") or []):
-            if it.get("item_type") == "site" and it.get("site_id"):
-                sid = str(it["site_id"])
+            item_type = it.get("item_type") or it.get("itemType")
+            raw_sid = it.get("site_id") or it.get("siteId")
+            if item_type == "site" and raw_sid:
+                sid = str(raw_sid)
                 if sid not in completed_set:
                     rem_ids.append(sid)
                 stops_preview.append(
                     {
-                        "day": d.get("day_index", 1),
+                        "day": d.get("day_index") or d.get("dayIndex") or 1,
                         "site_id": sid,
                         "title": it.get("title") or sid,
-                        "arrival": it.get("arrival_time") or "",
-                        "departure": it.get("departure_time") or "",
+                        "arrival": it.get("arrival_time") or it.get("arrivalTime") or "",
+                        "departure": it.get("departure_time") or it.get("departureTime") or "",
                         "completed": sid in completed_set,
                     }
                 )
     if tl:
-        first_site = next((x for x in tl if x.get("item_type") == "site"), tl[0])
-        anchor_time = str(first_site.get("arrival_time") or "08:30")
+        first_site = next((x for x in tl if (x.get("item_type") or x.get("itemType")) == "site"), tl[0])
+        anchor_time = str(first_site.get("arrival_time") or first_site.get("arrivalTime") or "08:30")
         if first_site.get("lat") and first_site.get("lng"):
             start_lat = float(first_site["lat"])
             start_lng = float(first_site["lng"])
@@ -281,10 +283,10 @@ async def explain_demo_algorithms(
 
     # --- Algorithm 3: Live Replan Trace on the ACTUAL synced / saved itinerary ---
     if active_snap is not None:
-        ref_remaining = active_snap.remaining_site_ids
-        ref_completed = active_snap.completed_site_ids
-        ref_locked = active_snap.locked_site_ids
-        ref_dropped = active_snap.dropped_site_ids
+        ref_remaining = list(active_snap.remaining_site_ids)
+        ref_completed = list(active_snap.completed_site_ids)
+        ref_locked = list(active_snap.locked_site_ids)
+        ref_dropped = list(active_snap.dropped_site_ids)
         ref_zone = active_snap.zone_path
         ref_days = active_snap.num_days
         ref_day_idx = active_snap.current_day_index
@@ -295,17 +297,39 @@ async def explain_demo_algorithms(
         ref_budget = active_snap.budget_vnd
         ref_meals = active_snap.include_meals
         ref_planned_w = active_snap.planned_weather_by_day or ["clear"] * ref_days
+        # Support explicit overstay simulation ("user already visited first N stops and stayed overtime")
+        if st.active and st.simulate_completed_count is not None:
+            all_order = [str(x["site_id"]) for x in active_snap.stops_preview if x.get("site_id")]
+            if not all_order:
+                all_order = list(active_snap.completed_site_ids) + list(active_snap.remaining_site_ids)
+            if not all_order:
+                all_order = [str(s.id) for s in sites[:4]]
+            n_done = min(len(all_order), int(st.simulate_completed_count))
+            ref_completed = all_order[:n_done]
+            ref_remaining = [sid for sid in all_order if sid not in set(ref_completed)]
+            if n_done > 0 and n_done - 1 < len(active_snap.stops_preview):
+                dep_at = active_snap.stops_preview[n_done - 1].get("departure")
+                if dep_at:
+                    planned_anchor = str(dep_at)
+                    planned_min = parse_hhmm(planned_anchor, planned_min)
+                    if not st.simulated_time_hhmm:
+                        sim_cur_min = max(360, min(1380, planned_min + eff_drift))
+                        sim_cur_hhmm = format_hhmm(sim_cur_min)
     else:
         ref_ids = [
             sid
             for sid in ("dinh-doc-lap", "bao-tang-chung-tich-chien-tranh", "buu-dien-trung-tam-sai-gon", "cho-ben-thanh")
             if sid in site_by_id
         ] or [str(s.id) for s in sites[:4]]
-        ref_completed = [] if (eff_drift > 35 or storm_triggered or flood_triggered) else ref_ids[:1]
+        if st.active and st.simulate_completed_count is not None:
+            n_done = min(len(ref_ids), int(st.simulate_completed_count))
+            ref_completed = ref_ids[:n_done]
+        else:
+            ref_completed = [] if (eff_drift > 35 or storm_triggered or flood_triggered) else ref_ids[:1]
         ref_remaining = [sid for sid in ref_ids if sid not in ref_completed]
         ref_locked, ref_dropped = [], []
         ref_zone, ref_days, ref_day_idx = "hcm.core", 2, 1
-        ref_mode = "walking" if (eff_weather in ("rain", "storm") or eff_drift >= 25) else "motorbike"
+        ref_mode = "walking" if (eff_weather in ("rain", "storm", "extreme_heat") or eff_drift >= 25) else "motorbike"
         ref_pace, ref_start, ref_end, ref_budget, ref_meals = "balanced", "08:30", "17:30", 1_000_000, True
         ref_planned_w = ["clear", "clear"]
 
@@ -389,10 +413,24 @@ async def explain_demo_algorithms(
         },
         {
             "id": "upgrade_transport_to_car",
-            "name": "Nhánh 5: Chuyển Đi bộ → Ô tô / Taxi",
-            "rule": f"Đang đi bộ (hiện: {ref_mode}) & (mưa/bão/ngập hoặc Δt ≥ +25 phút)",
+            "name": "Nhánh 5: Chuyển Đi bộ → Ô tô / Taxi có điều hòa",
+            "rule": f"Đang đi bộ (hiện: {ref_mode}) & (mưa/bão/ngập, nắng nóng ≥ 37°C, hoặc Δt ≥ +25 phút)",
             "active": "upgrade_transport_to_car" in fired_strats,
         },
+    ]
+
+    # Build recalculated timeline preview (Day 1 of recommended_plan) so user sees exact shifted clock times!
+    rec_days = (replan_res.get("recommended_plan") or {}).get("days") or []
+    updated_timeline = [
+        {
+            "item_type": it.get("item_type"),
+            "title": it.get("title"),
+            "arrival_time": it.get("arrival_time"),
+            "departure_time": it.get("departure_time"),
+            "duration_minutes": it.get("duration_minutes"),
+            "travel_minutes": it.get("travel_from_prev_minutes", 0),
+        }
+        for it in ((rec_days[0].get("timeline") or []) if rec_days else [])
     ]
 
     return {
@@ -452,6 +490,7 @@ async def explain_demo_algorithms(
             "diff_summary": replan_res.get("diff_summary") or {},
             "branches": branches,
             "alternatives": alt_summary,
+            "updated_timeline": updated_timeline,
         },
     }
 
@@ -658,6 +697,14 @@ DEMO_CONTROL_HTML = """<!DOCTYPE html>
           <strong>Trễ 45 phút (chưa khởi hành)</strong>
           <span>Kích hoạt Nhánh 3: Dời toàn bộ lịch sang ngày mai.</span>
         </button>
+        <button class="preset warn" onclick="applyPreset('overstay_stop1')">
+          <strong>Đã tới điểm #1 &amp; ở lại lố 25p</strong>
+          <span>Khóa điểm #1 đã đi · Tự dời toàn bộ mốc giờ phía sau.</span>
+        </button>
+        <button class="preset warn" onclick="applyPreset('heat39')">
+          <strong>Nắng nóng 39 °C (đổi sang Ô tô)</strong>
+          <span>Không ép đi bộ dưới nắng gắt → đề xuất Ô tô điều hòa.</span>
+        </button>
         <button class="preset warn" onclick="applyPreset('lunch_break')">
           <strong>Giả giờ điện thoại: 11:15</strong>
           <span>Sát giờ nghỉ trưa 11:30 → kiểm tra ca mở cửa.</span>
@@ -769,6 +816,11 @@ DEMO_CONTROL_HTML = """<!DOCTYPE html>
         </div>
         <div id="decisionBanner" class="decision-banner">Đang tính toán...</div>
         <div id="branchesBox"></div>
+        <div style="margin-top:10px;font-size:13px;font-weight:700;">Lịch giờ mới sau khi thuật toán tự động tính lại (Ngày hiện tại):</div>
+        <table>
+          <thead><tr><th>Giờ mới</th><th>Điểm tham quan / Bữa ăn</th><th>Di chuyển</th><th>Thời lượng</th></tr></thead>
+          <tbody id="updatedTimelineBody"></tbody>
+        </table>
         <div style="margin-top:10px;font-size:13px;font-weight:700;">Phương án sau lọc Pareto 4 mục tiêu (gửi sang điện thoại):</div>
         <div id="altsBox"></div>
       </div>
@@ -805,6 +857,20 @@ DEMO_CONTROL_HTML = """<!DOCTYPE html>
         active: true, label: 'Trễ 45 phút (chưa khởi hành)',
         weather_condition: 'cloudy', precipitation_prob: 30, wind_kmh: 15, feels_like_c: 33,
         time_offset_minutes: 45, simulated_time_hhmm: null, traffic_delay_factor: 1.3, previous_severity: 'normal',
+        inject_q1_flood: false, inject_q1_jam: false
+      },
+      overstay_stop1: {
+        active: true, label: 'Đã đến điểm #1 & ở lại lố 25 phút',
+        weather_condition: 'clear', precipitation_prob: 10, wind_kmh: 12, feels_like_c: 32,
+        time_offset_minutes: 25, simulated_time_hhmm: null, simulate_completed_count: 1,
+        traffic_delay_factor: 1.0, previous_severity: 'normal',
+        inject_q1_flood: false, inject_q1_jam: false
+      },
+      heat39: {
+        active: true, label: 'Nắng nóng cực đoan 39 °C (đề xuất Ô tô)',
+        weather_condition: 'extreme_heat', precipitation_prob: 5, wind_kmh: 10, feels_like_c: 39,
+        time_offset_minutes: 0, simulated_time_hhmm: null, simulate_completed_count: null,
+        traffic_delay_factor: 1.0, previous_severity: 'normal',
         inject_q1_flood: false, inject_q1_jam: false
       },
       lunch_break: {
@@ -944,6 +1010,14 @@ DEMO_CONTROL_HTML = """<!DOCTYPE html>
       $('branchesBox').innerHTML = (a3.branches || []).map((b) =>
         '<div class="branch ' + (b.active ? 'on' : '') + '"><div class="branch-icon">' + (b.active ? '✅' : '⬜') + '</div><div><div class="branch-title">' + b.name + '</div><div class="branch-rule">' + b.rule + '</div></div></div>'
       ).join('');
+
+      $('updatedTimelineBody').innerHTML = (a3.updated_timeline || []).length
+        ? a3.updated_timeline.map((it) =>
+            '<tr><td><strong>' + it.arrival_time + ' – ' + it.departure_time + '</strong></td><td>' +
+            (it.item_type === 'meal' ? '🍜 ' : '📍 ') + it.title + '</td><td>' +
+            (it.travel_minutes || 0) + 'p</td><td>' + (it.duration_minutes || 0) + 'p</td></tr>'
+          ).join('')
+        : '<tr><td colspan="4" style="color:#566b63">Không còn điểm khả thi trong hôm nay (xem phương án Dời sang ngày mai bên dưới).</td></tr>';
 
       $('altsBox').innerHTML = (a3.alternatives || []).length
         ? a3.alternatives.map((a) =>

@@ -2049,9 +2049,12 @@ def replan_multi_day_itinerary(
             }
         )
 
-    # Alternative E: Upgrade Walking -> Car/Taxi when rain/storm/flood or heavy delay hits a walking trip
+    # Alternative E: Upgrade Walking -> Car/Taxi when rain/storm/flood, extreme heat (>=37°C), or heavy delay hits a walking trip
     if transport_mode == "walking" and (
-        live_today in ("rain", "storm") or drift_minutes >= 25 or bool(flood_hazards)
+        live_today in ("rain", "storm", "extreme_heat")
+        or feels_like_c >= 37.0
+        or drift_minutes >= 25
+        or bool(flood_hazards)
     ):
         car_plan = plan_multi_day_itinerary(
             raw_sites,
@@ -2080,10 +2083,15 @@ def replan_multi_day_itinerary(
         )
         for offset, day_obj in enumerate(car_plan["days"]):
             day_obj["day_index"] = day_idx + offset
+        car_reason = (
+            f"tránh nắng nóng cực đoan ({feels_like_c:.0f}°C) và giữ sức khỏe"
+            if (live_today == "extreme_heat" or feels_like_c >= 37.0)
+            else "tránh mưa/ngập và rút ngắn thời gian di chuyển"
+        )
         alternatives.append(
             {
                 "strategy_id": "upgrade_transport_to_car",
-                "label": "Chuyển sang Ô tô / Taxi cho chặng còn lại để tránh mưa và rút ngắn thời gian di chuyển",
+                "label": f"Chuyển sang Ô tô / Taxi có điều hòa cho chặng còn lại để {car_reason}",
                 "plan": car_plan,
             }
         )

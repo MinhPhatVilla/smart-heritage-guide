@@ -31,6 +31,7 @@ class DemoSimState(BaseModel):
     feels_like_c: Optional[float] = Field(default=None, ge=15.0, le=50.0)
     time_offset_minutes: int = Field(default=0, ge=-120, le=180)
     simulated_time_hhmm: Optional[str] = None  # Explicit simulated clock on phone, e.g. "11:15"
+    simulate_completed_count: Optional[int] = Field(default=None, ge=0, le=10)
     traffic_delay_factor: float = Field(default=1.0, ge=1.0, le=3.0)
     previous_severity: Optional[DemoSeverityKind] = None
     inject_q1_flood: bool = False
@@ -48,6 +49,7 @@ class DemoSimUpdateRequest(BaseModel):
     feels_like_c: Optional[float] = Field(default=None, ge=15.0, le=50.0)
     time_offset_minutes: int = Field(default=0, ge=-120, le=180)
     simulated_time_hhmm: Optional[str] = None
+    simulate_completed_count: Optional[int] = Field(default=None, ge=0, le=10)
     traffic_delay_factor: float = Field(default=1.0, ge=1.0, le=3.0)
     previous_severity: Optional[DemoSeverityKind] = None
     inject_q1_flood: bool = False
@@ -102,6 +104,7 @@ def update_demo_state(req: DemoSimUpdateRequest) -> DemoSimState:
         feels_like_c=req.feels_like_c,
         time_offset_minutes=req.time_offset_minutes,
         simulated_time_hhmm=clean_hhmm,
+        simulate_completed_count=req.simulate_completed_count,
         traffic_delay_factor=req.traffic_delay_factor,
         previous_severity=req.previous_severity,
         inject_q1_flood=req.inject_q1_flood,

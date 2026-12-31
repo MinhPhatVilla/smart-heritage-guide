@@ -11,6 +11,7 @@ export interface DemoSimState {
   feels_like_c: number | null;
   time_offset_minutes: number;
   simulated_time_hhmm: string | null;
+  simulate_completed_count: number | null;
   traffic_delay_factor: number;
   previous_severity: 'normal' | 'warning' | 'critical' | null;
   inject_q1_flood: boolean;
