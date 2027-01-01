@@ -5,7 +5,7 @@ import { Text, TextInput } from './Typography';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
-  AppState,
+  Animated,
   Image,
   Linking,
   Modal,
@@ -96,11 +96,11 @@ import {
   getAvailableMapStyles,
   getDefaultMapStyle,
   getLightPresetLabel,
-  getRealtimeLightPreset,
   getTileConfig,
   isValidMapboxPublicToken,
   resolveMapboxAccessToken,
 } from '../services/mapTiles';
+import { useMapClock } from '../hooks/useMapClock';
 import {
   HCMC_BOUNDARY_RINGS,
   HCMC_FOCUS_BOUNDS,
@@ -258,6 +258,7 @@ type MapCommand =
 type MapBridgeIncomingMessage =
   | { source: 'shg-map'; mapId: string; type: 'CAMERA'; lat: number; lng: number; zoom: number; dragged: boolean }
   | { source: 'shg-map'; mapId: string; type: 'MAP_READY'; engine?: string }
+  | { source: 'shg-map'; mapId: string; type: 'MAP_VISUAL_READY'; engine?: string }
   | { source: 'shg-map'; mapId: string; type: 'HAZARD_CLICK'; hazardId: string }
   | { source: 'shg-map'; mapId: string; type: 'MAPBOX_AUTH_ERROR'; message?: string }
   | { source: 'shg-map'; mapId: string; type: 'NAV_FOLLOW_CHANGED'; following: boolean }
@@ -329,6 +330,9 @@ function buildExplorerMapHtml(
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <link rel="preconnect" href="${useMapboxEngine ? 'https://api.mapbox.com' : 'https://tiles.openfreemap.org'}" crossorigin />
+  <link rel="dns-prefetch" href="https://upload.wikimedia.org" />
+  <link rel="dns-prefetch" href="https://cdn.jsdelivr.net" />
   <link rel="stylesheet" href="${glCssUrl}" />
   <style>
     * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
@@ -812,16 +816,34 @@ function buildExplorerMapHtml(
             }
           });
         }
+        var settleTimer = null;
+        var gestureActive = false;
         function schedule() {
-          if (pending || !sites.length) return;
+          if (pending || gestureActive || !sites.length) return;
           pending = true;
           requestAnimationFrame(layout);
         }
-        map.on('movestart', closeMenu);
+        function onGestureStart() {
+          gestureActive = true;
+          closeMenu();
+          if (settleTimer) { clearTimeout(settleTimer); settleTimer = null; }
+          if (typeof setPhotoLoadPaused === 'function') setPhotoLoadPaused(true);
+        }
+        function onGestureEnd() {
+          if (settleTimer) clearTimeout(settleTimer);
+          settleTimer = setTimeout(function() {
+            settleTimer = null;
+            gestureActive = false;
+            if (typeof setPhotoLoadPaused === 'function') setPhotoLoadPaused(false);
+            schedule();
+          }, 110);
+        }
+        map.on('movestart', onGestureStart);
+        map.on('zoomstart', onGestureStart);
         map.on('click', closeMenu);
-        map.on('moveend', schedule);
+        map.on('moveend', onGestureEnd);
+        map.on('zoomend', onGestureEnd);
         map.on('resize', schedule);
-        map.on('zoom', schedule);
         return {
           update: function(next, coords) {
             closeMenu();
@@ -1385,10 +1407,12 @@ function buildExplorerMapHtml(
         var map = new gl.Map(mapInitOpts);
         var photos = createPhotoLayer(map, gl);
 
-        // Giới hạn pixelRatio tối đa 1.75x (giảm ~40-65% tải GPU fragment shader trên Retina/3x để khóa 90-120fps mượt mà!)
+        // Giới hạn pixelRatio hợp lý (1.5x trên di động cảm ứng, 1.75x trên desktop) để giảm tải GPU fragment shader và khóa khung hình mượt
         try {
-          if (typeof map.setPixelRatio === 'function' && dpr > 1.75) {
-            map.setPixelRatio(1.75);
+          var isTouchDevice = typeof navigator !== 'undefined' && navigator.maxTouchPoints > 0;
+          var maxPr = isTouchDevice ? 1.5 : 1.75;
+          if (typeof map.setPixelRatio === 'function' && dpr > maxPr) {
+            map.setPixelRatio(maxPr);
           }
         } catch (e) {}
 
@@ -3068,6 +3092,13 @@ function buildExplorerMapHtml(
           });
         }
 
+        var visualReadySent = false;
+        function notifyVisualReady() {
+          if (visualReadySent) return;
+          visualReadySent = true;
+          postToHost({ type: 'MAP_VISUAL_READY', engine: USE_MAPBOX ? 'mapbox-gl-v3' : 'maplibre-osm-3d' });
+        }
+
         map.on('style.load', function() {
           styleReady = true;
           loadedPhotoSprites = {};
@@ -3081,10 +3112,16 @@ function buildExplorerMapHtml(
           syncHcmcFocusLayer(isFocusHcmcOnly, false);
           syncRadiusLayer(lastKnownUser, lastRadiusMeters, true);
           syncRouteLayer(lastRouteData, false);
-          syncTrafficAndHazardLayers(lastShowTraffic, lastShowHazards, lastHazardsList);
-          if (lastKnownSites.length || lastRestaurants.length) {
-            syncGpuMarkers(lastKnownSites, lastShowRestaurants, true);
-          }
+          // Tách việc nạp pin ảnh & lớp cảnh báo sang khung hình kế tiếp để bản đồ nền hiển thị mượt ngay lập tức
+          requestAnimationFrame(function() {
+            setTimeout(function() {
+              syncTrafficAndHazardLayers(lastShowTraffic, lastShowHazards, lastHazardsList);
+              if (lastKnownSites.length || lastRestaurants.length) {
+                syncGpuMarkers(lastKnownSites, lastShowRestaurants, true);
+              }
+              notifyVisualReady();
+            }, 35);
+          });
         });
 
         function markInteractingStart() {
@@ -3534,7 +3571,10 @@ function buildExplorerMapHtml(
         });
 
         // The bridge is ready now. Tile loading can take much longer than routing.
-        map.on('load', function() { map.resize(); });
+        map.on('load', function() {
+          map.resize();
+          notifyVisualReady();
+        });
         postToHost({ type: 'MAP_READY', engine: USE_MAPBOX ? 'mapbox-gl-v3' : 'maplibre-osm-3d' });
       }
 
@@ -3812,6 +3852,7 @@ function buildExplorerMapHtml(
           setTimeout(function() {
             map.invalidateSize();
             postToHost({ type: 'MAP_READY', engine: 'leaflet-osm-fallback' });
+            postToHost({ type: 'MAP_VISUAL_READY', engine: 'leaflet-osm-fallback' });
           }, 80);
         };
         document.head.appendChild(sc);
@@ -4145,14 +4186,10 @@ export const MapExplorer: React.FC<MapExplorerProps> = React.memo(({
     getDefaultMapStyle()
   );
   const [is3DView, setIs3DView] = useState<boolean>(true);
-  const [autoLightByTime, setAutoLightByTime] = useState<boolean>(true);
-  const [lightPreset, setLightPreset] = useState<MapboxLightPreset>(() =>
-    getRealtimeLightPreset()
-  );
-  const [clockLabel, setClockLabel] = useState<string>(() => {
-    const now = new Date();
-    return `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
-  });
+  const { clockLabel, preset: automaticLight, fixed } = useMapClock();
+  const [previewLight, setPreviewLight] = useState<MapboxLightPreset | null>(null);
+  const autoLightByTime = previewLight === null;
+  const lightPreset = previewLight ?? automaticLight;
   const [showRestaurantsInternal, setShowRestaurantsInternal] =
     useState<boolean>(true);
   const showRestaurantsOnMap =
@@ -4200,6 +4237,9 @@ export const MapExplorer: React.FC<MapExplorerProps> = React.memo(({
     setFollowedRoute(follow ? activeRoute : null);
   }, [activeRoute]);
   const [isMapReady, setIsMapReady] = useState<boolean>(false);
+  const [isMapVisualReady, setIsMapVisualReady] = useState<boolean>(false);
+  const [showMapLoader, setShowMapLoader] = useState<boolean>(true);
+  const mapLoaderOpacity = useRef(new Animated.Value(1)).current;
 
   // Load saved Mapbox token from AsyncStorage (if user entered it in-app)
   useEffect(() => {
@@ -4230,7 +4270,25 @@ export const MapExplorer: React.FC<MapExplorerProps> = React.memo(({
 
   useEffect(() => {
     setIsMapReady(false);
-  }, [mapId]);
+    setIsMapVisualReady(false);
+    setShowMapLoader(true);
+    mapLoaderOpacity.setValue(1);
+    const safetyTimer = setTimeout(() => {
+      setIsMapVisualReady(true);
+    }, 2800);
+    return () => clearTimeout(safetyTimer);
+  }, [mapId, mapLoaderOpacity]);
+
+  useEffect(() => {
+    if (!isMapVisualReady) return;
+    Animated.timing(mapLoaderOpacity, {
+      toValue: 0,
+      duration: 240,
+      useNativeDriver: Platform.OS !== 'web',
+    }).start(({ finished }) => {
+      if (finished) setShowMapLoader(false);
+    });
+  }, [isMapVisualReady, mapLoaderOpacity]);
 
   const webViewRef = useRef<WebView<{}> | null>(null);
   const iframeRef = useRef<{
@@ -4246,7 +4304,7 @@ export const MapExplorer: React.FC<MapExplorerProps> = React.memo(({
         getTileConfig(getDefaultMapStyle(activeMapboxToken)),
         activeMapboxToken,
         focusHcmcOnly,
-        getRealtimeLightPreset(),
+        lightPreset,
         `${getApiBaseUrl()}/api/v1/map/traffic-tiles/{z}/{x}/{y}.pbf`
       ),
     // Keep static HTML shell per mapId so map never reloads on minor prop updates
@@ -4558,6 +4616,10 @@ export const MapExplorer: React.FC<MapExplorerProps> = React.memo(({
           setIsMapReady(true);
           if (latestPayloadRef.current) sendToMap({ type: 'UPDATE_STATE', payload: latestPayloadRef.current });
           break;
+        case 'MAP_VISUAL_READY':
+          setIsMapReady(true);
+          setIsMapVisualReady(true);
+          break;
         case 'NAV_FOLLOW_CHANGED':
           setIsFollowingNav(Boolean(msg.following));
           break;
@@ -4699,72 +4761,22 @@ export const MapExplorer: React.FC<MapExplorerProps> = React.memo(({
     });
   }, [sendToMap]);
 
-  // Tự động đồng bộ ánh sáng bản đồ realtime theo giờ thực tế (mỗi 30s + khi mở lại app/tab)
+  // A new simulated time or reset takes precedence over a manual preview.
+  useEffect(() => setPreviewLight(null), [fixed]);
+
   useEffect(() => {
-    const syncClockAndLight = () => {
-      const now = new Date();
-      const nextClock = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
-      setClockLabel((prev) => (prev === nextClock ? prev : nextClock));
-      if (!autoLightByTime) return;
-      const nextPreset = getRealtimeLightPreset(now);
-      setLightPreset((prev) => {
-        if (prev === nextPreset) return prev;
-        sendToMap({ type: 'CMD', command: { type: 'SET_LIGHT', preset: nextPreset } });
-        return nextPreset;
-      });
-    };
-
-    syncClockAndLight();
-    const timer = setInterval(syncClockAndLight, 30000);
-    const appStateSub = AppState.addEventListener('change', (state) => {
-      if (state === 'active') syncClockAndLight();
-    });
-
-    let cleanupVisibility: (() => void) | undefined;
-    if (Platform.OS === 'web' && typeof document !== 'undefined') {
-      const onVis = () => {
-        if (document.visibilityState === 'visible') syncClockAndLight();
-      };
-      document.addEventListener('visibilitychange', onVis);
-      cleanupVisibility = () => document.removeEventListener('visibilitychange', onVis);
+    if (isMapReady && isVisible) {
+      sendToMap({ type: 'CMD', command: { type: 'SET_LIGHT', preset: lightPreset } });
     }
+  }, [isMapReady, isVisible, lightPreset, sendToMap]);
 
-    return () => {
-      clearInterval(timer);
-      appStateSub.remove();
-      cleanupVisibility?.();
-    };
-  }, [autoLightByTime, sendToMap]);
-
-  const handleResumeRealtimeLight = useCallback(() => {
-    const realtime = getRealtimeLightPreset();
-    setAutoLightByTime(true);
-    setLightPreset(realtime);
-    sendToMap({ type: 'CMD', command: { type: 'SET_LIGHT', preset: realtime } });
-  }, [sendToMap]);
+  const handleResumeRealtimeLight = useCallback(() => setPreviewLight(null), []);
 
   const handleCycleLightPreset = useCallback(() => {
     const order: MapboxLightPreset[] = ['dawn', 'day', 'dusk', 'night'];
-    if (autoLightByTime) {
-      // Đang ở chế độ tự động theo giờ -> chuyển sang xem trước khung giờ kế tiếp
-      setAutoLightByTime(false);
-      setLightPreset((prev) => {
-        const next = order[(order.indexOf(prev) + 1) % order.length];
-        sendToMap({ type: 'CMD', command: { type: 'SET_LIGHT', preset: next } });
-        return next;
-      });
-      return;
-    }
-    const realtime = getRealtimeLightPreset();
-    const nextIdx = (order.indexOf(lightPreset) + 1) % order.length;
-    const next = order[nextIdx];
-    if (next === realtime) {
-      // Khi quay vòng đúng khung giờ thực tế -> bật lại chế độ tự động realtime
-      setAutoLightByTime(true);
-    }
-    setLightPreset(next);
-    sendToMap({ type: 'CMD', command: { type: 'SET_LIGHT', preset: next } });
-  }, [autoLightByTime, lightPreset, sendToMap]);
+    const next = order[(order.indexOf(lightPreset) + 1) % order.length];
+    setPreviewLight(next === automaticLight ? null : next);
+  }, [automaticLight, lightPreset]);
 
   const handleOpenTokenModal = useCallback(() => {
     setShowStyleMenu(false);
@@ -4898,6 +4910,22 @@ export const MapExplorer: React.FC<MapExplorerProps> = React.memo(({
           <View style={styles.bootCenter}>
             <ActivityIndicator size="small" color={COLORS.accent} />
           </View>
+        )}
+
+        {tokenLoaded && showMapLoader && (
+          <Animated.View
+            pointerEvents="none"
+            style={[styles.mapLoadingOverlay, { opacity: mapLoaderOpacity }]}
+          >
+            <View style={styles.mapLoadingCard}>
+              <ActivityIndicator size="small" color={COLORS.accent} />
+              <Text style={styles.mapLoadingTitle}>
+                {selectedLanguage === 'vi'
+                  ? 'Đang tải bản đồ & di sản…'
+                  : 'Loading map & heritage pins…'}
+              </Text>
+            </View>
+          </Animated.View>
         )}
       </View>
 
@@ -5869,6 +5897,34 @@ const styles = StyleSheet.create({
     flex: 1,
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  mapLoadingOverlay: {
+    position: 'absolute',
+    top: 0,
+    right: 0,
+    bottom: 0,
+    left: 0,
+    zIndex: 8,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: 'rgba(250, 249, 245, 0.82)',
+  },
+  mapLoadingCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    paddingHorizontal: 18,
+    paddingVertical: 12,
+    borderRadius: RADII.pill,
+    backgroundColor: 'rgba(255, 255, 255, 0.96)',
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    ...SHADOWS.floating,
+  },
+  mapLoadingTitle: {
+    fontSize: 13,
+    fontWeight: '600',
+    color: COLORS.ink,
   },
   topLeftPlaceWrap: {
     position: 'absolute',

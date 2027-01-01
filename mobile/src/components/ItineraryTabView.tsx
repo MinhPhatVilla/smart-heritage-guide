@@ -1,7 +1,8 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Image,
+  Modal,
   ScrollView,
   StyleSheet,
   Switch,
@@ -92,6 +93,12 @@ import {
   updateSavedItineraryRecord,
 } from '../services/savedItineraryService';
 import { WeatherSnapshot } from '../services/weatherService';
+import { useDemoReview } from '../hooks/useDemoReview';
+import { DemoReviewCard } from './DemoReviewCard';
+import {
+  subscribeDemoState,
+  pushPhoneItinerarySnapshot,
+} from '../services/demoSimService';
 import {
   MonthCalendarModal,
   WheelTimePickerModal,
@@ -264,6 +271,21 @@ export const ItineraryTabView: React.FC<ItineraryTabViewProps> = ({
     ItineraryWeather[]
   >([]);
   const [activeDayIndex, setActiveDayIndex] = useState<number>(1);
+  const demoTripId = activePlan ? activeRecordId || activePlan.itineraryId : undefined;
+  const demo = useDemoReview(demoTripId);
+  const [finishing, setFinishing] = useState<ItineraryTimelineItem | null>(null);
+  const [swapPickerTarget, setSwapPickerTarget] = useState<
+    | { mode: 'replace'; item: ItineraryTimelineItem }
+    | { mode: 'insert' }
+    | null
+  >(null);
+  const [swapPickerQuery, setSwapPickerQuery] = useState<string>('');
+  const displayPlan = demo.review?.plan ?? activePlan;
+  useEffect(() => {
+    if (demo.review?.applied) setActiveDayIndex(demo.review.day);
+    setFinishing(null);
+    setSwapPickerTarget(null);
+  }, [demo.review?.token, demoTripId]);
   const [completedSiteIds, setCompletedSiteIds] = useState<string[]>([]);
   const [lockedSiteIds, setLockedSiteIds] = useState<string[]>([]);
   const [droppedSiteIds, setDroppedSiteIds] = useState<string[]>([]);
@@ -1101,12 +1123,23 @@ export const ItineraryTabView: React.FC<ItineraryTabViewProps> = ({
     trafficFactor?: number;
     includeFloodHazards?: boolean;
     nextDropped?: string[];
+    nextLocked?: string[];
+    forceAddSiteIds?: string[];
     autoApply?: boolean;
+    timeOffsetMinutes?: number;
+    simulatedTimeHhmm?: string;
+    simulateCompletedCount?: number;
+    precipitationProb?: number;
+    windKmh?: number;
+    feelsLikeC?: number;
+    previousSeverity?: 'normal' | 'warning' | 'critical';
+    notifyToast?: string;
   }) => {
     if (!activePlan) return;
     setIsReplanning(true);
     try {
       const drop = override.nextDropped ?? droppedSiteIds;
+      const locked = override.nextLocked ?? lockedSiteIds;
       const dayObj =
         activePlan.days.find((d) => d.dayIndex === activeDayIndex) ||
         activePlan.days[0];
@@ -1173,15 +1206,42 @@ export const ItineraryTabView: React.FC<ItineraryTabViewProps> = ({
           })
         : activeHazards;
 
-      const lastDone = [...daySiteItems]
-        .reverse()
-        .find((it) => it.siteId && verifiedVisitedSet.has(it.siteId));
+      const effectiveCompletedIds =
+        typeof override.simulateCompletedCount === 'number'
+          ? daySiteItems
+              .slice(0, override.simulateCompletedCount)
+              .map((it) => it.siteId)
+              .filter((id): id is string => Boolean(id))
+          : completedSiteIds;
+      const effectiveCompletedSet = new Set(effectiveCompletedIds);
+      const lastDone =
+        typeof override.simulateCompletedCount === 'number' &&
+        override.simulateCompletedCount > 0
+          ? daySiteItems[
+              Math.min(
+                daySiteItems.length - 1,
+                override.simulateCompletedCount - 1
+              )
+            ]
+          : [...daySiteItems]
+              .reverse()
+              .find((it) => it.siteId && verifiedVisitedSet.has(it.siteId));
       const nowDate = new Date();
-      const realNowHhmm = formatMinutesToHhmm(
-        nowDate.getHours() * 60 + nowDate.getMinutes()
-      );
       const plannedAnchorHhmm =
         lastDone?.departureTime || daySiteItems[0]?.arrivalTime || dayStartTime;
+      const realNowMin = nowDate.getHours() * 60 + nowDate.getMinutes();
+      const simulatedCurrentMin = override.simulatedTimeHhmm
+        ? parseHhmmToMinutes(override.simulatedTimeHhmm)
+        : typeof override.timeOffsetMinutes === 'number'
+          ? Math.max(
+              0,
+              Math.min(
+                23 * 60 + 55,
+                parseHhmmToMinutes(plannedAnchorHhmm) + override.timeOffsetMinutes
+              )
+            )
+          : realNowMin;
+      const realNowHhmm = formatMinutesToHhmm(simulatedCurrentMin);
       const { result } = await requestItineraryReplan(
         {
           itineraryId: activePlan.itineraryId,
@@ -1196,18 +1256,36 @@ export const ItineraryTabView: React.FC<ItineraryTabViewProps> = ({
           pace: activePlan.pace,
           preferredTags: selectedTags,
           includeMeals,
-          completedSiteIds,
-          lockedSiteIds,
+          completedSiteIds: effectiveCompletedIds,
+          lockedSiteIds: locked,
           droppedSiteIds: drop,
+          forceAddSiteIds: override.forceAddSiteIds || [],
           plannedWeatherByDay,
           liveWeatherByDay: nextLiveWeather,
           precipitationProb:
-            override.liveToday === 'rain' || override.liveToday === 'storm'
-              ? 85
-              : 15,
-          windKmh: override.liveToday === 'storm' ? 52 : 14,
+            typeof override.precipitationProb === 'number'
+              ? override.precipitationProb
+              : override.liveToday === 'rain' || override.liveToday === 'storm'
+                ? 85
+                : 15,
+          windKmh:
+            typeof override.windKmh === 'number'
+              ? override.windKmh
+              : override.liveToday === 'storm'
+                ? 52
+                : 14,
+          feelsLikeC:
+            typeof override.feelsLikeC === 'number'
+              ? override.feelsLikeC
+              : undefined,
           trafficDelayFactor: override.trafficFactor || 1.0,
-          originalRemainingSiteIds: remIds,
+          previousSeverity:
+            override.previousSeverity === 'normal'
+              ? 'info'
+              : override.previousSeverity,
+          originalRemainingSiteIds: remIds.filter(
+            (id) => !effectiveCompletedSet.has(id)
+          ),
           originalIndoorRatio: origIndoor,
           language: selectedLanguage,
         },
@@ -1217,13 +1295,152 @@ export const ItineraryTabView: React.FC<ItineraryTabViewProps> = ({
 
       if (override.autoApply) {
         applyReplanPlan(result.recommendedPlan, nextLiveWeather);
+        if (override.notifyToast) {
+          setToastMsg(override.notifyToast);
+        }
       } else {
         setReplanProposal(result);
+        if (override.notifyToast && result.shouldNotifyUser) {
+          setToastMsg(override.notifyToast);
+        }
       }
     } finally {
       setIsReplanning(false);
     }
   };
+
+  // Silently sync whichever itinerary is currently open on the phone (new or saved)
+  // to `/api/v1/demo/active-itinerary` so `/demo-control` mirrors the exact same trip.
+  useEffect(() => {
+    if (!activePlan) return;
+    const dayObj =
+      activePlan.days.find((d) => d.dayIndex === activeDayIndex) ||
+      activePlan.days[0];
+    const daySiteItems = (dayObj?.timeline || []).filter(
+      (it) => it.itemType === 'site'
+    );
+    const lastDone = [...daySiteItems]
+      .reverse()
+      .find((it) => it.siteId && verifiedVisitedSet.has(it.siteId));
+    const plannedAnchor =
+      lastDone?.departureTime || daySiteItems[0]?.arrivalTime || dayStartTime;
+    const remainingIds: string[] = [];
+    const stopsPreview: Array<{
+      day: number;
+      site_id: string;
+      title: string;
+      arrival: string;
+      departure: string;
+      completed: boolean;
+    }> = [];
+    activePlan.days.forEach((d) => {
+      (d.timeline || []).forEach((it) => {
+        if (it.itemType === 'site' && it.siteId) {
+          const isDone = completedSiteIds.includes(it.siteId);
+          if (!isDone) remainingIds.push(it.siteId);
+          stopsPreview.push({
+            day: d.dayIndex,
+            site_id: it.siteId,
+            title: it.title || it.siteId,
+            arrival: it.arrivalTime || '',
+            departure: it.departureTime || '',
+            completed: isDone,
+          });
+        }
+      });
+    });
+    const publish = () => pushPhoneItinerarySnapshot({
+      itinerary_id: activeRecordId || activePlan.itineraryId,
+      days: activePlan.days,
+      title:
+        activePlan.days[0]?.themeTitle ||
+        `Lịch trình ${activePlan.numDays} ngày`,
+      zone_path: activePlan.zonePath,
+      num_days: activePlan.numDays,
+      current_day_index: activeDayIndex,
+      transport_mode: activePlan.transportMode,
+      pace: activePlan.pace,
+      day_start_time: dayStartTime,
+      day_end_time: dayEndTime,
+      budget_vnd: budgetVnd,
+      include_meals: includeMeals,
+      completed_site_ids: completedSiteIds,
+      locked_site_ids: lockedSiteIds,
+      dropped_site_ids: droppedSiteIds,
+      planned_weather_by_day: plannedWeatherByDay,
+      remaining_site_ids: remainingIds,
+      planned_anchor_time: plannedAnchor,
+      current_lat: lastDone ? lastDone.lat : userLocation[0],
+      current_lng: lastDone ? lastDone.lng : userLocation[1],
+      stops_preview: stopsPreview,
+    });
+    void publish();
+    // A dev-server reload clears its in-memory snapshot while the phone stays mounted.
+    let initial = true;
+    const unsubscribe = subscribeDemoState(state => {
+      if (!initial && !state.active && state.version === 0) void publish();
+    });
+    initial = false;
+    return unsubscribe;
+  }, [
+    activeRecordId,
+    activePlan,
+    activeDayIndex,
+    completedSiteIds,
+    lockedSiteIds,
+    droppedSiteIds,
+    plannedWeatherByDay,
+    dayStartTime,
+    dayEndTime,
+    budgetVnd,
+    includeMeals,
+    userLocation,
+    verifiedVisitedSet,
+  ]);
+
+  // Silent background listener for the laptop Demo Control Panel (`/demo-control`):
+  // Keeps the phone UI 100% clean while automatically reacting when a scenario is clicked on laptop.
+  const lastDemoVersionRef = useRef<number>(-1);
+  const triggerReplanRef = useRef(triggerReplan);
+  triggerReplanRef.current = triggerReplan;
+  useEffect(() => {
+    if (!activePlan) return;
+    return subscribeDemoState((st) => {
+      // Targeted simulations share the exact proposal shown on the laptop.
+      if (st.target_itinerary_id) {
+        setReplanProposal(null);
+        return;
+      }
+      if (lastDemoVersionRef.current === -1) {
+        lastDemoVersionRef.current = st.version;
+        if (!st.active) return;
+      } else if (st.version === lastDemoVersionRef.current) {
+        return;
+      }
+      lastDemoVersionRef.current = st.version;
+      if (!st.active) {
+        setReplanProposal(null);
+        return;
+      }
+      void triggerReplanRef.current({
+        liveToday: st.weather_condition || undefined,
+        trafficFactor: st.traffic_delay_factor || 1.0,
+        includeFloodHazards: st.inject_q1_flood,
+        timeOffsetMinutes: st.time_offset_minutes,
+        simulatedTimeHhmm: st.simulated_time_hhmm || undefined,
+        simulateCompletedCount:
+          st.simulate_completed_count !== null
+            ? st.simulate_completed_count
+            : undefined,
+        precipitationProb:
+          st.precipitation_prob !== null ? st.precipitation_prob : undefined,
+        windKmh: st.wind_kmh !== null ? st.wind_kmh : undefined,
+        feelsLikeC: st.feels_like_c !== null ? st.feels_like_c : undefined,
+        previousSeverity: st.previous_severity || undefined,
+        notifyToast: `Có biến động mới (${st.label}) — xem đề xuất điều chỉnh hành trình!`,
+      });
+    });
+  }, [activePlan?.itineraryId]);
 
   const handleCheckInStop = (item: ItineraryTimelineItem) => {
     if (!item.siteId) return;
@@ -1298,12 +1515,151 @@ export const ItineraryTabView: React.FC<ItineraryTabViewProps> = ({
     void persistProgressIfSaved({ lockedSiteIds: next });
   };
 
-  const handleDropAndSwap = (siteId: string) => {
+  const handleDropAndSwap = (siteId: string, siteTitle?: string) => {
+    if (demo.review) {
+      void demo.swapStop(siteId, null, siteTitle, undefined);
+      setSwapPickerTarget(null);
+      setSwapPickerQuery('');
+      return;
+    }
     const nextDropped = Array.from(new Set([...droppedSiteIds, siteId]));
+    const nextLocked = lockedSiteIds.filter((id) => id !== siteId);
     setDroppedSiteIds(nextDropped);
-    void persistProgressIfSaved({ droppedSiteIds: nextDropped });
-    void triggerReplan({ nextDropped, autoApply: true });
+    setLockedSiteIds(nextLocked);
+    void persistProgressIfSaved({
+      droppedSiteIds: nextDropped,
+      lockedSiteIds: nextLocked,
+    });
+    setSwapPickerTarget(null);
+    setSwapPickerQuery('');
+    void triggerReplan({
+      nextDropped,
+      nextLocked,
+      autoApply: true,
+      notifyToast: `Đã bỏ "${siteTitle || 'điểm cũ'}" và để AI chọn điểm thay thế tối ưu.`,
+    });
   };
+
+  const handleReplaceWithSite = (
+    oldItem: ItineraryTimelineItem | null,
+    newSite: HeritageSite
+  ) => {
+    const oldSiteId = oldItem?.siteId || null;
+    const newName = newSite.translations?.vi?.name || newSite.id;
+    if (demo.review) {
+      void demo.swapStop(
+        oldSiteId,
+        newSite.id,
+        oldItem?.title || undefined,
+        newName
+      );
+      setSwapPickerTarget(null);
+      setSwapPickerQuery('');
+      return;
+    }
+    const nextDropped = oldSiteId
+      ? Array.from(
+          new Set(
+            droppedSiteIds
+              .filter((id) => id !== newSite.id)
+              .concat(oldSiteId)
+          )
+        )
+      : droppedSiteIds.filter((id) => id !== newSite.id);
+    const nextLocked = Array.from(
+      new Set(
+        lockedSiteIds
+          .filter((id) => id !== oldSiteId)
+          .concat(newSite.id)
+      )
+    );
+    setDroppedSiteIds(nextDropped);
+    setLockedSiteIds(nextLocked);
+    void persistProgressIfSaved({
+      droppedSiteIds: nextDropped,
+      lockedSiteIds: nextLocked,
+    });
+    setSwapPickerTarget(null);
+    setSwapPickerQuery('');
+    void triggerReplan({
+      nextDropped,
+      nextLocked,
+      forceAddSiteIds: [newSite.id],
+      autoApply: true,
+      notifyToast: oldSiteId
+        ? `Đã đổi sang "${newName}" & tự cập nhật lại giờ các điểm còn lại.`
+        : `Đã chèn thêm "${newName}" & tự cập nhật lại khung giờ.`,
+    });
+  };
+
+  const swapCandidateSites = useMemo(() => {
+    if (!swapPickerTarget || !displayPlan) return [];
+    const inPlanIds = new Set<string>(completedSiteIds);
+    (displayPlan.days || []).forEach((d) => {
+      (d.timeline || []).forEach((it) => {
+        if (it.itemType === 'site' && it.siteId) inPlanIds.add(it.siteId);
+      });
+    });
+    if (demo.review) {
+      demo.review.completed.forEach((id) => inPlanIds.add(id));
+    }
+    const q = normalizeVietnamese(swapPickerQuery.trim());
+    const refLat =
+      swapPickerTarget.mode === 'replace'
+        ? swapPickerTarget.item.lat
+        : userLocation[0];
+    const refLng =
+      swapPickerTarget.mode === 'replace'
+        ? swapPickerTarget.item.lng
+        : userLocation[1];
+    const activeZone = displayPlan.zonePath || 'hcm';
+
+    return allSites
+      .filter((s) => !inPlanIds.has(s.id))
+      .map((s) => {
+        const meta =
+          s.tourMeta ||
+          inferSiteTourMeta({
+            siteId: s.id,
+            nameVi: s.translations.vi.name,
+            category: s.category,
+            city: s.city,
+            district: s.district,
+            lat: s.lat,
+            lng: s.lng,
+            openingHours: s.translations.vi.openingHours,
+            ticketPrice: s.ticketPrice,
+          });
+        const distM = Math.round(
+          calculateDistanceMeters(refLat, refLng, s.lat, s.lng)
+        );
+        const sameZone = zonePathMatches(meta.zonePath, activeZone);
+        return { site: s, meta, distM, sameZone };
+      })
+      .filter(({ site, meta }) => {
+        if (!q) return true;
+        const hay = normalizeVietnamese(
+          `${site.translations.vi.name} ${site.translations.en?.name || ''} ${site.district || ''} ${meta.zoneLabelVi || ''}`
+        );
+        return hay.includes(q);
+      })
+      .sort((a, b) => {
+        if (a.sameZone !== b.sameZone) return a.sameZone ? -1 : 1;
+        if (a.distM !== b.distM && Math.abs(a.distM - b.distM) > 1500) {
+          return a.distM - b.distM;
+        }
+        return (b.site.rating || 0) - (a.site.rating || 0);
+      })
+      .slice(0, 35);
+  }, [
+    swapPickerTarget,
+    displayPlan,
+    completedSiteIds,
+    demo.review,
+    swapPickerQuery,
+    allSites,
+    userLocation,
+  ]);
 
   const handleNavigateStop = (item: ItineraryTimelineItem) => {
     if (!item.siteId) return;
@@ -1325,9 +1681,9 @@ export const ItineraryTabView: React.FC<ItineraryTabViewProps> = ({
   };
 
   const currentDay = useMemo(() => {
-    const days = Array.isArray(activePlan?.days) ? activePlan.days : [];
+    const days = Array.isArray(displayPlan?.days) ? displayPlan.days : [];
     return days.find((d) => d.dayIndex === activeDayIndex) || days[0] || null;
-  }, [activePlan, activeDayIndex]);
+  }, [displayPlan, activeDayIndex]);
 
   const filteredSavedList = useMemo(() => {
     if (savedFilter === 'completed') {
@@ -1347,11 +1703,12 @@ export const ItineraryTabView: React.FC<ItineraryTabViewProps> = ({
   // =========================================================================
   // VIEW B: ACTIVE PLAN DETAIL (Saved / AI Suggestion / Newly Generated)
   // =========================================================================
-  if (activePlan) {
+  if (activePlan && displayPlan) {
     const isCompletedTrip = activeStatus === 'completed';
-    const planDays = Array.isArray(activePlan.days) ? activePlan.days : [];
-    const planWarnings = Array.isArray(activePlan.warnings)
-      ? activePlan.warnings
+    const simulating = !!demo.review;
+    const planDays = Array.isArray(displayPlan.days) ? displayPlan.days : [];
+    const planWarnings = Array.isArray(displayPlan.warnings)
+      ? displayPlan.warnings
       : [];
     const planSiteIds = Array.from(
       new Set(
@@ -1365,7 +1722,7 @@ export const ItineraryTabView: React.FC<ItineraryTabViewProps> = ({
       ? planSiteIds.length
       : planSiteIds.filter((id) => verifiedVisitedSet.has(id)).length;
     const missingPhotoCount = Math.max(0, planSiteIds.length - verifiedStopsCount);
-    const totalStopsAll = planSiteIds.length || activePlan.summary?.totalSites || 0;
+    const totalStopsAll = planSiteIds.length || displayPlan.summary?.totalSites || 0;
     return (
       <View style={styles.root}>
         <View style={styles.detailTopBar}>
@@ -1381,7 +1738,7 @@ export const ItineraryTabView: React.FC<ItineraryTabViewProps> = ({
           </TouchableOpacity>
 
           <View style={styles.detailTopRight}>
-            {isCompletedTrip ? (
+            {simulating ? <Text style={styles.replanBarTitle}>Đang mô phỏng</Text> : isCompletedTrip ? (
               <View style={styles.completedTopBadge}>
                 <Award size={14} color={COLORS.visited} />
                 <Text style={styles.completedTopBadgeText}>Hoàn thành</Text>
@@ -1522,25 +1879,25 @@ export const ItineraryTabView: React.FC<ItineraryTabViewProps> = ({
           <View style={styles.summaryStrip}>
             <View style={styles.metricBox}>
               <Text style={styles.metricVal}>
-                {activePlan.summary?.totalSites ?? 0}
+                {displayPlan.summary?.totalSites ?? 0}
               </Text>
               <Text style={styles.metricLbl}>Di tích</Text>
             </View>
             <View style={styles.metricBox}>
               <Text style={styles.metricVal}>
-                {activePlan.summary?.totalMeals ?? 0}
+                {displayPlan.summary?.totalMeals ?? 0}
               </Text>
               <Text style={styles.metricLbl}>Bữa ăn</Text>
             </View>
             <View style={styles.metricBox}>
               <Text style={styles.metricVal}>
-                {activePlan.summary?.totalDistanceKm ?? 0}km
+                {displayPlan.summary?.totalDistanceKm ?? 0}km
               </Text>
               <Text style={styles.metricLbl}>Quãng đường</Text>
             </View>
             <View style={styles.metricBox}>
               <Text style={styles.metricVal}>
-                {formatVnd(activePlan.summary?.estimatedTotalVnd ?? 0)}
+                {formatVnd(displayPlan.summary?.estimatedTotalVnd ?? 0)}
               </Text>
               <Text style={styles.metricLbl}>Ước tính</Text>
             </View>
@@ -1598,7 +1955,149 @@ export const ItineraryTabView: React.FC<ItineraryTabViewProps> = ({
             })}
           </ScrollView>
 
-          {!isCompletedTrip && (
+          {demo.error ? (
+            <TouchableOpacity style={styles.replanBar} onPress={demo.retry}>
+              <Text style={styles.replanBarTitle}>{demo.error} Đồng bộ lại</Text>
+            </TouchableOpacity>
+          ) : demo.loading ? (
+            <ActivityIndicator color={COLORS.accentDeep} />
+          ) : demo.review ? (
+            <DemoReviewCard key={demo.review.version} review={demo.review}
+              apply={strategy => void demo.submit(strategy)} />
+          ) : null}
+          {finishing && (
+            <WheelTimePickerModal visible title={'Giờ rời điểm · Dự kiến ' + finishing.departureTime}
+              valueHhmm={finishing.departureTime}
+              arrivalTime={finishing.arrivalTime}
+              onClose={() => setFinishing(null)}
+              onConfirm={time => {
+                if (finishing.siteId) void demo.submit(null, finishing.siteId, time);
+                setFinishing(null);
+              }} />
+          )}
+
+          <Modal
+            visible={Boolean(swapPickerTarget)}
+            transparent
+            animationType="slide"
+            onRequestClose={() => setSwapPickerTarget(null)}
+          >
+            <View style={styles.swapModalBackdrop}>
+              <View style={styles.swapModalSheet}>
+                <View style={styles.swapModalHeader}>
+                  <View style={{ flex: 1 }}>
+                    <Text style={styles.swapModalTitle}>
+                      {swapPickerTarget?.mode === 'replace'
+                        ? `Đổi điểm: ${swapPickerTarget.item.title}`
+                        : 'Chèn thêm điểm đến giữa hành trình'}
+                    </Text>
+                    <Text style={styles.swapModalSub}>
+                      Thuật toán giữ nguyên các điểm đã đi và tự tính lại khung giờ mở cửa &amp; đường đi.
+                    </Text>
+                  </View>
+                  <TouchableOpacity
+                    onPress={() => setSwapPickerTarget(null)}
+                    style={styles.swapModalCloseBtn}
+                  >
+                    <X size={18} color={COLORS.inkSecondary} />
+                  </TouchableOpacity>
+                </View>
+
+                {swapPickerTarget?.mode === 'replace' &&
+                  swapPickerTarget.item.siteId && (
+                    <TouchableOpacity
+                      activeOpacity={0.85}
+                      onPress={() =>
+                        handleDropAndSwap(
+                          swapPickerTarget.item.siteId!,
+                          swapPickerTarget.item.title
+                        )
+                      }
+                      style={styles.swapAutoAiBtn}
+                    >
+                      <Sparkles size={15} color={COLORS.white} />
+                      <Text style={styles.swapAutoAiBtnText}>
+                        Để AI tự chọn điểm thay thế tối ưu nhất
+                      </Text>
+                    </TouchableOpacity>
+                  )}
+
+                <View style={styles.swapSearchRow}>
+                  <Search size={14} color={COLORS.inkMuted} />
+                  <TextInput
+                    value={swapPickerQuery}
+                    onChangeText={setSwapPickerQuery}
+                    placeholder="Tìm tên di tích hoặc quận muốn đổi sang..."
+                    placeholderTextColor={COLORS.inkMuted}
+                    style={styles.swapSearchInput}
+                  />
+                  {swapPickerQuery.length > 0 && (
+                    <TouchableOpacity onPress={() => setSwapPickerQuery('')}>
+                      <X size={14} color={COLORS.inkMuted} />
+                    </TouchableOpacity>
+                  )}
+                </View>
+
+                <ScrollView
+                  style={styles.swapCandidateList}
+                  showsVerticalScrollIndicator={false}
+                >
+                  {swapCandidateSites.length === 0 ? (
+                    <Text style={styles.swapEmptyText}>
+                      Không tìm thấy điểm phù hợp ngoài các điểm đã có trong lịch.
+                    </Text>
+                  ) : (
+                    swapCandidateSites.map(({ site, meta, distM, sameZone }) => {
+                      const spaceLabel =
+                        meta.spaceType === 'indoor'
+                          ? 'Trong nhà'
+                          : meta.spaceType === 'semi_indoor'
+                            ? 'Bán trong nhà'
+                            : 'Ngoài trời';
+                      return (
+                        <TouchableOpacity
+                          key={site.id}
+                          activeOpacity={0.82}
+                          onPress={() =>
+                            handleReplaceWithSite(
+                              swapPickerTarget?.mode === 'replace'
+                                ? swapPickerTarget.item
+                                : null,
+                              site
+                            )
+                          }
+                          style={styles.swapCandidateRow}
+                        >
+                          <View style={{ flex: 1, gap: 2 }}>
+                            <Text
+                              style={styles.swapCandidateTitle}
+                              numberOfLines={1}
+                            >
+                              {site.translations?.vi?.name || site.id}
+                            </Text>
+                            <Text
+                              style={styles.swapCandidateMeta}
+                              numberOfLines={1}
+                            >
+                              {spaceLabel} · {site.rating.toFixed(1)}★ ·{' '}
+                              {distM >= 1000
+                                ? `${(distM / 1000).toFixed(1)} km`
+                                : `${distM} m`}
+                              {sameZone ? '' : ` · ${meta.zoneLabelVi}`}
+                            </Text>
+                          </View>
+                          <View style={styles.swapPickBadge}>
+                            <Text style={styles.swapPickBadgeText}>Chọn</Text>
+                          </View>
+                        </TouchableOpacity>
+                      );
+                    })
+                  )}
+                </ScrollView>
+              </View>
+            </View>
+          </Modal>
+          {!simulating && !isCompletedTrip && (
             <View style={styles.replanBar}>
               <View style={styles.replanBarHeader}>
                 <ShieldAlert size={14} color={COLORS.accentDeep} />
@@ -1652,7 +2151,7 @@ export const ItineraryTabView: React.FC<ItineraryTabViewProps> = ({
             </View>
           )}
 
-          {replanProposal && (
+          {!simulating && replanProposal && (
             <View
               style={[
                 styles.proposalCard,
@@ -1719,7 +2218,7 @@ export const ItineraryTabView: React.FC<ItineraryTabViewProps> = ({
             <View style={{ gap: 10 }}>
               <View style={styles.dayThemeHeaderRow}>
                 <Text style={styles.dayThemeTitle}>{currentDay.themeTitle}</Text>
-                {!isCompletedTrip && (currentDay.timeline?.length || 0) > 1 && (
+                {!simulating && !isCompletedTrip && (currentDay.timeline?.length || 0) > 1 && (
                   <Text style={styles.reorderHintText}>↑↓ Đảo thứ tự</Text>
                 )}
               </View>
@@ -1727,7 +2226,7 @@ export const ItineraryTabView: React.FC<ItineraryTabViewProps> = ({
                 const isMeal = item.itemType === 'meal';
                 const isDone = Boolean(
                   item.siteId &&
-                    (isCompletedTrip || verifiedVisitedSet.has(item.siteId))
+                    (simulating ? demo.review?.completed.includes(item.siteId) : isCompletedTrip || verifiedVisitedSet.has(item.siteId))
                 );
                 const isLocked = Boolean(
                   item.siteId && lockedSiteIds.includes(item.siteId)
@@ -1781,7 +2280,7 @@ export const ItineraryTabView: React.FC<ItineraryTabViewProps> = ({
                                     : 'Ngoài trời'}{' '}
                               · {formatVnd(item.estimatedCostVnd)}
                             </Text>
-                            {!isCompletedTrip && dayArr.length > 1 && (
+                            {!simulating && !isCompletedTrip && dayArr.length > 1 && (
                               <View style={styles.reorderControls}>
                                 <TouchableOpacity
                                   activeOpacity={0.75}
@@ -1858,7 +2357,33 @@ export const ItineraryTabView: React.FC<ItineraryTabViewProps> = ({
                       </Text>
                     ))}
 
-                    {!isMeal && item.siteId && (
+                    {(simulating || (__DEV__ && !isCompletedTrip && !isDone)) && !isMeal && item.siteId && (
+                      <View style={styles.itemActionsRow}>
+                        {isDone ? <Text style={styles.replanBarTitle}>Đã đi · Rời lúc {item.departureTime}</Text> : (
+                          <>
+                            <TouchableOpacity style={styles.itemActionBtn} disabled={demo.loading || !!demo.error}
+                              onPress={() => setFinishing(item)}>
+                              <Clock size={14} color={COLORS.accentDeep} />
+                              <Text style={styles.itemActionText}>Mô phỏng · Chọn giờ hoàn thành</Text>
+                            </TouchableOpacity>
+                            {simulating && (
+                              <TouchableOpacity
+                                style={styles.itemActionBtn}
+                                disabled={demo.loading || !!demo.error}
+                                onPress={() => {
+                                  setSwapPickerQuery('');
+                                  setSwapPickerTarget({ mode: 'replace', item });
+                                }}
+                              >
+                                <RefreshCw size={12} color={COLORS.accentDeep} />
+                                <Text style={styles.itemActionText}>Đổi điểm</Text>
+                              </TouchableOpacity>
+                            )}
+                          </>
+                        )}
+                      </View>
+                    )}
+                    {!simulating && !isMeal && item.siteId && (
                       <View style={styles.itemActionsRow}>
                         <TouchableOpacity
                           onPress={() => handleCheckInStop(item)}
@@ -1906,11 +2431,14 @@ export const ItineraryTabView: React.FC<ItineraryTabViewProps> = ({
                         )}
                         {!isDone && !isCompletedTrip && (
                           <TouchableOpacity
-                            onPress={() => handleDropAndSwap(item.siteId!)}
+                            onPress={() => {
+                              setSwapPickerQuery('');
+                              setSwapPickerTarget({ mode: 'replace', item });
+                            }}
                             style={styles.itemActionBtn}
                           >
-                            <RefreshCw size={12} color={COLORS.inkSecondary} />
-                            <Text style={styles.itemActionText}>Đổi</Text>
+                            <RefreshCw size={12} color={COLORS.accentDeep} />
+                            <Text style={styles.itemActionText}>Đổi điểm</Text>
                           </TouchableOpacity>
                         )}
                         <TouchableOpacity
@@ -1926,8 +2454,25 @@ export const ItineraryTabView: React.FC<ItineraryTabViewProps> = ({
                 );
               })}
 
-              {/* Explicit Complete Journey CTA (Locked until 100% stops have photo proof) */}
               {!isCompletedTrip && (
+                <TouchableOpacity
+                  activeOpacity={0.85}
+                  disabled={isReplanning || (simulating && (demo.loading || !!demo.error))}
+                  onPress={() => {
+                    setSwapPickerQuery('');
+                    setSwapPickerTarget({ mode: 'insert' });
+                  }}
+                  style={styles.midTripInsertBtn}
+                >
+                  <Plus size={15} color={COLORS.accentDeep} />
+                  <Text style={styles.midTripInsertBtnText}>
+                    Chèn thêm 1 điểm đến giữa hành trình
+                  </Text>
+                </TouchableOpacity>
+              )}
+
+              {/* Explicit Complete Journey CTA (Locked until 100% stops have photo proof) */}
+              {!simulating && !isCompletedTrip && (
                 <TouchableOpacity
                   activeOpacity={0.86}
                   onPress={() => void handleMarkJourneyCompleted()}
@@ -4596,6 +5141,138 @@ const styles = StyleSheet.create({
     fontSize: 11.5,
     fontWeight: '700',
     color: COLORS.white,
+  },
+  midTripInsertBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    paddingVertical: 11,
+    paddingHorizontal: 14,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderStyle: 'dashed',
+    borderColor: COLORS.accentDeep,
+    backgroundColor: COLORS.accentSoft,
+  },
+  midTripInsertBtnText: {
+    fontFamily: ADMIN_SANS_FONT,
+    fontSize: 13,
+    fontWeight: '700',
+    color: COLORS.accentDeep,
+  },
+  swapModalBackdrop: {
+    flex: 1,
+    backgroundColor: 'rgba(15, 23, 42, 0.48)',
+    justifyContent: 'flex-end',
+  },
+  swapModalSheet: {
+    maxHeight: '82%',
+    backgroundColor: COLORS.surface,
+    borderTopLeftRadius: 20,
+    borderTopRightRadius: 20,
+    paddingHorizontal: 16,
+    paddingTop: 16,
+    paddingBottom: 22,
+    gap: 10,
+  },
+  swapModalHeader: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 10,
+  },
+  swapModalTitle: {
+    fontFamily: ADMIN_SANS_FONT,
+    fontSize: 15.5,
+    fontWeight: '700',
+    color: COLORS.ink,
+  },
+  swapModalSub: {
+    fontFamily: ADMIN_SANS_FONT,
+    fontSize: 12,
+    lineHeight: 17,
+    color: COLORS.inkSecondary,
+    marginTop: 2,
+  },
+  swapModalCloseBtn: {
+    padding: 4,
+  },
+  swapAutoAiBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 7,
+    backgroundColor: COLORS.accentDeep,
+    paddingVertical: 11,
+    paddingHorizontal: 14,
+    borderRadius: 11,
+  },
+  swapAutoAiBtnText: {
+    fontFamily: ADMIN_SANS_FONT,
+    fontSize: 13,
+    fontWeight: '700',
+    color: COLORS.white,
+  },
+  swapSearchRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    paddingHorizontal: 11,
+    paddingVertical: 8,
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    backgroundColor: COLORS.surfaceMuted,
+  },
+  swapSearchInput: {
+    flex: 1,
+    fontFamily: ADMIN_SANS_FONT,
+    fontSize: 13,
+    color: COLORS.ink,
+    padding: 0,
+  },
+  swapCandidateList: {
+    maxHeight: 340,
+  },
+  swapEmptyText: {
+    fontFamily: ADMIN_SANS_FONT,
+    fontSize: 13,
+    color: COLORS.inkMuted,
+    textAlign: 'center',
+    paddingVertical: 20,
+  },
+  swapCandidateRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    paddingVertical: 10,
+    borderBottomWidth: 1,
+    borderBottomColor: COLORS.border,
+  },
+  swapCandidateTitle: {
+    fontFamily: ADMIN_SANS_FONT,
+    fontSize: 13.5,
+    fontWeight: '600',
+    color: COLORS.ink,
+  },
+  swapCandidateMeta: {
+    fontFamily: ADMIN_SANS_FONT,
+    fontSize: 12,
+    color: COLORS.inkSecondary,
+  },
+  swapPickBadge: {
+    paddingHorizontal: 11,
+    paddingVertical: 6,
+    borderRadius: 8,
+    backgroundColor: COLORS.accentSoft,
+    borderWidth: 1,
+    borderColor: COLORS.accentDeep,
+  },
+  swapPickBadgeText: {
+    fontFamily: ADMIN_SANS_FONT,
+    fontSize: 12,
+    fontWeight: '700',
+    color: COLORS.accentDeep,
   },
 });
 

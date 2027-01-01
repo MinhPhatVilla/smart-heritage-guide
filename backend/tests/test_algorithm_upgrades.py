@@ -277,3 +277,117 @@ def test_strict_opening_hours_and_zero_overlap_with_meals():
             assert (480 <= arr < dep <= 690) or (780 <= arr < dep <= 990)
         elif it["site_id"] == "afternoon-ok":
             assert 480 <= arr < dep <= 1020
+
+
+def test_restaurant_open_hours_hard_feasibility():
+    from app.services.itinerary_planner import _is_restaurant_open_for_meal
+
+    assert _is_restaurant_open_for_meal("06:30 – 13:30", 690, 55) is True   # 11:30 - 12:25 fits
+    assert _is_restaurant_open_for_meal("06:30 – 13:30", 785, 55) is False  # 13:05 - 14:00 exceeds 13:30
+    assert _is_restaurant_open_for_meal("18:00 - 02:00", 1320, 60) is True  # overnight 22:00 - 23:00 fits
+    assert _is_restaurant_open_for_meal("07:00-11:00, 16:00-21:00", 720, 55) is False  # closed at noon
+    assert _is_restaurant_open_for_meal("07:00-11:00, 16:00-21:00", 1080, 60) is True  # 18:00 - 19:00 fits
+
+
+def test_remaining_midtrip_budget_subtracts_completed_stops():
+    from app.services.itinerary_planner import _compute_remaining_midtrip_budget
+
+    sites = [
+        _mock_site("s-paid-1", "Bảo tàng A", 10.777, 106.695, category="museum"),
+        _mock_site("s-paid-2", "Dinh B", 10.779, 106.697, category="monument"),
+    ]
+    sites[0].ticket_price = "65.000đ"
+    sites[1].ticket_price = "40.000đ"
+
+    rem_none = _compute_remaining_midtrip_budget(500_000, sites, set(), 540, True, 1)
+    assert rem_none == 500_000
+
+    rem_after = _compute_remaining_midtrip_budget(500_000, sites, {"s-paid-1"}, 840, True, 1)
+    assert rem_after is not None
+    assert rem_after < 500_000 - 65_000  # ticket + passed breakfast & lunch subtracted
+
+
+def test_replan_walking_in_rain_proposes_car_upgrade_and_pareto_prunes_dominated():
+    from app.services.itinerary_planner import _filter_pareto_alternatives
+
+    sites = [
+        _mock_site("s-1", "Bảo tàng A", 10.777, 106.695, category="museum"),
+        _mock_site("s-2", "Bảo tàng B", 10.785, 106.705, category="museum"),
+        _mock_site("s-3", "Chùa C", 10.768, 106.688, category="temple"),
+        _mock_site("s-4", "Dinh D", 10.773, 106.698, category="monument"),
+    ]
+    replan = replan_multi_day_itinerary(
+        sites,
+        [],
+        itinerary_id="walk-rain-car",
+        zone_path="hcm.core",
+        num_days=1,
+        current_day_index=1,
+        current_time="10:30",
+        planned_current_time="10:00",
+        current_lat=10.777,
+        current_lng=106.695,
+        transport_mode="walking",
+        pace="balanced",
+        day_start_time="08:00",
+        day_end_time="18:00",
+        budget_vnd=400_000,
+        include_meals=False,
+        completed_site_ids=["s-1"],
+        planned_weather_by_day=["clear"],
+        live_weather_by_day=["rain"],
+        precipitation_prob=85,
+        original_remaining_site_ids=["s-2", "s-3", "s-4"],
+    )
+    strat_ids = [a["strategy_id"] for a in replan["alternatives"]]
+    assert "upgrade_transport_to_car" in strat_ids
+
+    # Pareto dominance unit check
+    rec = {
+        "summary": {"total_sites": 3, "estimated_total_vnd": 100_000},
+        "days": [{"total_travel_minutes": 25, "timeline": [{"item_type": "site", "site_id": "s-2"}]}],
+    }
+    dominated_alt = {
+        "strategy_id": "visit_compression",
+        "label": "Dominated",
+        "plan": {
+            "summary": {"total_sites": 2, "estimated_total_vnd": 120_000},
+            "days": [{"total_travel_minutes": 35, "timeline": [{"item_type": "site", "site_id": "s-3"}]}],
+        },
+    }
+    distinct_alt = {
+        "strategy_id": "upgrade_transport_to_car",
+        "label": "Car",
+        "plan": {
+            "summary": {"total_sites": 3, "estimated_total_vnd": 100_000},
+            "days": [{"total_travel_minutes": 12, "timeline": [{"item_type": "site", "site_id": "s-2"}]}],
+        },
+    }
+    filtered = _filter_pareto_alternatives(rec, [dominated_alt, distinct_alt])
+    assert [a["strategy_id"] for a in filtered] == ["upgrade_transport_to_car"]
+
+    # Extreme heat (>= 37°C) on a walking trip MUST also propose air-conditioned car upgrade!
+    heat_replan = replan_multi_day_itinerary(
+        sites,
+        [],
+        itinerary_id="walk-extreme-heat",
+        zone_path="hcm.core",
+        num_days=1,
+        current_day_index=1,
+        current_time="10:00",
+        planned_current_time="10:00",
+        current_lat=10.777,
+        current_lng=106.695,
+        transport_mode="walking",
+        pace="balanced",
+        day_start_time="08:00",
+        day_end_time="18:00",
+        include_meals=False,
+        completed_site_ids=["s-1"],
+        planned_weather_by_day=["clear"],
+        live_weather_by_day=["extreme_heat"],
+        feels_like_c=39.0,
+        original_remaining_site_ids=["s-2", "s-3", "s-4"],
+    )
+    heat_strats = [a["strategy_id"] for a in heat_replan["alternatives"]]
+    assert "upgrade_transport_to_car" in heat_strats

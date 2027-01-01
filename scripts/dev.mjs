@@ -3,6 +3,9 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { setTimeout as delay } from 'node:timers/promises';
+import { serializeReload, watchProject } from './dev-watch.mjs';
+import { prepareOllama, readDevSettings } from './ollama.mjs';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -84,15 +87,20 @@ function prefixStream(stream, tag, color, target) {
 }
 
 const children = [];
+let watcher;
 let shuttingDown = false;
 
 function killTree(child) {
-  if (!child || child.exitCode !== null || !child.pid) return;
-  if (isWin) {
-    spawn('taskkill', ['/pid', String(child.pid), '/T', '/F'], {
+  if (!child || child.exitCode !== null || child.signalCode || !child.pid) return;
+  if (child === backendChild) {
+    child.stdin.end();
+  } else if (isWin) {
+    const task = spawn('taskkill', ['/pid', String(child.pid), '/T', '/F'], {
       stdio: 'ignore',
       windowsHide: true,
     });
+    task.on('error', () => child.kill());
+    task.on('exit', code => { if (code) child.kill(); });
   } else {
     try {
       child.kill('SIGTERM');
@@ -105,96 +113,139 @@ function killTree(child) {
 async function shutdown(exitCode = 0) {
   if (shuttingDown) return;
   shuttingDown = true;
+  watcher?.close();
   console.log(`\n${COLORS.yellow}Đang dừng toàn bộ tiến trình Smart Heritage Guide...${COLORS.reset}`);
   for (const child of children) {
     killTree(child);
   }
-  await new Promise(resolve => setTimeout(resolve, 400));
+  await Promise.race([
+    Promise.all(children.filter(c => c.pid && c.exitCode === null && !c.signalCode)
+      .map(c => new Promise(resolve => c.once('exit', resolve)))),
+    new Promise(resolve => setTimeout(resolve, 7000)),
+  ]);
   process.exit(exitCode);
 }
 
 process.on('SIGINT', () => shutdown(0));
 process.on('SIGTERM', () => shutdown(0));
 
-if (args.has('--ai')) {
-  try {
-    const { prepareOllama } = await import('./ollama.mjs');
-    process.env.OLLAMA_CHAT_MODEL = await prepareOllama(resolveBackendPython(), backendDir, children);
-    process.env.OLLAMA_ENABLED = 'true';
-  } catch (error) {
-    console.error('[AI] ' + error.message);
-    await shutdown(1);
-  }
-}
 
 const lanIp = detectLanIp();
 
 console.log(`${COLORS.dim}======================================================${COLORS.reset}`);
 console.log(`  Smart Heritage Guide — Dev Launcher`);
-if (runMobile) {
-  console.log(`  Expo Go (QR): ${COLORS.green}exp://${lanIp ?? 'localhost'}:8081${COLORS.reset}`);
-  console.log(`  Mobile Web  : ${COLORS.green}http://localhost:8081${COLORS.reset}  (bấm phím 'w' để mở Web)`);
-}
-if (runBackend) {
-  console.log(`  Backend API : ${COLORS.cyan}http://${lanIp ?? 'localhost'}:8000/docs${COLORS.reset}`);
-}
+console.log('  Đang khởi động. Đường dẫn sẽ hiện khi từng dịch vụ sẵn sàng.');
 console.log(`  Nhấn Ctrl + C để tắt cùng lúc cả Backend & Mobile.`);
 console.log(`${COLORS.dim}======================================================${COLORS.reset}\n`);
 
-if (runBackend) {
-  const pythonBin = resolveBackendPython();
-  const backendChild = spawn(
+const pythonBin = resolveBackendPython();
+const withAI = args.has('--ai');
+let backendChild, mobileChild, settings, preparedModel;
+
+async function announceReady(child, url, message) {
+  while (!shuttingDown && !child.restarting && child.pid && child.exitCode === null && !child.signalCode) {
+    try {
+      const res = await fetch(url, { signal: AbortSignal.timeout(2000) });
+      await res.body?.cancel();
+      if (res.ok && !shuttingDown && !child.restarting && child.exitCode === null) {
+        console.log(message);
+        return;
+      }
+    } catch {
+      // The port is not listening yet.
+    }
+    await delay(600);
+  }
+}
+
+async function stopService(child) {
+  if (!child) return;
+  if (child.exitCode === null && !child.signalCode && child.pid) {
+    const exited = new Promise(resolve => child.once('exit', resolve));
+    killTree(child);
+    await exited;
+  }
+  const index = children.indexOf(child);
+  if (index >= 0) children.splice(index, 1);
+}
+
+const reloadBackend = serializeReload(async (file, configChanged) => {
+  if (shuttingDown) return;
+  if (file) console.log('[backend] Đang cập nhật sau khi thay đổi ' + file);
+  if (!settings || configChanged) {
+    try {
+      const next = readDevSettings(pythonBin, backendDir);
+      watcher.setTtsDirectory(next.tts);
+      if (withAI && (next.url !== settings?.url || next.requested !== settings?.requested)) {
+        preparedModel = await prepareOllama(next, children);
+      }
+      settings = next;
+    } catch (error) {
+      settings = undefined;
+      console.error('[backend] Chưa nạp được cấu hình. Kiểm tra backend/.env rồi lưu lại.', error.message);
+      return;
+    }
+  }
+  if (shuttingDown) return;
+  if (backendChild) backendChild.restarting = true;
+  await stopService(backendChild);
+  if (shuttingDown) return;
+  // One watcher owns the backend, including model files and .env.
+  backendChild = spawn(
     pythonBin,
-    ['-m', 'uvicorn', 'app.main:app', '--reload', '--host', '0.0.0.0', '--port', '8000'],
+    ['-m', 'scripts.dev_server'],
     {
       cwd: backendDir,
-      env: process.env,
-      stdio: ['ignore', 'pipe', 'pipe'],
+      env: withAI ? { ...process.env, OLLAMA_ENABLED: 'true', OLLAMA_CHAT_MODEL: preparedModel } : process.env,
+      stdio: ['pipe', 'pipe', 'pipe'],
+      windowsHide: true,
     }
   );
   prefixStream(backendChild.stdout, 'backend', COLORS.cyan, process.stdout);
   prefixStream(backendChild.stderr, 'backend', COLORS.cyan, process.stderr);
-  backendChild.on('exit', (code) => {
-    if (!shuttingDown && code && code !== 0) {
-      console.error(`${COLORS.red}[backend] đã dừng bất ngờ với mã lỗi ${code}.${COLORS.reset}`);
+  backendChild.on('error', error => console.error('[backend]', error.message));
+  backendChild.on('exit', code => {
+    if (!shuttingDown && code && !backendChild.restarting) {
+      console.error('[backend] Đã dừng. Sửa và lưu mã để chạy lại.');
     }
   });
   children.push(backendChild);
-}
+  void announceReady(backendChild, 'http://127.0.0.1:8000/demo-control',
+    '[backend] Demo http://localhost:8000/demo-control  ·  API http://localhost:8000/docs');
+});
 
-if (runMobile) {
-  const expoArgs = openWebOnly
-    ? ['expo', 'start', '--web', '--port', '8081']
-    : ['expo', 'start', '--port', '8081'];
-
-  // Giữ nguyên TTY (stdio: 'inherit') để Expo hiển thị mã QR tương tác và phím tắt (w/a/i/r).
-  // Tự gắn IP Wi-Fi thật (tránh VMware/WSL) để điện thoại quét QR gọi được cả Metro lẫn Backend API.
-  const mobileEnv = {
-    ...process.env,
-    ...(lanIp
-      ? {
-          REACT_NATIVE_PACKAGER_HOSTNAME: lanIp,
-          EXPO_PUBLIC_API_BASE_URL: `http://${lanIp}:8000`,
-        }
-      : {}),
-  };
-
-  const mobileChild = isWin
-    ? spawn('cmd.exe', ['/c', 'npx', ...expoArgs], {
-        cwd: mobileDir,
-        env: mobileEnv,
-        stdio: 'inherit',
-      })
-    : spawn('npx', expoArgs, {
-        cwd: mobileDir,
-        env: mobileEnv,
-        stdio: 'inherit',
-      });
-
-  mobileChild.on('exit', (code) => {
-    if (!shuttingDown) {
-      shutdown(code ?? 0);
-    }
+const reloadMobile = serializeReload(async file => {
+  if (shuttingDown) return;
+  if (file) console.log('[Expo] Đang cập nhật sau khi thay đổi ' + file);
+  if (mobileChild) mobileChild.restarting = true;
+  await stopService(mobileChild);
+  if (shuttingDown) return;
+  const expoCli = path.join(mobileDir, 'node_modules', 'expo', 'bin', 'cli');
+  mobileChild = spawn(process.execPath, [
+    expoCli, 'start', ...(openWebOnly ? ['--web'] : []), '--port', '8081',
+  ], {
+    cwd: mobileDir,
+    stdio: 'inherit',
+    env: {
+      ...process.env,
+      ...(lanIp ? {
+        REACT_NATIVE_PACKAGER_HOSTNAME: lanIp,
+        EXPO_PUBLIC_API_BASE_URL: `http://${lanIp}:8000`,
+      } : {}),
+    },
+  });
+  mobileChild.on('error', error => console.error('[Expo]', error.message));
+  mobileChild.on('exit', code => {
+    if (!shuttingDown && !mobileChild.restarting) shutdown(code ?? 0);
   });
   children.push(mobileChild);
-}
+  void announceReady(mobileChild, 'http://127.0.0.1:8081/',
+    `[Expo] Web http://localhost:8081  ·  Expo Go exp://${lanIp ?? 'localhost'}:8081`);
+});
+
+watcher = watchProject({
+  backendDir, mobileDir,
+  onBackend: runBackend ? reloadBackend : null,
+  onMobile: runMobile ? reloadMobile : null,
+});
+await Promise.all([runBackend && reloadBackend(''), runMobile && reloadMobile('')]);

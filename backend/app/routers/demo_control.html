@@ -1,0 +1,1158 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>DiGo · Mô phỏng lịch trình</title>
+<style>
+:root {
+      --bg: #f4f7f5; --card: #ffffff; --ink: #122620; --muted: #566b63;
+      --accent: #166e53; --accent-soft: #e6f4ee; --border: #d9e3de;
+      --warn: #b45309; --warn-bg: #fef3c7; --danger: #b91c1c; --danger-bg: #fee2e2;
+      --ok: #15803d; --ok-bg: #dcfce7;
+    }
+*{box-sizing:border-box}
+html{scroll-padding-top:76px}
+body{margin:0;background:#f2f5f4;color:var(--ink);font:14px/1.5 "Segoe UI",system-ui,Arial,sans-serif;accent-color:var(--accent);font-variant-numeric:tabular-nums}
+main,header>div{width:calc(100% - 48px);margin:auto}
+header{position:sticky;top:0;z-index:5;background:#103d35;color:white}
+header>div,.row,.status,.links,.metrics,.panel-head{display:flex;align-items:center;gap:12px}
+header>div{min-height:62px;flex-wrap:wrap;padding:9px 0}
+.brand{font-size:23px;letter-spacing:-1px}
+h1,h2,h3{margin:0;line-height:1.4}
+h1{font-size:16px;font-weight:500;padding-left:14px;border-left:1px solid #ffffff42}
+h2{font-size:18px}
+h3{font-size:15px;margin:15px 0 7px}
+.links{gap:4px;margin-left:16px}
+.links a{padding:7px 12px;color:#edf9f5;text-decoration:none;font-weight:600;border-radius:7px}
+.links a:hover,.links a:focus-visible{background:#ffffff20}
+.status{margin-left:auto;font-size:14px;gap:9px}
+.dot,.branch-icon{display:inline-block;width:9px;height:9px;border-radius:50%;background:#b6cfca;flex:none}
+.live{background:#69edb6;box-shadow:0 0 0 4px #69edb622}
+button,select,input{font:inherit;color:inherit;min-width:0}
+button,select,input[type=time]{cursor:pointer;padding:7px 11px;border:1px solid #cad9d3;border-radius:7px;background:white;font-weight:600}
+button:hover,button[aria-pressed=true]{background:var(--accent-soft);color:var(--accent)}
+button:disabled{opacity:.6;cursor:wait}
+header button{background:transparent;border-color:#ffffff55}
+main{padding:14px 0 32px}
+.row{flex-wrap:wrap}
+.source{flex:1;min-width:min(100%,250px)}
+select,input[type=time]{width:100%}
+small,.muted,.var-note,.var-k{font-size:13px;color:#52665f}
+#stopsPreview{display:flex;gap:8px;overflow:auto}
+#stopsPreview:not(:empty){margin-top:10px}
+.stop-chip{white-space:nowrap;padding:4px 10px;background:white;font-size:13px;border:1px solid var(--border);border-radius:6px}
+.done{text-decoration:line-through;color:var(--accent)}
+.layout,.analysis{display:grid;gap:16px;margin-top:14px;align-items:start}
+.layout{grid-template-columns:minmax(286px,23fr) minmax(310px,24fr) minmax(0,53fr)}
+.analysis{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+section,aside{background:white;border:1px solid var(--border);border-radius:12px;padding:18px;min-width:0}
+.panel-head{justify-content:space-between;flex-wrap:wrap}
+#groups{display:grid;grid-template-columns:1fr 1fr;gap:3px;margin:12px 0 6px;background:#eff4f2;border-radius:9px;padding:4px}
+#groups button{background:transparent;border:none;padding:6px 3px}
+#groups button:hover{background:#e1ece7}
+#groups button[aria-pressed=true],.btn-primary{background:var(--accent);color:white}
+.preset{display:flex;align-items:center;gap:11px;width:100%;text-align:left;border:1px solid transparent;border-bottom-color:#e6eeeb;padding:10px 4px}
+.preset[aria-pressed=true]{border-color:var(--accent);box-shadow:inset 3px 0 var(--accent)}
+.preset small{display:block;font-weight:400;margin-top:2px;line-height:1.4}
+.icon{display:grid;place-items:center;background:#eef5f2;color:#206852;min-width:34px;height:34px;border-radius:10px}
+.weather{background:#eff4fe;color:#3563a2}
+.traffic{background:#fff3e3;color:#a05a10}
+.controls,.checks{display:grid;gap:10px;margin-top:12px}
+.field{min-width:0}
+.field label{display:flex;justify-content:space-between;gap:6px;flex-wrap:wrap;font-weight:600;margin-bottom:3px}
+.field output{color:var(--accent);font-weight:700}
+input[type=range]{width:100%;display:block;margin:0;height:20px;cursor:pointer}
+input[type=checkbox]{width:17px;height:17px;margin:0 8px 0 0}
+.time-quick{display:flex;gap:4px;margin-top:6px}
+.time-quick button{font-size:13px;padding:4px 2px;flex:1;background:#f6f9f8}
+.time-quick button:hover,.time-quick button[aria-pressed=true]{color:var(--accent);border-color:var(--accent);background:var(--accent-soft)}
+.pair{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.checks{border-top:1px solid var(--border);padding-top:12px}
+.checks label{display:flex;align-items:center;cursor:pointer}
+.btn-primary{width:100%;margin-top:14px;border:0;padding:10px}
+.btn-primary:hover{background:#10513e;color:white}
+#scenario{font-size:21px}
+.metrics{margin:14px 0;align-items:stretch;gap:0}
+.metrics>div{flex:1;padding:0 12px;border-left:1px solid var(--border)}
+.metrics>div:first-child{padding-left:0;border:0}
+.metrics b{display:block;font-size:20px}
+.scroll,.math-box{overflow:auto}
+.var-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;margin:14px 0}
+.var-box{border-left:3px solid #cfe2d9;padding-left:10px}
+.var-v{font-weight:700;font-size:16px}
+.hit{border-color:#e9a345}
+.hit .var-v{color:#9a4b04}
+.crit{border-color:var(--danger)}
+.crit .var-v,#error{color:var(--danger)}
+#error{background:#fff2ec;padding:10px}
+
+
+
+#altsBox{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(235px,100%),1fr));gap:8px}
+.branch-icon{margin:6px 4px 0 0;background:#bfcac6}
+.on .branch-icon{background:var(--accent);box-shadow:0 0 0 3px #cce8dc}
+.on .branch-title:after{content:" · Đã chọn";color:var(--accent)}
+#travelEval,#alg1Mode{font:14px/1.55 "Segoe UI",system-ui,Arial,sans-serif;margin-top:8px}
+#alg1Mode{color:var(--accent)}
+#ranking table{min-width:480px}
+#ranking td:nth-child(3){white-space:nowrap}
+#ranking .math-box{margin:16px 0 0}
+@media(min-width:1600px){
+  .layout{grid-template-columns:26fr 23fr 51fr}
+  #groups{grid-template-columns:repeat(2,1fr)}
+  .preset{padding:14px 8px;font-size:15px}
+  section,aside{padding:22px}
+}
+@media(min-width:1131px) and (max-height:830px){
+  header>div{min-height:54px;padding:6px 0}
+  main{padding-top:10px}
+  section,aside{padding:14px}
+  .layout{margin-top:10px}
+  .controls,.checks{gap:7px;margin-top:8px}
+  .field label{margin-bottom:1px}
+  .preset{padding:8px 4px}
+  .btn-primary{margin-top:10px}
+}
+@media(max-width:1250px){
+  main,header>div{width:calc(100% - 28px)}
+  section,aside{padding:14px}
+  .layout,.analysis{gap:12px}
+  #meta{width:100%}
+  .row{row-gap:6px}
+  .links{margin-left:0}
+  .links a{padding:6px}
+  h1{display:none}
+}
+@media(max-width:1130px){
+  .layout{grid-template-columns:minmax(290px,35%) minmax(0,1fr)}
+  #results{grid-column:2;grid-row:1 / span 2}
+  .analysis{grid-template-columns:1fr}
+  .var-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media(max-width:880px){
+  html{scroll-padding-top:110px}
+  .links{order:5;flex-basis:100%;justify-content:space-between}
+  header>div{gap:4px 9px}
+  .links a{font-size:13px;padding:4px}
+  .links{gap:1px;overflow:auto;white-space:nowrap}
+  .layout{grid-template-columns:1fr}
+  #results{grid-column:auto;grid-row:2}
+  #groups{grid-template-columns:repeat(4,1fr)}
+  #cases{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+  .controls{grid-template-columns:1fr 1fr}
+  .status{font-size:13px}
+}
+@media(max-width:580px){
+  main,header>div{width:calc(100% - 20px)}
+  header svg{display:none}
+  header button{padding:6px 8px;font-size:13px}
+  .brand{font-size:19px}
+  .row>label{width:100%}
+  .source{min-width:0}
+  .controls,#groups{grid-template-columns:1fr 1fr}
+  .controls>.field,.controls>.pair{grid-column:1/-1}
+  .preset .icon{display:none}
+  .preset{font-size:13px;padding:8px}
+  .preset small{font-size:13px}
+  .metrics{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+  .metrics>div:nth-child(odd){padding-left:0;border:none}
+  #results td,#results th{padding:7px 4px;font-size:13px;overflow-wrap:anywhere}
+
+  #results th:first-child{width:22%}
+  #results th:nth-child(n+3){width:18%}
+}
+    /* Standardized academic math styling */
+.math-box {
+      font-family: "Cambria Math", "Times New Roman", Georgia, serif;
+      font-size: 14.5px; background: #f8fbf9; border: 1px solid var(--border);
+      border-left: 3.5px solid var(--accent); border-radius: 9px;
+      padding: 10px 14px; margin: 8px 0; color: #0f2922; line-height: 1.75;
+    }
+.math-box var { font-style: italic; font-weight: 600; }
+.math-box sub, .math-box sup { font-size: 0.74em; line-height: 0; }
+.frac {
+      display: inline-flex; flex-direction: column; align-items: center;
+      vertical-align: middle; margin: 0 3px; font-size: 0.9em; line-height: 1.15;
+    }
+.frac .num { border-bottom: 1px solid #0f2922; padding: 0 4px 1px; }
+.frac .den { padding: 1px 4px 0; }
+.weight-row { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; font-size: 14px; }
+.weight-lbl { width: 155px; font-weight: 600; }
+.weight-bar-bg { flex: 1; height: 10px; background: #e8efec; border-radius: 99px; overflow: hidden; }
+.weight-bar { height: 100%; background: var(--accent); border-radius: 99px; transition: width .25s ease; }
+.weight-bar.boost { background: #d97706; }
+.weight-val { width: 46px; text-align: right; font-weight: 700; font-variant-numeric: tabular-nums; }
+
+    table { width: 100%; border-collapse: collapse; font-size: 14px; margin-top: 8px; }
+    th, td { padding: 7px 8px; border-bottom: 1px solid #e7eeea; text-align: left; }
+    th { background: #f2f6f4; font-weight: 700; font-size: 13px; color: var(--muted); }
+.tag { display: inline-block; padding: 2px 7px; border-radius: 999px; font-size: 13px; font-weight: 700; }
+.tag-in { background: var(--ok-bg); color: var(--ok); }
+.tag-out { background: var(--warn-bg); color: var(--warn); }
+.tag-mix { background: #e0f2fe; color: #0369a1; }
+
+.branch {
+      display: flex; align-items: flex-start; gap: 9px; padding: 8px 10px;
+      border-radius: 10px; border: 1px solid var(--border); margin-bottom: 7px; background: #fafcfb;
+    }
+.branch.on { border-color: var(--accent); background: var(--accent-soft); }
+.branch-title { font-size: 13px; font-weight: 700; }
+.branch-rule { font-size: 13px; color: var(--muted); }
+
+.decision-banner {
+      padding: 11px 13px; border-radius: 11px; font-size: 13px; margin-bottom: 10px;
+      border: 1px solid var(--border); background: #f8faf9;
+    }
+.decision-banner.critical { background: var(--danger-bg); border-color: #fca5a5; color: #7f1d1d; }
+.decision-banner.warning { background: var(--warn-bg); border-color: #fcd34d; color: #78350f; }
+.decision-banner.opportunity { background: var(--ok-bg); border-color: #86efac; color: #14532d; }
+.alt-card { border: 1px solid var(--border); border-radius: 10px; padding: 9px 11px; margin-top: 7px; background: #fff; }
+.alt-card strong { font-size: 13px; color: var(--accent); }
+.alt-meta { font-size: 13px; color: var(--muted); margin-top: 3px; }
+
+[hidden]{display:none!important}
+.finish{display:grid;grid-template-columns:minmax(230px,1fr) 205px minmax(275px,.7fr) auto;align-items:end;gap:6px 16px;padding:12px 18px;margin-top:12px}
+.finish small{grid-column:1/-1}
+.finish .btn-primary,#acceptPlan{width:auto;margin:0;padding:9px 15px}
+.finish .time-quick button{padding:8px 2px}
+.swap-bar{display:grid;grid-template-columns:minmax(220px,1fr) minmax(240px,1.1fr) auto;align-items:end;gap:8px 14px;padding:12px 18px;margin-top:10px}
+.swap-bar small{grid-column:1/-1}
+.swap-bar .btn-primary{width:auto;margin:0;padding:9px 15px}
+@media(max-width:960px){.swap-bar{grid-template-columns:1fr}}
+#finishNote[data-drift=late]{color:#9a4700}
+#finishNote[data-drift=early],#reviewNote,#historyLink{color:var(--accent)}
+#reviewNote{margin:9px 0;font-weight:600}
+#history{margin-top:14px}
+.historyLayout{display:grid;grid-template-columns:minmax(230px,25%) minmax(0,1fr);gap:20px;margin-top:12px}
+#historyList{max-height:480px;overflow:auto}
+#historyList button{width:100%;margin-bottom:6px;text-align:left;overflow-wrap:anywhere}
+#historyList small,.diff td small{display:block;font-weight:400}
+#historyDetail{min-width:0}
+#historyDetail p{margin:6px 0}
+#historyDetail h3,.comparisonHead h3{margin:0}
+.comparisonHead{margin:18px 0 8px}
+#reviewControls{gap:8px;justify-content:flex-start}
+#optionSelect{flex:1;min-width:140px}
+#originalToggle{display:flex;align-items:center;font-size:13px}
+#acceptPlan{margin-left:auto}
+#results .diff{font-size:13px}
+.diff th,.diff td{vertical-align:top}
+.diff td:first-child{width:37%;overflow-wrap:anywhere}
+.diff td:nth-child(2),.diff td:nth-child(3){white-space:nowrap}
+.diff td:nth-child(3){color:#125840;background:#f4faf6}
+.diff tr.removed td{background:#fff6f1;color:#9c4118}
+.diff tr.new td{background:#e7f7ed}
+.diff tr.changed td:first-child{border-left:3px solid #e2a135}
+.diff tr.finished td:first-child{border-left:3px solid var(--accent)}
+.diff tr.finished td:last-child{color:#156444}
+.diff td small{font-size:12px}
+.compareStats{display:flex;gap:5px 16px;flex-wrap:wrap;padding:8px 0;color:#425c54}
+.compareStats b{color:var(--ink)}
+#altsBox button{text-align:left;overflow-wrap:anywhere}
+#altsBox button[aria-pressed=true],#historyList button[aria-pressed=true]{border-color:var(--accent);background:var(--accent-soft)}
+#results .diff{min-width:490px}
+@media(max-width:1110px){
+ .finish{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+ .historyLayout{grid-template-columns:1fr}
+ #historyList{display:flex;gap:8px}
+ #historyList button{min-width:210px}
+}
+@media(max-width:640px){
+ .finish{grid-template-columns:1fr}
+ #results .diff td,#results .diff th{width:auto;overflow-wrap:normal;padding:7px 6px}
+ .diff{min-width:490px}
+ #acceptPlan{width:100%}
+}
+</style>
+</head>
+<body>
+<header><div>
+<svg width="30" height="34" viewBox="0 0 30 34" aria-hidden="true"><path fill="#77e1b0" d="M15 34Q1 20 1 14a14 14 0 1 1 28 0Q29 20 15 34"/><path fill="#103d35" d="m7 21 5-10 11-5-5 11z"/><circle cx="15" cy="14" r="2" fill="white"/></svg>
+<b class="brand">DiGo</b><h1>Mô phỏng lịch trình</h1>
+<nav class="links" aria-label="Đi đến">
+  <a href="#dashboard">Kịch bản</a>
+  <a href="#custom">Thông số</a>
+  <a href="#results">Kết quả</a>
+  <a href="#history">Lịch sử</a>
+  <a href="#analysis">Quyết định</a>
+  <a href="#ranking">Xếp hạng</a>
+</nav>
+<div class="status" role="status"><span id="statusDot" class="dot"></span><span id="statusText">Đang kết nối…</span></div>
+<button onclick="applyPreset('reset')">Về thực tế</button>
+</div></header>
+<main id="dashboard">
+<div id="error" role="alert" hidden></div>
+<div class="row">
+<label for="inItinerarySelect"><b>Lịch trình</b></label>
+<div class="source"><select id="inItinerarySelect" onchange="changeSource()"></select></div>
+<button onclick="refreshExplain()">Làm mới</button>
+<button id="followPhone" hidden onclick="followPhone()">Dùng lịch điện thoại</button>
+<div id="meta" class="muted"></div>
+</div>
+<section class="finish" id="finish">
+  <div class="field">
+    <label for="finishStop">Hoàn thành đến điểm <output id="planned"></output></label>
+    <select id="finishStop"><option value="">Theo tiến độ hiện tại</option></select>
+  </div>
+  <div class="field">
+    <label for="inClock"><span id="clockTitle">Giờ mô phỏng</span><output id="vClock"></output></label>
+    <input id="inClock" type="time" step="60">
+  </div>
+  <div class="time-quick" id="timeKeys"></div>
+  <button class="btn-primary" onclick="applyCustom()">Tính lại lịch</button>
+  <small id="finishNote" aria-live="polite">Chọn điểm và giờ rời đi để tính các chặng tiếp theo.</small>
+</section>
+<section class="swap-bar" id="swapBar">
+  <div class="field">
+    <label for="swapOutStop">Đổi điểm giữa chừng · Bỏ điểm</label>
+    <select id="swapOutStop"><option value="">Không bỏ điểm nào (chỉ chèn thêm)</option></select>
+  </div>
+  <div class="field">
+    <label for="swapInSite">Đổi sang / Chèn đích danh điểm</label>
+    <select id="swapInSite"><option value="">Để AI tự chọn điểm thay thế tốt nhất</option></select>
+  </div>
+  <button class="btn-primary" id="btnApplySwap" onclick="applySwap()">Thử đổi điểm</button>
+  <small id="swapNote">Giữ nguyên các điểm đã đi, bỏ điểm chọn và ép chèn điểm mới rồi tính lại giờ mở cửa &amp; đường đi trên cả hai màn hình.</small>
+</section>
+<div class="layout">
+<aside>
+<h2>Kịch bản mô phỏng</h2>
+<small>Chọn kịch bản để xem đề xuất trên hai màn hình.</small>
+<nav id="groups" aria-label="Nhóm kịch bản"></nav>
+<div id="cases"></div>
+</aside>
+<section id="custom">
+<h2>Tùy chỉnh thông số</h2>
+<div class="controls">
+  <div class="field">
+    <label for="inOffset">Độ lệch tiến độ <output id="vOffset"></output></label>
+    <input id="inOffset" type="range" min="-60" max="90" step="5" value="0">
+  </div>
+  <div class="pair">
+    <div class="field">
+      <label for="inWeather">Thời tiết</label>
+      <select id="inWeather">
+        <option value="clear">Trời quang</option>
+        <option value="cloudy">Nhiều mây</option>
+        <option value="rain">Mưa</option>
+        <option value="storm">Bão mạnh</option>
+        <option value="extreme_heat">Nắng nóng</option>
+      </select>
+    </div>
+    <div class="field">
+      <label for="completed">Số điểm đã đi</label>
+      <select id="completed"><option value="">Theo lịch</option></select>
+    </div>
+  </div>
+  <div class="field">
+    <label for="inProb">Xác suất mưa <output id="vProb"></output></label>
+    <input id="inProb" type="range" min="0" max="100" step="5" value="15">
+  </div>
+  <div class="field">
+    <label for="inTraffic">Hệ số kẹt xe <output id="vTraffic"></output></label>
+    <input id="inTraffic" type="range" min="1" max="2.4" step="0.05" value="1">
+  </div>
+  <div class="pair">
+    <div class="field">
+      <label for="inWind">Gió <output id="vWind"></output></label>
+      <input id="inWind" type="range" min="0" max="70" step="1" value="12">
+    </div>
+    <div class="field">
+      <label for="inTemp">Cảm nhận <output id="vTemp"></output></label>
+      <input id="inTemp" type="range" min="24" max="42" step="1" value="32">
+    </div>
+  </div>
+  <div class="field">
+    <label for="inPrevSev">Mức cảnh báo trước đó</label>
+    <select id="inPrevSev">
+      <option value="normal">Bình thường · 70% / 1,65×</option>
+      <option value="warning">Cảnh báo · 60% / 1,55×</option>
+      <option value="critical">Khẩn cấp · 60% / 1,55×</option>
+    </select>
+  </div>
+</div>
+<div class="checks">
+  <label><input id="inFlood" type="checkbox"> Ngập nặng tại Quận 1</label>
+  <label><input id="inJam" type="checkbox"> Kẹt xe tại Bến Thành</label>
+</div>
+<button class="btn-primary" onclick="applyCustom()">Tính theo thông số này</button>
+</section>
+<section id="results">
+<small id="caption">Kết quả tính toán</small>
+<h2 id="scenario" aria-live="polite">Đang tải lịch trình…</h2>
+<div id="metrics" class="metrics"></div>
+<div id="decisionBanner"></div>
+<div class="panel-head comparisonHead">
+  <h3 id="compareTitle">Lịch trình hiện tại</h3>
+  <a id="historyLink" href="#history">Lịch sử</a>
+</div>
+<div class="panel-head" id="reviewControls">
+  <label for="optionSelect">Phương án</label>
+  <select id="optionSelect"></select>
+  <label id="originalToggle"><input type="checkbox" id="originalBase">So với lịch ban đầu</label>
+  <button class="btn-primary" id="acceptPlan">Đổi sang lịch này</button>
+</div>
+<p id="reviewNote" role="status"></p>
+<div id="compareBox"></div>
+<h3 id="altCount">Phương án thay thế</h3>
+<div id="altsBox"></div>
+</section>
+</div>
+<section id="history">
+  <div class="panel-head">
+    <h2>Lịch sử đổi lịch</h2>
+    <small id="historyInfo">Chỉ ghi nhận khi bạn xác nhận đổi lịch.</small>
+  </div>
+  <div class="historyLayout">
+    <div id="historyList" aria-label="Các lần đổi lịch"></div>
+    <div id="historyDetail"></div>
+  </div>
+</section>
+<div class="analysis">
+<section id="analysis">
+<h2>Ngưỡng cảnh báo</h2>
+<div id="varsGrid" class="var-grid"></div>
+<h3>Các nhánh quyết định</h3>
+<div id="branchesBox"></div>
+<h3>Thời gian di chuyển</h3>
+<div class="math-box"><var>t</var><sub>move</sub>(<var>A</var>, <var>B</var>, <var>t</var><sub>dep</sub>) =
+          <span class="frac"><span class="num">1,32 · <var>d</var><sub>hav</sub> · 60</span><span class="den">1000 · <var>v</var><sub><var>p</var></sub></span></span>
+          · min(3,2;&nbsp; max(&gamma;<sub>global</sub>, &mu;<sub>edge</sub>) · &mu;<sub>rush</sub>(<var>t</var><sub>dep</sub>)) + <var>t</var><sub>wait</sub>
+          <br/>
+          &Delta;<var>t</var> = <var>t</var><sub>thực tế</sub> &minus; <var>t</var><sub>kế hoạch</sub>
+          <div id="travelEval">...</div>
+        </div>
+</section>
+<section id="ranking">
+<h2>Xếp hạng điểm đến</h2>
+<div id="alg1Mode"></div>
+<h3>Trọng số đánh giá</h3>
+<div id="weightsBox"></div>
+<div class="scroll">
+<table>
+          <thead>
+            <tr><th>#</th><th>Địa điểm (từ vị trí hiện tại)</th><th>Không gian</th><th><i>S</i><sub>wea</sub></th><th><i>U</i><sub><i>i</i></sub></th></tr>
+          </thead>
+          <tbody id="topSitesBody"></tbody>
+        </table>
+</div>
+<h3>Công thức xếp hạng và đa dạng hóa MMR</h3>
+<div class="math-box">
+          <var>U</var><sub><var>i</var></sub> = <var>h</var><sub>safe</sub>(<var>i</var>, <var>H</var>) ·
+          &sum;<sub><var>k</var>=1</sub><sup>6</sup> <var>w</var><sub><var>k</var></sub><sup>(<var>u</var>)</sup>(<var>C</var>) · <var>S</var><sub><var>k</var></sub>(<var>i</var>, <var>u</var>, <var>C</var>)
+          <br/>
+          <var>i</var><sup>*</sup> = arg max [ &lambda;<sub>MMR</sub> · <var>U</var><sub><var>i</var></sub> &minus; (1 &minus; &lambda;<sub>MMR</sub>) · max<sub><var>j</var>&isin;<var>R</var></sub> Sim(<var>i</var>, <var>j</var>) ], &nbsp; &lambda;<sub>MMR</sub> = 0,78
+        </div>
+        </section>
+</div>
+</main>
+<script>
+const PRESETS = {
+      rain85: {
+        active: true, label: 'Mưa lớn 85%',
+        weather_condition: 'rain', precipitation_prob: 85, wind_kmh: 24, feels_like_c: 28,
+        time_offset_minutes: 0, simulated_time_hhmm: null, traffic_delay_factor: 1.25, previous_severity: 'normal',
+        inject_q1_flood: false, inject_q1_jam: false
+      },
+      storm_flood: {
+        active: true, label: 'Bão 52 km/h + Ngập Q.1',
+        weather_condition: 'storm', precipitation_prob: 95, wind_kmh: 52, feels_like_c: 27,
+        time_offset_minutes: 10, simulated_time_hhmm: null, traffic_delay_factor: 1.75, previous_severity: 'normal',
+        inject_q1_flood: true, inject_q1_jam: false
+      },
+      early20: {
+        active: true, label: 'Đi sớm 20 phút (Δt = −20p)',
+        weather_condition: 'clear', precipitation_prob: 10, wind_kmh: 10, feels_like_c: 31,
+        time_offset_minutes: -20, simulated_time_hhmm: null, traffic_delay_factor: 1.0, previous_severity: 'normal',
+        inject_q1_flood: false, inject_q1_jam: false
+      },
+      late25: {
+        active: true, label: 'Trễ 25 phút + Kẹt xe 1,75×',
+        weather_condition: 'cloudy', precipitation_prob: 20, wind_kmh: 14, feels_like_c: 33,
+        time_offset_minutes: 25, simulated_time_hhmm: null, traffic_delay_factor: 1.75, previous_severity: 'normal',
+        inject_q1_flood: false, inject_q1_jam: true
+      },
+      late45_unstarted: {
+        simulate_completed_count: 0,
+        active: true, label: 'Trễ 45 phút (chưa khởi hành)',
+        weather_condition: 'cloudy', precipitation_prob: 30, wind_kmh: 15, feels_like_c: 33,
+        time_offset_minutes: 45, simulated_time_hhmm: null, traffic_delay_factor: 1.3, previous_severity: 'normal',
+        inject_q1_flood: false, inject_q1_jam: false
+      },
+      overstay_stop1: {
+        active: true, label: 'Đã đến điểm #1 & ở lại lố 25 phút',
+        weather_condition: 'clear', precipitation_prob: 10, wind_kmh: 12, feels_like_c: 32,
+        time_offset_minutes: 25, simulated_time_hhmm: null, simulate_completed_count: 1,
+        traffic_delay_factor: 1.0, previous_severity: 'normal',
+        inject_q1_flood: false, inject_q1_jam: false
+      },
+      heat39: {
+        active: true, label: 'Nắng nóng cực đoan 39 °C (đề xuất Ô tô)',
+        weather_condition: 'extreme_heat', precipitation_prob: 5, wind_kmh: 10, feels_like_c: 39,
+        time_offset_minutes: 0, simulated_time_hhmm: null, simulate_completed_count: null,
+        traffic_delay_factor: 1.0, previous_severity: 'normal',
+        inject_q1_flood: false, inject_q1_jam: false
+      },
+      lunch_break: {
+        active: true, label: 'Giả đồng hồ 11:15 (sát giờ nghỉ trưa 11:30)',
+        weather_condition: 'clear', precipitation_prob: 10, wind_kmh: 12, feels_like_c: 33,
+        time_offset_minutes: 0, simulated_time_hhmm: '11:15', traffic_delay_factor: 1.15, previous_severity: 'normal',
+        inject_q1_flood: false, inject_q1_jam: false
+      },
+      hyst_normal: {
+        active: true, label: 'Hysteresis: Mưa 65% (từ Bình thường)',
+        weather_condition: 'cloudy', precipitation_prob: 65, wind_kmh: 18, feels_like_c: 29,
+        time_offset_minutes: 0, simulated_time_hhmm: null, traffic_delay_factor: 1.0, previous_severity: 'normal',
+        inject_q1_flood: false, inject_q1_jam: false
+      },
+      hyst_warn: {
+        active: true, label: 'Hysteresis: Mưa 65% (đang Cảnh báo)',
+        weather_condition: 'cloudy', precipitation_prob: 65, wind_kmh: 18, feels_like_c: 29,
+        time_offset_minutes: 0, simulated_time_hhmm: null, traffic_delay_factor: 1.0, previous_severity: 'warning',
+        inject_q1_flood: false, inject_q1_jam: false
+      }
+    };
+
+    const $ = (id) => document.getElementById(id);
+    const baseline = {
+      ...PRESETS.early20, label:'Đúng giờ, trời quang', time_offset_minutes:0
+    };
+    Object.assign(PRESETS, {
+      baseline,
+      rain70:{...PRESETS.hyst_normal,label:'Xác suất mưa đúng ngưỡng 70%',precipitation_prob:70},
+      wind45:{...baseline,label:'Gió mạnh 45 km/h',wind_kmh:45},
+      late15:{...baseline,label:'Trễ đúng 15 phút',time_offset_minutes:15},
+      closing:{...baseline,label:'Cuối ngày lúc 16:40',simulated_time_hhmm:'16:40'},
+      flood:{...baseline,label:'Ngập tại Quận 1',inject_q1_flood:true},
+      jam:{...baseline,label:'Kẹt xe tại Bến Thành',inject_q1_jam:true},
+      traffic165:{...baseline,label:'Kẹt xe đúng ngưỡng 1,65×',traffic_delay_factor:1.65},
+      traffic160:{...baseline,label:'Kẹt xe 1,60× · Bình thường',traffic_delay_factor:1.6},
+      trafficWarn:{...baseline,label:'Kẹt xe 1,60× · Đang cảnh báo',traffic_delay_factor:1.6,previous_severity:'warning'}
+    });
+    const groups = {
+      'Thường dùng':['baseline','rain85','late25','storm_flood','early20','heat39'],
+      'Tiến độ':['baseline','early20','late15','late25','late45_unstarted','overstay_stop1','lunch_break','closing'],
+      'Thời tiết':['rain85','storm_flood','wind45','heat39','hyst_normal','hyst_warn','rain70'],
+      'Giao thông':['jam','flood','traffic160','trafficWarn','traffic165','late25']
+    };
+    const notes = {
+      baseline:'Mốc so sánh khi không có sự cố',
+      early20:'Kiểm tra khả năng thêm điểm dừng',
+      late15:'Kiểm tra rút ngắn thời gian tham quan',
+      late25:'Kẹt xe Bến Thành và chậm tiến độ',
+      late45_unstarted:'Chưa đi điểm nào · Xét dời lịch',
+      overstay_stop1:'Đã đi 1 điểm · Tính lại giờ phía sau',
+      lunch_break:'Kiểm tra giờ nghỉ trưa của điểm đến',
+      closing:'Kiểm tra thời gian còn lại trước khi đóng cửa',
+      rain85:'Xét đổi ngày nếu còn nhiều ngày và ngày sau trời quang',
+      storm_flood:'Mưa 95% và giao thông chậm 1,75×',
+      wind45:'Trời quang · Chỉ thay đổi tốc độ gió',
+      heat39:'Xét đổi phương tiện nếu đang đi bộ',
+      hyst_normal:'Trước đó bình thường · Ngưỡng 70%',
+      hyst_warn:'Đang cảnh báo · Ngưỡng 60%',
+      rain70:'Kiểm tra lúc bắt đầu cảnh báo',
+      jam:'Chỉ tăng thời gian qua vùng kẹt xe',
+      flood:'Kiểm tra đường ngập khi trời quang',
+      traffic160:'Trước đó bình thường · Ngưỡng 1,65×',
+      trafficWarn:'Đang cảnh báo · Ngưỡng 1,55×',
+      traffic165:'Kiểm tra khi giao thông chạm ngưỡng'
+    };
+    const titles = {
+      early20:'Đi sớm 20 phút',overstay_stop1:'Ở lại điểm đầu thêm 25 phút',
+      hyst_normal:'Xác suất mưa 65% · Bình thường',hyst_warn:'Xác suất mưa 65% · Đang cảnh báo',
+      heat39:'Nắng nóng 39 °C',lunch_break:'Sát giờ trưa lúc 11:15',
+      late25:'Trễ 25 phút và kẹt xe',late45_unstarted:'Trễ 45 phút trước khi đi'
+    };
+    const icons = {
+      clock:'M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0M12 6v6l4 2',
+      weather:'M6 15a5 5 0 0 1 0-10 7 7 0 0 1 13 3 4 4 0 0 1-1 7M9 14l-2 5m7-5-3 8m7-4-1 3',
+      traffic:'M3 17v-6l3-7h12l3 7v6zM3 10h18M7 14h1m8 0h1M5 17v3m14-3v3',
+      sun:'M17 12a5 5 0 1 1-10 0 5 5 0 1 1 10 0M12 1v2m0 18v2M1 12h2m18 0h2M4 4l2 2m12 12 2 2M4 20l2-2M18 6l2-2'
+    };
+    let activeKey, selectedId, dirty=false, busy=false;
+    for(let i=0;i<=10;i++) $('completed').add(new Option(String(i),String(i)));
+    function showGroup(group){
+      for(const button of $('groups').children) button.setAttribute('aria-pressed',button.textContent===group);
+      $('cases').replaceChildren();
+      for(const key of groups[group]){
+        const icon = ['baseline','heat39'].includes(key)?'sun':groups['Thời tiết'].includes(key)?'weather':groups['Giao thông'].includes(key)?'traffic':'clock';
+        const button=document.createElement('button');
+        button.className='preset';
+        button.dataset.key=key;
+        button.setAttribute('aria-pressed',key===activeKey);
+        button.innerHTML='<span class="icon '+icon+'"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="'+icons[icon]+'"/></svg></span><span>'+(titles[key]||PRESETS[key].label)+'<small>'+notes[key]+'</small></span>';
+        button.onclick=()=>applyPreset(key);
+        $('cases').append(button);
+      }
+    }
+    for(const group of Object.keys(groups)){
+      const button=document.createElement('button');
+      button.textContent=group;
+      button.onclick=()=>showGroup(group);
+      $('groups').append(button);
+    }
+    const reloadKey = 'digo.demo.reload';
+    const customFields = document.querySelectorAll('#custom input, #custom select, #inClock');
+    let restoredStop;
+    function restorePanel(){
+      try {
+        const saved = JSON.parse(sessionStorage.getItem(reloadKey));
+        sessionStorage.removeItem(reloadKey);
+        if (!saved) return;
+        selectedId = saved.selectedId;
+        restoredStop=saved.stop;
+        if (Object.hasOwn(groups, saved.group)) showGroup(saved.group);
+        for (const field of customFields) {
+          if (!Object.hasOwn(saved.draft, field.id)) continue;
+          if (field.type === 'checkbox') field.checked = saved.draft[field.id];
+          else field.value = saved.draft[field.id];
+          dirty = true;
+        }
+      } catch {
+        // Storage may be unavailable in private browsing.
+      }
+    }
+    showGroup('Thường dùng');
+    restorePanel();
+    function markDraft(){
+      dirty=true;
+      if(journey?.options.length){
+        $('acceptPlan').disabled=true;
+        $('reviewNote').textContent='Thông số đã thay đổi. Tính lại lịch trước khi xác nhận.';
+      }
+    }
+    $('custom').oninput=markDraft;
+    function escapeText(value){
+      const span=document.createElement('span');
+      span.textContent=value??'';
+      return span.innerHTML;
+    }
+    function setQuickClock(hhmm) {
+      $('inClock').value = hhmm;
+      markDraft();
+      syncLabels();
+    }
+    function syncLabels() {
+      $('inOffset').disabled=!!$('inClock').value;
+      const off = Number($('inOffset').value);
+      $('vOffset').textContent = (off > 0 ? '+' : '') + off + ' phút';
+      $('vProb').textContent = $('inProb').value + '%';
+      $('vTraffic').textContent = Number($('inTraffic').value).toFixed(2).replace('.', ',') + '×';
+      $('vWind').textContent = $('inWind').value + ' km/h';
+      $('vTemp').textContent = $('inTemp').value + ' °C';
+      const clock = $('inClock').value;
+      $('vClock').textContent = clock ? 'Giờ cố định' : 'Theo độ lệch';
+      if (clock) $('vOffset').textContent = 'Không áp dụng';
+      updateFinish();
+    }
+    ['inWeather','inOffset','inProb','inTraffic','inWind','inTemp','inClock'].forEach((id) => {
+      $(id).addEventListener('input', syncLabels);
+    });
+
+    function venueTag(v) {
+      if (v === 'indoor') return '<span class="tag tag-in">Trong nhà</span>';
+      if (v === 'outdoor') return '<span class="tag tag-out">Ngoài trời</span>';
+      return '<span class="tag tag-mix">Hỗn hợp</span>';
+    }
+    let journey, lastData, selectedOption='recommended', historyRows=[], historyId;
+    const modeName={walking:'Đi bộ',motorbike:'Xe máy',car:'Ô tô',transit:'Giao thông công cộng'};
+    const minutes = time => time ? Number(time.slice(0,2))*60 + Number(time.slice(3,5)) : null;
+    const hhmm = n => [Math.floor(n/60), n%60].map(v=>String(v).padStart(2,'0')).join(':');
+    const driftText = n => n===0 ? 'Đúng giờ' : (n<0?'Sớm ':'Trễ ')+Math.abs(n)+' phút';
+    const selectedStop = () => journey?.before.find(r=>r.site_id && r.site_id===$('finishStop').value);
+    function updateFinish(){
+      const stop=selectedStop();
+      const clock=$('inClock');
+      $('clockTitle').textContent=stop?'Giờ rời điểm':'Giờ mô phỏng';
+      $('planned').textContent=stop?'Dự kiến '+stop.departure:'';
+      $('completed').disabled=!!stop;
+      const note=$('finishNote');
+      note.dataset.drift='';
+      clock.setCustomValidity('');
+      if(stop){
+        const actual=clock.value ? minutes(clock.value) : minutes(stop.departure)+Number($('inOffset').value);
+        const delta=actual-minutes(stop.departure);
+        if(actual<=minutes(stop.arrival) || actual>1439){
+          clock.setCustomValidity('Giờ rời điểm phải sau '+stop.arrival+' và trong cùng ngày.');
+          note.textContent=clock.validationMessage;
+          note.dataset.drift='late';
+        }else{
+          note.textContent=driftText(delta)+' · Tham quan '+(actual-minutes(stop.arrival))+' phút. Các điểm trước đó cũng được giữ. Giờ rời điểm ưu tiên hơn giờ trong kịch bản.';
+          note.dataset.drift=delta>0?'late':'early';
+        }
+      }else{
+        note.textContent='Chọn điểm để thử hoàn thành sớm hoặc muộn. Dùng “Tính lại lịch” cho thông số tùy chỉnh hoặc chọn một kịch bản bên dưới.';
+      }
+      const keys=stop?[-15,0,15,30]:['','08:30','11:15','14:00','16:40'];
+      $('timeKeys').replaceChildren(...keys.map(key=>{
+        const btn=document.createElement('button');
+        const val=stop?minutes(stop.departure)+key:0;
+        const time=stop?hhmm(val):key;
+        btn.textContent=stop?(key===0?'Đúng giờ':(key>0?'+':'')+key+' phút'):(key||'Tự động');
+        btn.disabled=!!stop && (val<=minutes(stop.arrival)||val>1439);
+        btn.setAttribute('aria-pressed',clock.value===time);
+        btn.onclick=()=>setQuickClock(time);
+        return btn;
+      }));
+    }
+    $('finishStop').onchange=()=>{
+      $('completed').value='';
+      $('inOffset').value=0;
+      setQuickClock(selectedStop()?.departure||'');
+    };
+    $('inClock').oninput=markDraft;
+    function bindJourney(data){
+      const next=data.journey;
+      const changed=!journey || journey.id!==next.id || journey.token!==next.token;
+      if(changed || journey.version!==next.version){
+        selectedOption='recommended';
+        if(changed){
+          $('originalBase').checked=false;
+          const unvisited=next.before.filter(r=>r.site_id && !r.completed && r.day>=next.day);
+          $('finishStop').replaceChildren(new Option('Theo tiến độ hiện tại',''),
+            ...unvisited.map(r=>
+              new Option('Ngày '+(r.day+(r.shift||0))+' · '+r.arrival+' – '+r.departure+' · '+r.title,r.site_id)));
+          $('swapOutStop').replaceChildren(new Option('Không bỏ điểm nào (chỉ chèn thêm)',''),
+            ...unvisited.map(r=>
+              new Option('Ngày '+(r.day+(r.shift||0))+' · '+r.arrival+' · '+r.title,r.site_id)));
+        }
+        if(journey?.id!==next.id) historyId=null;
+      }
+      const cands=data.itinerary_sync?.candidate_sites||[];
+      const curIn=$('swapInSite').value;
+      const venueShort={indoor:'Trong nhà',outdoor:'Ngoài trời',mixed:'Hỗn hợp'};
+      const inOpts=[new Option('Để AI tự chọn điểm thay thế tốt nhất',''),
+        ...cands.map(c=>new Option(c.name+' · '+(venueShort[c.venue_type]||c.venue_type)+' · '+c.rating+'★',c.site_id))];
+      if(inOpts.length!==$('swapInSite').length || inOpts.some((o,i)=>o.value!==$('swapInSite').options[i]?.value)){
+        $('swapInSite').replaceChildren(...inOpts);
+        if(curIn && cands.some(c=>c.site_id===curIn)) $('swapInSite').value=curIn;
+      }
+      if(changed && journey?.id===next.id && next.applied) dirty=false;
+      journey=next;
+      lastData=data;
+      if(restoredStop && dirty){
+        $('finishStop').value=restoredStop;
+        restoredStop=null;
+      }
+      if(!dirty){
+        $('finishStop').value=data.state.target_itinerary_id===next.id?data.state.completion_site_id||'':'';
+        $('swapOutStop').value=data.state.target_itinerary_id===next.id?data.state.swap_out_site_id||'':'';
+        $('swapInSite').value=data.state.target_itinerary_id===next.id?data.state.swap_in_site_id||'':'';
+      }
+      updateFinish();
+    }
+    function indexed(rows){
+      const counts=new Map();
+      return rows.map((row,i)=>{
+        const key=row.site_id?'s:'+row.site_id:'m:'+row.day+':'+(row.restaurant_id||row.title);
+        counts.set(key,(counts.get(key)||0)+1);
+        return {...row,key:key+'#'+counts.get(key),order:i+1};
+      });
+    }
+    function compare(before,after,baseLabel,resultLabel,oldMode,newMode){
+      const left=indexed(before), right=indexed(after);
+      const byKey=new Map(left.map(r=>[r.key,r]));
+      const included=new Set(right.map(r=>r.key));
+      const removed=left.filter(r=>!included.has(r.key));
+      const added=right.filter(r=>!byKey.has(r.key));
+      const dayOf=r=>r.day+(r.shift||0);
+      const moved=(a,b)=>a.arrival!==b.arrival||a.departure!==b.departure||dayOf(a)!==dayOf(b)||a.order!==b.order;
+      const changed=right.filter(b=>byKey.has(b.key)&&moved(byKey.get(b.key),b));
+      const travel=list=>list.reduce((sum,r)=>sum+Number(r.travel||0),0);
+      const stamp=r=>r?'<b>'+escapeText(r.arrival)+' – '+escapeText(r.departure)+'</b><small>Ngày '+escapeText(dayOf(r))+' · #'+r.order+'</small><small>'+Number(r.duration||0)+' phút</small><small>Đi '+Number(r.travel||0)+' phút</small>':'—';
+      const body=[...right,...removed].map(item=>{
+        const a=byKey.get(item.key), b=included.has(item.key)?item:null;
+        const status=!b?'removed':!a?'new':b.completed?'finished':moved(a,b)?'changed':'same';
+        let label={removed:'Bỏ',new:'Thêm',finished:'Đã đi',changed:'Đổi thứ tự',same:'Giữ nguyên'}[status];
+        if(a && b){
+          const delta=minutes(b.completed?b.departure:b.arrival)-minutes(b.completed?a.departure:a.arrival);
+          if(dayOf(b)!==dayOf(a)) label='Đổi ngày';
+          else if(delta) label=(b.completed?'Đã đi · ':'')+driftText(delta);
+          else if(a.duration!==b.duration) label='Đổi thời lượng';
+        }
+        return '<tr class="'+status+'"><td>'+escapeText(item.title)+'<small>'+(item.site_id?'Điểm tham quan':'Bữa ăn')+'</small></td><td>'+stamp(a)+'</td><td>'+stamp(b)+'</td><td>'+label+'</td></tr>';
+      }).join('');
+      return '<div class="compareStats"><b>'+changed.length+' thay đổi</b><span>Thêm '+added.length+' · Bỏ '+removed.length+'</span><span>Di chuyển '+travel(left)+' → '+travel(right)+' phút</span><span>'+escapeText(modeName[oldMode]||oldMode)+' → '+escapeText(modeName[newMode]||newMode)+'</span></div>'+
+        '<div class="scroll"><table class="diff"><thead><tr><th>Điểm dừng</th><th>'+baseLabel+'</th><th>'+resultLabel+'</th><th>Thay đổi</th></tr></thead><tbody>'+body+'</tbody></table></div>';
+    }
+    function renderComparison(){
+      if(!journey)return;
+      const option=journey.options.find(o=>o.id===selectedOption);
+      const last=journey.history.at(-1);
+      const original=$('originalBase').checked;
+      const note=$('reviewNote');
+      $('reviewControls').hidden=!option && !last;
+      $('optionSelect').hidden=!option;
+      document.querySelector('label[for="optionSelect"]').hidden=!option;
+      $('originalToggle').hidden=!last;
+      $('acceptPlan').hidden=!option;
+      $('acceptPlan').disabled=busy || dirty || !option?.timeline.length;
+      $('compareTitle').textContent=option?'So sánh trước khi đổi':last?'Lịch đã áp dụng':'Lịch trình hiện tại';
+      const mode=last?.mode_after||lastData.itinerary_sync.transport_mode;
+      if(option || last){
+        const before=original?journey.original:option?journey.before:last.before;
+        const oldMode=original?journey.history[0]?.mode_before:option?mode:last.mode_before;
+        $('compareBox').innerHTML=compare(before, option?.timeline||journey.before,
+          original?'Ban đầu':option?'Hiện tại':'Trước đổi',option?'Đề xuất':'Hiện tại',oldMode||mode,option?.mode||mode);
+        note.textContent=option && dirty?'Thông số đã thay đổi. Tính lại lịch trước khi xác nhận.':option?(option.timeline.length?option.label+' · Chỉ áp dụng trong phiên demo.':'Không còn điểm phù hợp. Hãy chọn phương án khác.'):
+          'Đã đổi lần '+journey.history.length+' từ '+(last.actor==='phone'?'ứng dụng':'bảng demo')+'. Lần tính tiếp theo sẽ dùng lịch này.';
+      }else{
+        note.textContent='Chọn kịch bản hoặc tính lại lịch để so sánh trước khi đổi.';
+        $('compareBox').innerHTML='<div class="scroll"><table><thead><tr><th>Ngày</th><th>Thời gian</th><th>Điểm dừng</th><th>Di chuyển</th></tr></thead><tbody>'+
+          journey.before.map(r=>'<tr><td>'+escapeText(r.day)+'</td><td>'+escapeText(r.arrival)+' – '+escapeText(r.departure)+'</td><td>'+escapeText(r.title)+(r.completed?' · Đã đi':'')+'</td><td>'+Number(r.travel||0)+' phút</td></tr>').join('')+'</tbody></table></div>';
+      }
+      for(const btn of $('altsBox').children) btn.setAttribute('aria-pressed',btn.dataset.option===selectedOption);
+    }
+    $('originalBase').onchange=renderComparison;
+    $('optionSelect').onchange=()=>{
+      selectedOption=$('optionSelect').value;
+      renderComparison();
+    };
+    $('acceptPlan').onclick=()=>send({
+      itinerary_id:journey.id, token:journey.token, version:journey.version, strategy_id:selectedOption, actor:'panel'
+    },'apply');
+    function renderHistory(){
+      const key='digo.history.'+journey.id;
+      let stored=[];
+      try{stored=JSON.parse(localStorage.getItem(key)||'[]')}catch{}
+      const merged=new Map(stored.map(row=>[row.id,row]));
+      for(const item of journey.history) merged.set(item.id,item);
+      historyRows=Array.from(merged.values()).reverse();
+      let storedOk=true;
+      if(merged.size>stored.length){
+        try{localStorage.setItem(key,JSON.stringify(Array.from(merged.values())))}catch{storedOk=false}
+        historyId=null;
+      }
+      $('historyLink').textContent='Lịch sử ('+historyRows.length+')';
+      $('historyInfo').textContent=historyRows.length?(storedOk?'Lưu trên trình duyệt này · Mới nhất trước':'Không thể lưu lịch sử trên trình duyệt này'):'Chỉ ghi nhận khi bạn xác nhận đổi lịch.';
+      const entry=historyRows.find(r=>r.id===historyId)||historyRows[0];
+      $('historyList').replaceChildren(...historyRows.map((r,i)=>{
+        const button=document.createElement('button');
+        button.setAttribute('aria-pressed',r===entry);
+        button.innerHTML='Lần '+(historyRows.length-i)+' · '+escapeText(r.inputs.label)+'<small>'+new Date(r.at).toLocaleString('vi-VN')+' · '+(r.actor==='phone'?'Ứng dụng':'Bảng demo')+'</small>';
+        button.onclick=()=>{historyId=r.id;renderHistory()};
+        return button;
+      }));
+      $('historyList').parentElement.hidden=!entry;
+      if(!entry){$('historyDetail').replaceChildren();return}
+      const v=entry.variables;
+      const stop=entry.after.filter(row=>row.completed && row.site_id).at(-1);
+      const context=[
+        stop?'Đã đi đến '+stop.title+' ('+stop.departure+')':'',
+        'Kế hoạch '+v.planned_anchor+' → '+v.current_time_sim+' ('+driftText(v.delta_t_min)+')',
+        'Mưa '+v.precipitation_prob+'%', 'Gió '+v.wind_kmh+' km/h',v.feels_like_c+' °C',
+        'Giao thông '+v.gamma_global+'×',entry.inputs.inject_q1_flood?'Ngập Quận 1':'',
+        entry.inputs.inject_q1_jam?'Kẹt xe Bến Thành':'',v.hysteresis_mode
+      ].filter(Boolean);
+      $('historyDetail').innerHTML='<h3>'+escapeText(entry.strategy)+'</h3><p>'+escapeText(context.join(' · '))+'</p>'+
+        entry.triggers.map(t=>'<p class="muted">'+escapeText(t.title)+' · '+escapeText(t.detail)+'</p>').join('')+
+        compare(entry.before,entry.after,'Trước đổi','Sau đổi',entry.mode_before,entry.mode_after);
+    }
+    function renderJourney(){
+      const choices=journey.options;
+      const select=$('optionSelect');
+      if(!choices.some(o=>o.id===selectedOption))selectedOption='recommended';
+      if(select.dataset.revision!==journey.token+':'+journey.version){
+        select.replaceChildren(...choices.map(o=>new Option(o.label,o.id)));
+        select.dataset.revision=journey.token+':'+journey.version;
+      }
+      select.value=selectedOption;
+      $('altCount').hidden=choices.length<2;
+      $('altsBox').replaceChildren(...choices.slice(1).map(o=>{
+        const btn=document.createElement('button');
+        btn.dataset.option=o.id;
+        const count=o.timeline.filter(r=>r.site_id).length;
+        btn.innerHTML=escapeText(o.label)+'<small style="display:block">'+count+' điểm · '+o.timeline.reduce((sum,r)=>sum+Number(r.travel||0),0)+' phút di chuyển</small>';
+        btn.onclick=()=>{
+          selectedOption=o.id;
+          select.value=o.id;
+          renderComparison();
+          $('compareTitle').scrollIntoView({block:'nearest'});
+        };
+        return btn;
+      }));
+      renderComparison();
+      renderHistory();
+    }
+    function renderExplain(data){
+      bindJourney(data);
+      const {state:st,itinerary_sync:sync,variables:v,algorithm_1:a1,algorithm_2:a2,algorithm_3:a3}=data;
+      activeKey=st.active && Object.keys(PRESETS).find(k=>PRESETS[k].label===st.label);
+      for(const button of $('cases').children) button.setAttribute('aria-pressed',button.dataset.key===activeKey);
+      $('statusDot').className=st.active?'dot live':'dot';
+      $('statusText').textContent=st.active?'Đang mô phỏng':'Chế độ thực tế';
+      const sel=$('inItinerarySelect');
+      const avail=sync.available_itineraries;
+      const chosen=selectedId || st.selected_itinerary_id;
+      selectedId=avail.some(it=>it.id===chosen)?chosen:null;
+      const options=avail.map(it=>new Option(it.title,it.id));
+      if(!options.length) options.push(new Option('Lịch mẫu Quận 1',''));
+      if(options.some((o,i)=>o.text!==sel.options[i]?.text || o.value!==sel.options[i]?.value) || options.length!==sel.length) sel.replaceChildren(...options);
+      sel.value=selectedId||options[0].value;
+      const mode={walking:'Đi bộ',motorbike:'Xe máy',car:'Ô tô',transit:'Giao thông công cộng'};
+      const sameTrip=sync.phone_itinerary_id===journey.id;
+      $('followPhone').hidden=!sync.phone_connected || sameTrip;
+      $('meta').textContent=[sync.num_days+' ngày',mode[sync.transport_mode],
+        'Đã đi '+journey.completed.length+' điểm',sameTrip?'Cùng lịch với điện thoại':
+        sync.phone_connected?'Điện thoại đang mở lịch khác':'Mở lịch trên điện thoại để đồng bộ'].join('  ·  ');
+      $('caption').textContent=st.active?'Kết quả mô phỏng':'Xem trước với thông số mặc định';
+      if(v.clock_adjusted)$('caption').textContent='Tính từ giờ rời điểm gần nhất vì giờ chọn sớm hơn tiến độ đã xác nhận.';
+      $('scenario').textContent=st.active?(titles[activeKey]||st.label):'Lịch trình tham khảo';
+      if(st.target_itinerary_id && st.target_itinerary_id!==journey.id){
+        $('caption').textContent='Kịch bản đang áp dụng cho lịch khác. Hãy chọn kịch bản để tính trên lịch này.';
+      }
+      $('metrics').innerHTML=[['Giờ mô phỏng',v.current_time_sim],['Độ lệch',(v.delta_t_min>0?'+':'')+v.delta_t_min+' phút'],['Khả năng mưa',v.precipitation_prob+'%'],['Giao thông',v.gamma_global.toFixed(2).replace('.',',')+'×']].map(([name,val])=>'<div><small>'+name+'</small><b>'+escapeText(val)+'</b></div>').join('');
+      $('altCount').textContent='Phương án thay thế ('+a3.alternatives.length+')';
+      if(!dirty){
+        $('completed').value=st.simulate_completed_count??'';
+        $('inWeather').value = v.weather_condition;
+      $('inOffset').value = st.time_offset_minutes || 0;
+      $('inClock').value = st.simulated_time_hhmm || '';
+      $('inProb').value = v.precipitation_prob;
+      $('inTraffic').value = v.gamma_global;
+      $('inWind').value = v.wind_kmh;
+      $('inTemp').value = v.feels_like_c;
+      $('inFlood').checked = !!st.inject_q1_flood;
+      $('inJam').checked = !!st.inject_q1_jam;
+      $('inPrevSev').value = v.previous_severity || 'normal';
+      syncLabels();
+      }
+      // Panel 2: Variables
+      const varCards = [
+        { k: 'Đồng hồ &amp; Độ lệch &Delta;<i>t</i>', val: v.current_time_sim + ' (' + (v.delta_t_min > 0 ? '+' : '') + v.delta_t_min + 'p)', note: 'Mốc kế hoạch ' + v.planned_anchor + (v.simulated_time_hhmm ? ' · Giờ giả lập cố định' : ''), cls: Math.abs(v.delta_t_min) >= 15 ? 'hit' : '' },
+        { k: 'Xác suất mưa <i>P</i><sub>rain</sub>', val: v.precipitation_prob + '%', note: 'Ngưỡng ' + v.rain_threshold + '% → ' + (v.rain_triggered ? 'Đạt ngưỡng' : 'Chưa đạt'), cls: v.rain_triggered ? 'hit' : '' },
+        { k: 'Kẹt xe toàn cục &gamma;<sub>global</sub>', val: v.gamma_global.toFixed(2) + '×', note: 'Ngưỡng ' + v.traffic_threshold.toFixed(2) + '× → ' + (v.traffic_triggered ? 'ĐẠT' : 'Bình thường'), cls: v.traffic_triggered ? 'hit' : '' },
+        { k: 'Cảnh báo đoạn &mu;<sub>edge</sub>', val: v.mu_edge.toFixed(2) + '×', note: 'An toàn <i>h</i><sub>safe</sub> = ' + v.h_safe_flood_zone.toFixed(2), cls: v.mu_edge > 1.0 ? 'crit' : '' },
+        { k: 'Gió <i>v</i><sub>wind</sub> / Nhiệt <i>T</i><sub>feels</sub>', val: v.wind_kmh + ' km/h · ' + v.feels_like_c + '°C', note: (v.storm_triggered ? 'BÃO (≥45) ' : '') + (v.heat_triggered ? 'NẮNG NÓNG (≥37°C)' : (!v.storm_triggered ? 'Trong ngưỡng an toàn' : '')), cls: v.storm_triggered ? 'crit' : (v.heat_triggered ? 'hit' : '') },
+        { k: 'Cảnh báo trước đó', val: ({normal:'Bình thường',warning:'Cảnh báo',critical:'Khẩn cấp'})[v.previous_severity], note: v.hysteresis_mode, cls: v.previous_severity !== 'normal' ? 'hit' : '' },
+      ];
+      $('varsGrid').innerHTML = varCards.map((c) =>
+        '<div class="var-box ' + c.cls + '"><div class="var-k">' + c.k + '</div><div class="var-v">' + c.val + '</div><div class="var-note">' + c.note + '</div></div>'
+      ).join('');
+
+      // Panel 3: Algorithm 1
+      $('alg1Mode').textContent = a1.indoor_mode ? 'Ưu tiên trong nhà · Trọng số thời tiết tăng từ 0,10 lên 0,28' : 'Bình thường · Trọng số thời tiết 0,10';
+      const wLabels = [
+        ['dist', 'Khoảng cách (<i>w</i><sub>dist</sub>)'],
+        ['nov', 'Độ mới (<i>w</i><sub>nov</sub>)'],
+        ['sim', 'Sở thích (<i>w</i><sub>sim</sub>)'],
+        ['rat', 'Đánh giá Bayes (<i>w</i><sub>rat</sub>)'],
+        ['sta', 'Trạng thái mở (<i>w</i><sub>sta</sub>)'],
+        ['wea', 'Thời tiết (<i>w</i><sub>wea</sub>)'],
+      ];
+      $('weightsBox').innerHTML = wLabels.map(([k, lbl]) => {
+        const val = Number(a1.weights[k] || 0);
+        const pct = Math.min(100, Math.round(val * 300));
+        const boost = (k === 'wea' && a1.indoor_mode) ? ' boost' : '';
+        return '<div class="weight-row"><div class="weight-lbl">' + lbl + '</div><div class="weight-bar-bg"><div class="weight-bar' + boost + '" style="width:' + pct + '%"></div></div><div class="weight-val">' + val.toFixed(2) + '</div></div>';
+      }).join('');
+
+      $('topSitesBody').innerHTML = a1.top_sites.map((s, idx) =>
+        '<tr><td><strong>' + (idx + 1) + '</strong></td><td><strong>' + escapeText(s.name) + '</strong><div style="font-size:13px;color:#566b63">' + escapeText((s.reasons[0] || '')) + '</div></td><td>' + venueTag(s.venue_type) + '</td><td>' + s.s_weather.toFixed(2) + '</td><td><strong>' + s.score.toFixed(4) + '</strong></td></tr>'
+      ).join('');
+
+      // Panel 4: Algorithm 2 & 3
+      $('travelEval').innerHTML =
+        'Chặng mẫu: <b>' + a2.sample_leg + '</b> (' + Math.round(a2.distance_road_m) + ' m) → Xe máy bình thường <b>' +
+        a2.motorbike_normal_min + 'p</b> · Hiện tại <b>' + a2.motorbike_live_min + 'p</b> · Đi bộ <b>' + a2.walking_live_min + 'p</b>';
+
+      const diff = a3.diff_summary || {};
+      const inB = Math.round((diff.indoor_ratio_before || 0) * 100);
+      const inA = Math.round((diff.indoor_ratio_after || 0) * 100);
+      const sev = a3.severity || 'info';
+      const trigHtml = (a3.triggers || []).length
+        ? a3.triggers.map((t) => '• <strong>' + escapeText(t.type === 'weather_clear_to_rain' ? 'Trời chuyển mưa' : t.title) + '</strong> — ' + escapeText(t.detail)).join('<br/>')
+        : '• Chưa có sự kiện vượt ngưỡng cảnh báo.';
+      $('decisionBanner').className = 'decision-banner ' + sev;
+      $('decisionBanner').innerHTML =
+        '<strong>' + ({warning:'Cảnh báo',critical:'Khẩn cấp',info:'Thông tin',opportunity:'Có thể bổ sung điểm'}[sev] || 'Kết quả') + (a3.should_notify_user ? ' · Có thông báo' : ' · Không gửi thông báo') + '</strong><br/>' +
+        trigHtml + '<br/>' +
+        '<span style="font-size:13px;">Giữ <b>' + (diff.kept_site_ids || []).length + '</b> · Bỏ <b>' + (diff.removed_site_ids || []).length + '</b> · Thêm <b>' + (diff.added_site_ids || []).length + '</b> · Trong nhà: <b>' + inB + '% → ' + inA + '%</b></span>';
+
+      $('branchesBox').innerHTML = (a3.branches || []).map((b) =>
+        '<div class="branch ' + (b.active ? 'on' : '') + '"><span class="branch-icon" aria-hidden="true"></span><div><div class="branch-title">' + escapeText(b.name) + '</div><div class="branch-rule">' + escapeText(b.rule) + '</div></div></div>'
+      ).join('');
+
+      renderJourney();
+    }
+    function followPhone(){
+      $('inItinerarySelect').value='__phone__';
+      changeSource();
+    }
+    function changeSource(){
+      selectedId=$('inItinerarySelect').value;
+      dirty=false;
+      journey=null;
+      $('acceptPlan').disabled=true;
+      refreshExplain();
+    }
+    let request;
+    async function refreshExplain(){
+      request?.abort();
+      const current=request=new AbortController();
+      try{
+        const q=selectedId?'?itinerary_id='+encodeURIComponent(selectedId):'';
+        const res=await fetch('/api/v1/demo/explain'+q,{signal:current.signal});
+        if (res.status === 503 && (await res.json()).detail === 'database_starting') {
+          $('statusText').textContent='Đang kết nối dữ liệu';
+          $('scenario').textContent='Đang chuẩn bị lịch trình…';
+          $('error').hidden=false;
+          $('error').textContent='Đang khởi tạo cơ sở dữ liệu. Trang sẽ tự kiểm tra lại sau 5 giây.';
+          return;
+        }
+        if(!res.ok) throw Error();
+        renderExplain(await res.json());
+        $('error').hidden=true;
+      }catch(e){
+        if(current.signal.aborted)return;
+        $('error').hidden=false;
+        $('error').textContent='Không cập nhật được kết quả. Dữ liệu có thể đã cũ. Hãy chọn Làm mới.';
+        $('statusText').textContent='Mất kết nối';
+      }finally{if(request===current)request=null}
+    }
+    async function send(body, action=body?'state':'reset'){
+      if(busy)return;
+      if(action==='state'){
+        if(!journey){$('error').hidden=false;$('error').textContent='Vui lòng đợi tải lịch trình.';return}
+        const stop=selectedStop();
+        if(stop && !$('inClock').reportValidity())return;
+        body={...body,selected_itinerary_id:$('inItinerarySelect').value||null,
+          target_itinerary_id:journey.id,base_token:journey.token};
+        if(stop){
+          body.completion_site_id=stop.site_id;
+          if(action==='state' && body.label.startsWith('Tùy chỉnh'))body.label='Tùy chỉnh · Rời '+stop.title;
+          body.simulate_completed_count=null;
+          body.simulated_time_hhmm=$('inClock').value||hhmm(minutes(stop.departure)+Number($('inOffset').value));
+          body.time_offset_minutes=0;
+        }
+      }
+      busy=true;
+      request?.abort();
+      const controls=document.querySelectorAll('button,input,select');
+      controls.forEach(el=>el.disabled=true);
+      $('statusText').textContent='Đang áp dụng…';
+      try{
+        const res=await fetch('/api/v1/demo/'+action,{
+          method:'POST',headers:{'Content-Type':'application/json'},
+          body:body?JSON.stringify(body):undefined
+        });
+        if(!res.ok){
+          const result=await res.json();
+          throw new Error(typeof result.detail==='string'?result.detail:'Kiểm tra lại thông số và giờ đã chọn.');
+        }
+        if(action==='reset')journey=null;
+        dirty=false;
+        await refreshExplain();
+        if($('error').hidden && matchMedia('(max-width:1130px)').matches) $('results').scrollIntoView();
+      }catch(error){
+        $('error').hidden=false;
+        $('error').textContent=error.message||'Không xác nhận được thay đổi. Hãy kiểm tra kết nối và thử lại.';
+        $('statusText').textContent='Chưa xác nhận';
+        $('error').scrollIntoView({block:'nearest'});
+      }finally{
+        controls.forEach(el=>el.disabled=false);
+        busy=false;
+        syncLabels();
+        renderComparison();
+      }
+    }
+    function applyPreset(key){
+      return send(key==='reset'?null:PRESETS[key]);
+    }
+    async function applyCustom() {
+      const clock = ($('inClock').value || '').trim() || null;
+      const body = {
+        active: true,
+        label: 'Tùy chỉnh (' + $('inWeather').selectedOptions[0].text.split(' (')[0] + (clock ? ', ' + clock : ', Δt=' + $('inOffset').value + 'p') + ')',
+        weather_condition: $('inWeather').value,
+        precipitation_prob: Number($('inProb').value),
+        wind_kmh: Number($('inWind').value),
+        feels_like_c: Number($('inTemp').value),
+        simulate_completed_count: $('completed').value === '' ? null : Number($('completed').value),
+        time_offset_minutes: clock ? 0 : Number($('inOffset').value),
+        simulated_time_hhmm: clock,
+        traffic_delay_factor: Number($('inTraffic').value),
+        previous_severity: $('inPrevSev').value || 'normal',
+        inject_q1_flood: $('inFlood').checked,
+        inject_q1_jam: $('inJam').checked,
+        swap_out_site_id: ($('swapOutStop').value || '').trim() || null,
+        swap_in_site_id: ($('swapInSite').value || '').trim() || null,
+      };
+      return send(body);
+    }
+    async function applySwap() {
+      const dropId = ($('swapOutStop').value || '').trim() || null;
+      const addId = ($('swapInSite').value || '').trim() || null;
+      if (!dropId && !addId) {
+        $('error').hidden = false;
+        $('error').textContent = 'Hãy chọn ít nhất một điểm cần bỏ hoặc một điểm muốn đổi sang.';
+        return;
+      }
+      const clock = ($('inClock').value || '').trim() || null;
+      const addLabel = addId ? $('swapInSite').selectedOptions[0].text.split(' · ')[0] : null;
+      const dropLabel = dropId ? $('swapOutStop').selectedOptions[0].text.split(' · ').at(-1) : null;
+      const lbl = dropId && addId
+        ? 'Đổi điểm giữa chuyến → ' + addLabel
+        : addId
+          ? 'Chèn thêm điểm → ' + addLabel
+          : 'Bỏ & tự đổi ' + dropLabel;
+      const body = {
+        active: true,
+        label: lbl,
+        weather_condition: $('inWeather').value,
+        precipitation_prob: Number($('inProb').value),
+        wind_kmh: Number($('inWind').value),
+        feels_like_c: Number($('inTemp').value),
+        simulate_completed_count: $('completed').value === '' ? null : Number($('completed').value),
+        time_offset_minutes: clock ? 0 : Number($('inOffset').value),
+        simulated_time_hhmm: clock,
+        traffic_delay_factor: Number($('inTraffic').value),
+        previous_severity: $('inPrevSev').value || 'normal',
+        inject_q1_flood: $('inFlood').checked,
+        inject_q1_jam: $('inJam').checked,
+        swap_out_site_id: dropId,
+        swap_in_site_id: addId,
+      };
+      return send(body);
+    }
+    // FileResponse supplies an ETag without sending the HTML body on HEAD.
+    let pageTag;
+    async function watchPage(){
+      if (!document.hidden && !busy) {
+        try {
+          const response = await fetch(location.pathname, {
+            method: 'HEAD', cache: 'no-store', signal: AbortSignal.timeout(4000)
+          });
+          if (response.ok && response.headers.get('X-Demo-Reload') !== '1') return;
+          const tag = response.ok && response.headers.get('etag');
+          if (tag && !pageTag) pageTag = tag;
+          if (tag && tag !== pageTag && !busy && !document.hidden) {
+            const group = $('groups').querySelector('[aria-pressed="true"]')?.textContent;
+            const draft = {};
+            if (dirty) {
+              for (const field of customFields) {
+                draft[field.id] = field.type === 'checkbox' ? field.checked : field.value;
+              }
+            }
+            try {
+              sessionStorage.setItem(reloadKey, JSON.stringify({group, selectedId, draft, stop:$('finishStop').value}));
+            } catch {
+              if (dirty) return setTimeout(watchPage, 2000);
+            }
+            location.reload();
+            return;
+          }
+        } catch {
+          // The development server may be restarting.
+        }
+      }
+      setTimeout(watchPage, 2000);
+    }
+    syncLabels();
+    refreshExplain();
+    watchPage();
+    setInterval(()=>{if(!busy && !request && !document.hidden) refreshExplain()},5000);
+</script>
+</body>
+</html>

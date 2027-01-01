@@ -18,12 +18,15 @@ export function checkReply(result) {
   return text;
 }
 
-// Called only by "npm run dev:ai". Keep the model/API settings in FastAPI.
-export async function prepareOllama(python, cwd, children) {
-  const [url, requested] = JSON.parse(execFileSync(python, [
+export function readDevSettings(python, cwd) {
+  return JSON.parse(execFileSync(python, [
     '-c',
-    'import json; from app.core.config import settings as s; print(json.dumps([s.OLLAMA_BASE_URL.rstrip("/"), s.OLLAMA_CHAT_MODEL]))',
-  ], { cwd, encoding: 'utf8', windowsHide: true }));
+    'import json; from app.core.config import settings as s; print(json.dumps(dict(url=s.OLLAMA_BASE_URL.rstrip("/"), requested=s.OLLAMA_CHAT_MODEL, tts=str(s.tts_models_dir_path))))',
+  ], { cwd, encoding: 'utf8', windowsHide: true, stdio: ['ignore', 'pipe', 'ignore'] }));
+}
+
+// Called only by "npm run dev:ai". Keep the model/API settings in FastAPI.
+export async function prepareOllama({url, requested}, children) {
   const endpoint = new URL(url);
   if (!['localhost', '127.0.0.1', '[::1]'].includes(endpoint.hostname) || endpoint.protocol !== 'http:') {
     throw new Error('dev:ai chỉ tự khởi động Ollama trên máy này. Dùng npm run dev cho máy chủ riêng.');

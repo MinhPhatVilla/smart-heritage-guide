@@ -24,6 +24,22 @@ from dataclasses import dataclass, field
 from typing import Any, Literal, Optional, Sequence
 
 from app.services.geo_service import haversine_meters
+from app.services.itinerary import (
+    MAX_WAIT_BEFORE_OPEN_MINUTES,
+    ROAD_DETOUR_FACTOR,
+    TRANSPORT_CONFIG,
+    ItineraryTransportMode,
+    _is_restaurant_open_for_meal,
+    _parse_restaurant_open_windows,
+    _point_to_segment_distance_m,
+    _rush_hour_multiplier,
+    _segment_hazard_multiplier,
+    compute_remaining_midtrip_budget,
+    estimate_travel,
+    filter_pareto_alternatives as _filter_pareto_alternatives,
+    find_feasible_start_minute,
+    is_point_inside_hazards,
+)
 from app.services.tour_taxonomy import (
     GEO_ZONES_BY_ID,
     extract_tour_meta_from_site,
@@ -34,24 +50,13 @@ from app.services.tour_taxonomy import (
 )
 
 PaceMode = Literal["relaxed", "balanced", "packed"]
-ItineraryTransportMode = Literal["walking", "motorbike", "car", "transit"]
 WeatherKind = Literal["clear", "cloudy", "rain", "storm", "extreme_heat"]
 LanguageCode = Literal["vi", "en", "fr", "zh", "ja"]
-
-MAX_WAIT_BEFORE_OPEN_MINUTES = 20
-ROAD_DETOUR_FACTOR = 1.32
 
 PACE_CONFIG: dict[PaceMode, dict[str, Any]] = {
     "relaxed": {"visit_scale": 1.20, "max_stops": 4, "include_cafe": True},
     "balanced": {"visit_scale": 1.00, "max_stops": 6, "include_cafe": True},
     "packed": {"visit_scale": 0.85, "max_stops": 8, "include_cafe": False},
-}
-
-TRANSPORT_CONFIG: dict[ItineraryTransportMode, dict[str, float]] = {
-    "walking": {"urban_kmh": 4.5, "inter_kmh": 4.5, "wait_min": 0.0, "max_leg_m": 3800.0},
-    "motorbike": {"urban_kmh": 26.0, "inter_kmh": 42.0, "wait_min": 2.0, "max_leg_m": 45000.0},
-    "car": {"urban_kmh": 24.0, "inter_kmh": 50.0, "wait_min": 4.0, "max_leg_m": 75000.0},
-    "transit": {"urban_kmh": 18.0, "inter_kmh": 28.0, "wait_min": 10.0, "max_leg_m": 30000.0},
 }
 
 TAG_LABELS_VI: dict[str, str] = {
@@ -243,159 +248,23 @@ def adapt_restaurant_node(rest: Any) -> RestaurantNode:
     )
 
 
-def _rush_hour_multiplier(
-    departure_minute: Optional[int],
-    transport_mode: ItineraryTransportMode,
-) -> float:
-    """Time-dependent HCMC urban peak-hour congestion multiplier for motorized modes."""
-    if departure_minute is None or transport_mode == "walking":
-        return 1.0
-    m = int(departure_minute) % 1440
-    # Morning rush (07:15 - 09:00)
-    if 435 <= m <= 540:
-        return 1.30 if transport_mode == "car" else 1.22
-    # Evening rush (17:00 - 19:00)
-    if 1020 <= m <= 1140:
-        return 1.38 if transport_mode == "car" else 1.28
-    # Lunch micro-peak (11:45 - 13:00)
-    if 705 <= m <= 780:
-        return 1.12 if transport_mode == "car" else 1.08
-    return 1.0
-
-
-def _point_to_segment_distance_m(
-    plat: float,
-    plng: float,
-    lat1: float,
-    lng1: float,
-    lat2: float,
-    lng2: float,
-) -> float:
-    """Approximate perpendicular distance (meters) from point P to segment AB in local tangent plane."""
-    cos_lat = math.cos(math.radians((lat1 + lat2) * 0.5))
-    scale_lat = 111320.0
-    scale_lng = 111320.0 * max(0.1, cos_lat)
-    ax, ay = 0.0, 0.0
-    bx, by = (lng2 - lng1) * scale_lng, (lat2 - lat1) * scale_lat
-    px, py = (plng - lng1) * scale_lng, (plat - lat1) * scale_lat
-    ab_len2 = bx * bx + by * by
-    if ab_len2 <= 1e-6:
-        return math.hypot(px - ax, py - ay)
-    t = max(0.0, min(1.0, (px * bx + py * by) / ab_len2))
-    proj_x, proj_y = ax + t * bx, ay + t * by
-    return math.hypot(px - proj_x, py - proj_y)
-
-
-def _segment_hazard_multiplier(
-    lat1: float,
-    lng1: float,
-    lat2: float,
-    lng2: float,
-    hazards: Optional[Sequence[dict[str, Any]]],
-    transport_mode: ItineraryTransportMode,
-) -> float:
-    """Per-edge delay multiplier if straight-line route segment A->B intersects active hazards."""
-    if not hazards or transport_mode == "walking":
-        return 1.0
-    worst = 1.0
-    for haz in hazards:
-        if not haz.get("active", True):
-            continue
-        htype = str(haz.get("hazard_type") or haz.get("hazardType") or "").lower()
-        sev = str(haz.get("severity") or "medium").lower()
-        if htype not in ("heavy_traffic", "flood", "road_closure", "storm"):
-            continue
-        if htype == "flood" and sev == "low":
-            continue
-        h_lat = haz.get("center_lat") if haz.get("center_lat") is not None else haz.get("centerLat")
-        h_lng = haz.get("center_lng") if haz.get("center_lng") is not None else haz.get("centerLng")
-        if h_lat is None or h_lng is None:
-            continue
-        h_rad = float(haz.get("radius_meters") if haz.get("radius_meters") is not None else haz.get("radiusMeters", 400))
-        d_seg = _point_to_segment_distance_m(float(h_lat), float(h_lng), lat1, lng1, lat2, lng2)
-        if d_seg <= h_rad:
-            if htype in ("road_closure", "flood"):
-                mult = 1.85 if sev in ("high", "critical") else 1.45
-            elif htype == "heavy_traffic":
-                mult = 1.65 if sev in ("high", "critical") else 1.35
-            else:
-                mult = 1.40
-            if mult > worst:
-                worst = mult
-    return worst
-
-
-def estimate_travel(
-    lat1: float,
-    lng1: float,
-    lat2: float,
-    lng2: float,
-    transport_mode: ItineraryTransportMode,
-    traffic_delay_factor: float = 1.0,
-    departure_minute: Optional[int] = None,
-    active_hazards: Optional[Sequence[dict[str, Any]]] = None,
-) -> tuple[int, float]:
-    """Return `(travel_minutes, road_distance_meters)` with time-dependent rush-hour & per-edge hazard delay."""
-    air_m = haversine_meters(lat1, lng1, lat2, lng2)
-    if air_m < 25.0:
-        return 0, 0.0
-    road_m = air_m * ROAD_DETOUR_FACTOR
-    cfg = TRANSPORT_CONFIG.get(transport_mode, TRANSPORT_CONFIG["motorbike"])
-    speed_kmh = cfg["urban_kmh"] if road_m <= 12000.0 else cfg["inter_kmh"]
-    raw_min = (road_m / 1000.0) / max(1.0, speed_kmh) * 60.0
-    base_mult = 1.0 if transport_mode == "walking" else max(1.0, float(traffic_delay_factor))
-    rush_mult = _rush_hour_multiplier(departure_minute, transport_mode)
-    edge_mult = _segment_hazard_multiplier(lat1, lng1, lat2, lng2, active_hazards, transport_mode)
-    # Combine global traffic, peak-hour congestion, and per-edge hazard delay (capped at 3.2x)
-    delay_mult = min(3.2, max(base_mult, edge_mult) * rush_mult)
-    total_min = max(1, int(round(raw_min * delay_mult + cfg["wait_min"])))
-    return total_min, round(road_m, 1)
-
-
-def is_point_inside_hazards(
-    lat: float,
-    lng: float,
-    hazards: Sequence[dict[str, Any]],
-    *,
-    blocking_types: tuple[str, ...] = ("flood", "storm", "road_closure"),
-) -> Optional[dict[str, Any]]:
-    for haz in hazards:
-        htype = str(haz.get("hazard_type") or haz.get("hazardType") or "")
-        if htype not in blocking_types:
-            continue
-        sev = str(haz.get("severity") or "medium")
-        if htype == "flood" and sev == "low":
-            # Low-severity reference risk previews do not hard-block dry trips
-            continue
-        h_lat = float(haz.get("center_lat") if haz.get("center_lat") is not None else haz.get("centerLat", 0.0))
-        h_lng = float(haz.get("center_lng") if haz.get("center_lng") is not None else haz.get("centerLng", 0.0))
-        h_rad = float(haz.get("radius_meters") if haz.get("radius_meters") is not None else haz.get("radiusMeters", 350))
-        if haversine_meters(lat, lng, h_lat, h_lng) <= h_rad:
-            return haz
-    return None
-
-
-def find_feasible_start_minute(
-    arrival_min: int,
-    visit_minutes: int,
-    opening_windows: Sequence[Sequence[int]],
-    day_end_min: int,
-    max_wait_min: int = MAX_WAIT_BEFORE_OPEN_MINUTES,
+def _compute_remaining_midtrip_budget(
+    budget_vnd: Optional[int],
+    raw_sites: Sequence[Any],
+    completed_ids: set[str],
+    cur_time_min: int,
+    include_meals: bool,
+    remaining_days: int,
 ) -> Optional[int]:
-    """Check if a site can be visited within one of its opening windows without excessive wait."""
-    windows = opening_windows or [[0, 1440]]
-    for win in windows:
-        open_m, close_m = int(win[0]), int(win[1])
-        if arrival_min > close_m:
-            continue
-        wait = max(0, open_m - arrival_min)
-        if wait > max_wait_min:
-            continue
-        start_m = max(arrival_min, open_m)
-        if start_m + visit_minutes <= close_m and start_m + visit_minutes <= day_end_min + 10:
-            return start_m
-    return None
-
+    return compute_remaining_midtrip_budget(
+        budget_vnd,
+        raw_sites,
+        completed_ids,
+        cur_time_min,
+        include_meals,
+        remaining_days,
+        ticket_extractor=lambda site: adapt_site_node(site, language="vi").ticket_vnd,
+    )
 
 # ---------------------------------------------------------------------------
 # Phase 3: Context-Aware Dynamic Utility Scoring S(i, t, w, H_d)
@@ -1114,10 +983,13 @@ def build_day_timeline_with_meals(
             timeline.append(_stop_to_timeline_item(st, idx))
         return timeline, 0, 0
 
-    # Determine desired meal slots for this day's time span
+    # Determine desired meal slots for this day's time span (strictly exclude slots already passed)
     active_slots: list[dict[str, Any]] = []
     for spec in MEAL_SLOTS_SPEC:
         slot = spec["slot"]
+        _, win_end = spec["window"]
+        if win_end < day_start_min + 20:
+            continue
         if slot == "breakfast" and day_start_min <= 510:
             active_slots.append(spec)
         elif slot == "lunch" and day_start_min <= 780 and day_end_min >= 750:
@@ -1187,6 +1059,8 @@ def build_day_timeline_with_meals(
             if r.id in used_restaurant_ids:
                 continue
             if slot not in r.meal_slots:
+                continue
+            if not _is_restaurant_open_for_meal(r.open_hours, meal_time, meal_dur):
                 continue
             d_ar = haversine_meters(anchor_a[0], anchor_a[1], r.lat, r.lng)
             d_rb = haversine_meters(r.lat, r.lng, anchor_b[0], anchor_b[1])
@@ -1889,6 +1763,9 @@ def replan_multi_day_itinerary(
     excluded_all = list(completed_set | set(dropped_site_ids))
     must_all = list((set(locked_site_ids) | set(force_add_site_ids)) - completed_set)
     cur_time_min = parse_hhmm(current_time, parse_hhmm(day_start_time, 480))
+    remaining_budget_vnd = _compute_remaining_midtrip_budget(
+        budget_vnd, raw_sites, completed_set, cur_time_min, include_meals, remaining_days
+    )
 
     # Schedule Drift Detection (Early departure vs Overstay / Domino Delay)
     drift_minutes = 0
@@ -1939,7 +1816,7 @@ def replan_multi_day_itinerary(
         preferred_tags=preferred_tags,
         day_start_time=day_start_time,
         day_end_time=day_end_time,
-        budget_vnd=budget_vnd,
+        budget_vnd=remaining_budget_vnd,
         include_meals=include_meals,
         weather_by_day=rem_weather,
         exclude_visited=False,
@@ -1955,6 +1832,29 @@ def replan_multi_day_itinerary(
     # Re-index day numbers to match original multi-day itinerary index
     for offset, day_obj in enumerate(recommended_plan["days"]):
         day_obj["day_index"] = day_idx + offset
+
+    # Locked Spillover Notice: if any locked stop couldn't fit today but landed on a subsequent day
+    if remaining_days >= 2 and must_all:
+        day0_ids = {
+            str(it.get("site_id"))
+            for it in (recommended_plan["days"][0].get("timeline") or [])
+            if it.get("item_type") == "site" and it.get("site_id")
+        }
+        later_ids = {
+            str(it.get("site_id"))
+            for d in recommended_plan["days"][1:]
+            for it in (d.get("timeline") or [])
+            if it.get("item_type") == "site" and it.get("site_id")
+        }
+        spilled_locked = [sid for sid in must_all if sid not in day0_ids and sid in later_ids]
+        if spilled_locked:
+            triggers.append(
+                {
+                    "type": "locked_spillover",
+                    "title": f"Đã tự chuyển {len(spilled_locked)} điểm ghim sang ngày kế tiếp",
+                    "detail": "Hôm nay không còn đủ quỹ giờ/điều kiện thuận lợi cho điểm bạn khóa — hệ thống đã tự giữ chỗ ở ngày sau.",
+                }
+            )
 
     alternatives: list[dict[str, Any]] = []
 
@@ -1973,7 +1873,7 @@ def replan_multi_day_itinerary(
             preferred_tags=preferred_tags,
             day_start_time=day_start_time,
             day_end_time=day_end_time,
-            budget_vnd=budget_vnd,
+            budget_vnd=remaining_budget_vnd,
             include_meals=include_meals,
             weather_by_day=rem_weather,
             exclude_visited=False,
@@ -2148,6 +2048,56 @@ def replan_multi_day_itinerary(
                 "plan": swapped_plan,
             }
         )
+
+    # Alternative E: Upgrade Walking -> Car/Taxi when rain/storm/flood, extreme heat (>=37°C), or heavy delay hits a walking trip
+    if transport_mode == "walking" and (
+        live_today in ("rain", "storm", "extreme_heat")
+        or feels_like_c >= 37.0
+        or drift_minutes >= 25
+        or bool(flood_hazards)
+    ):
+        car_plan = plan_multi_day_itinerary(
+            raw_sites,
+            raw_restaurants,
+            num_days=remaining_days,
+            zone_path=zone_path,
+            start_lat=current_lat,
+            start_lng=current_lng,
+            transport_mode="car",
+            pace=pace,
+            preferred_tags=preferred_tags,
+            day_start_time=day_start_time,
+            day_end_time=day_end_time,
+            budget_vnd=remaining_budget_vnd,
+            include_meals=include_meals,
+            weather_by_day=rem_weather,
+            exclude_visited=False,
+            visited_site_ids=list(completed_set),
+            must_include_site_ids=must_all,
+            excluded_site_ids=excluded_all,
+            continuity_site_ids=list(original_remaining_site_ids),
+            active_hazards=active_hazards,
+            traffic_delay_factor=traffic_delay_factor,
+            first_day_start_override=cur_time_min,
+            language=language,
+        )
+        for offset, day_obj in enumerate(car_plan["days"]):
+            day_obj["day_index"] = day_idx + offset
+        car_reason = (
+            f"tránh nắng nóng cực đoan ({feels_like_c:.0f}°C) và giữ sức khỏe"
+            if (live_today == "extreme_heat" or feels_like_c >= 37.0)
+            else "tránh mưa/ngập và rút ngắn thời gian di chuyển"
+        )
+        alternatives.append(
+            {
+                "strategy_id": "upgrade_transport_to_car",
+                "label": f"Chuyển sang Ô tô / Taxi có điều hòa cho chặng còn lại để {car_reason}",
+                "plan": car_plan,
+            }
+        )
+
+    # Multi-objective Pareto Dominance Filter: remove duplicate or strictly dominated alternatives
+    alternatives = _filter_pareto_alternatives(recommended_plan, alternatives)
 
     # Compute transparent Before vs After Diff
     orig_rem_set = set(original_remaining_site_ids) - completed_set

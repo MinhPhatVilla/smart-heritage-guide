@@ -33,7 +33,7 @@ smart-heritage-guide/
 
 ## Chat tiếng Việt với Qwen3.5 và Ollama
 
-Chạy `npm run dev:ai` trong thư mục `smart-heritage-guide` khi máy đã có [Ollama](https://ollama.com/download) và các phụ thuộc của dự án. Lệnh dùng model `qwen3.5:2b-q4_K_M` trên máy chạy FastAPI, chỉ tải nếu chưa có. Trước khi mở FastAPI và Expo, lệnh kiểm tra câu trả lời về thành phố nơi có Dinh Độc Lập. Nếu đổi cấu hình model, dừng lệnh cũ và chạy lại để nạp cấu hình mới.
+Chạy `npm run dev:ai` trong thư mục `smart-heritage-guide` khi máy đã có [Ollama](https://ollama.com/download) và các phụ thuộc của dự án. Lệnh dùng model `qwen3.5:2b-q4_K_M` trên máy chạy FastAPI, chỉ tải nếu chưa có. Khi đổi `OLLAMA_CHAT_MODEL` hoặc `OLLAMA_BASE_URL` trong `backend/.env`, trình chạy kiểm tra model mới trước khi thay FastAPI. Nếu kiểm tra thất bại, backend đang chạy vẫn dùng cấu hình trước đó. Sửa và lưu lại cấu hình để thử lại.
 
 Chat tiếng Việt tra cứu dữ liệu công khai trong danh mục DiGo, gồm cả nhân vật, sự kiện trong bài thuyết minh, chú thích ảnh, thông tin tham quan, quán ăn và món ăn. Người dùng có thể hỏi trực tiếp bằng một cụm từ trong dữ liệu. Khi câu hỏi thiếu tên địa điểm, DiGo dùng ngữ cảnh phù hợp hoặc hỏi lại. Câu hỏi ngoài phạm vi nhận lời nhắc ngắn, không kèm nguồn địa điểm.
 
@@ -52,6 +52,18 @@ Có thể đổi `OLLAMA_CHAT_MODEL` trong `backend/.env` thành `qwen3.5:0.8b` 
 npm run dev        # Khởi chạy FastAPI + Expo
 npm run dev:ai     # Khởi chạy kèm Ollama (qwen3.5:2b-q4_K_M) cho chat tiếng Việt
 ```
+
+Giữ terminal mở trong lúc phát triển. Các lệnh trên tự theo dõi thay đổi, kể cả khi chỉ dùng `npm run dev:backend` hoặc `npm run dev:web` cho phần tương ứng.
+
+| Khi lưu thay đổi | Cách cập nhật |
+| --- | --- |
+| Mã React Native, TypeScript và giao diện web | Expo Fast Refresh cập nhật ứng dụng đang kết nối. |
+| Cấu hình Expo, Metro, Babel hoặc `mobile/.env` | Trình chạy khởi động lại Expo trên cổng 8081. |
+| `backend/app`, `backend/scripts`, `backend/.env` | FastAPI đọc lại mã và cấu hình trên cổng 8000. |
+| File trong `backend/models` hoặc thư mục `TTS_MODELS_DIR` đã tồn tại | Sau khi ngừng ghi file khoảng 2 giây, FastAPI khởi động lại để bỏ cache model và âm thanh. |
+| `demo_control.html` | Trang đang mở tự tải lại trong môi trường development hoặc local. |
+
+Khởi động lại FastAPI sẽ xóa trạng thái mô phỏng trong RAM. Thay đổi thư viện native, cấu trúc cơ sở dữ liệu hay dữ liệu seed vẫn cần bước cài đặt, build hoặc migration tương ứng. Trình chạy không tự huấn luyện model hay cập nhật trọng số của một tag Ollama đã cài.
 
 ### 1. Chạy riêng Backend (FastAPI)
 ```bash

@@ -14,11 +14,11 @@ import {
   MAPBOX_TOKEN_STORAGE_KEY,
   MapTileConfig,
   MapboxLightPreset,
-  getRealtimeLightPreset,
   getTileConfig,
   isValidMapboxPublicToken,
   resolveMapboxAccessToken,
 } from '../services/mapTiles';
+import { useMapClock } from '../hooks/useMapClock';
 import { calculateDistanceMeters } from '../utils/geoUtils';
 import { mapPhotoSources, PHOTO_PIN_CSS, PHOTO_PIN_SCRIPT } from '../utils/imageUtils';
 import { COLORS, RADII, SHADOWS, SPACING } from '../theme';
@@ -32,6 +32,7 @@ export interface SiteMiniMapProps {
 }
 
 interface MiniMapPayload {
+  lightPreset: MapboxLightPreset;
   site: {
     lat: number;
     lng: number;
@@ -136,7 +137,7 @@ function buildMiniMapHtml(
       var INITIAL_CENTER = ${safeCenter};
       var PRIMARY_TILE = ${safePrimary};
       var FALLBACK_TILE = ${safeFallback};
-      var INITIAL_LIGHT_PRESET = ${safeLightPreset};
+      var currentLightPreset = ${safeLightPreset};
       var MAPBOX_TOKEN = ${safeToken};
       var USE_MAPBOX = Boolean(MAPBOX_TOKEN);
 
@@ -216,13 +217,13 @@ function buildMiniMapHtml(
       }
 
       function applyStylePolish(map) {
-        var isNight = INITIAL_LIGHT_PRESET === 'night';
-        var isDusk = INITIAL_LIGHT_PRESET === 'dusk';
-        var isDawn = INITIAL_LIGHT_PRESET === 'dawn';
+        var isNight = currentLightPreset === 'night';
+        var isDusk = currentLightPreset === 'dusk';
+        var isDawn = currentLightPreset === 'dawn';
         if (USE_MAPBOX) {
           var setCfg = function(k, v) { try { map.setConfigProperty('basemap', k, v); } catch (e) {} };
           setCfg('theme', 'faded');
-          setCfg('lightPreset', INITIAL_LIGHT_PRESET || 'day');
+          setCfg('lightPreset', currentLightPreset || 'day');
           setCfg('colorMotorways', isNight ? '#333B4C' : (isDusk ? '#D8CEC0' : (isDawn ? '#ECE2D6' : '#E8E3D9')));
           setCfg('colorTrunks', isNight ? '#2B3242' : (isDusk ? '#E2D9CC' : (isDawn ? '#F3EAE0' : '#EFECE4')));
           setCfg('colorRoads', isNight ? '#222836' : (isDusk ? '#F2ECE2' : (isDawn ? '#FFFBF5' : '#FFFFFF')));
@@ -324,6 +325,10 @@ function buildMiniMapHtml(
 
         function renderPayload(payload) {
           if (!payload || !payload.site) return;
+          if (payload.lightPreset && payload.lightPreset !== currentLightPreset) {
+            currentLightPreset = payload.lightPreset;
+            if (styleReady) applyStylePolish(map);
+          }
           lastPayload = payload;
           markers.forEach(function(m) { m.remove(); });
           markers = [];
@@ -566,6 +571,7 @@ export const SiteMiniMap: React.FC<SiteMiniMapProps> = ({
     setIsReady(false);
   }, [mapId]);
 
+  const { preset: lightPreset } = useMapClock();
   const initialHtml = useMemo(
     () =>
       buildMiniMapHtml(
@@ -574,7 +580,7 @@ export const SiteMiniMap: React.FC<SiteMiniMapProps> = ({
         getTileConfig(activeToken ? 'mapbox_standard' : 'osm_3d'),
         getTileConfig('osm_hot'),
         activeToken,
-        getRealtimeLightPreset()
+        lightPreset
       ),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [mapId]
@@ -588,6 +594,7 @@ export const SiteMiniMap: React.FC<SiteMiniMapProps> = ({
       site.lng
     );
     return {
+      lightPreset,
       site: {
         lat: site.lat,
         lng: site.lng,
@@ -604,7 +611,7 @@ export const SiteMiniMap: React.FC<SiteMiniMapProps> = ({
         lng: res.lng,
       })),
     };
-  }, [site, userLocation, restaurants]);
+  }, [site, userLocation, restaurants, lightPreset]);
 
   const sendUpdate = useCallback(
     (nextPayload: MiniMapPayload) => {
